@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+/* Tailwind CSS v4 theme tokens. Brand values mirror packages/constants. */
+@theme inline {
+  --color-navy: #14213d;
+  --color-electric-blue: #2563eb;
+  --color-background: #f8fafc;
+  --color-foreground: #0f172a;
+  --color-card: #ffffff;
+  --color-muted: #e2e8f0;
+  --color-muted-foreground: #475569;
+  --color-border: #e2e8f0;
+  --color-primary: #2563eb;
+  --color-primary-foreground: #ffffff;
+  --color-ring: #2563eb;
+  --radius: 0.625rem;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+  }
+}

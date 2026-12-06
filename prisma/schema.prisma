@@ -1,0 +1,23 @@
+// SkillBridge database schema.
+// PostgreSQL is the source of truth. Migrations live in ./migrations.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Minimal foundation model. Authentication and marketplace domain models are
+// intentionally out of scope for Phase 1.
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("users")
+}
