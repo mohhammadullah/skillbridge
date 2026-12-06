@@ -18,6 +18,9 @@ export function configureSwagger(app: INestApplication): void {
     )
     .addTag("health", "Liveness and readiness probes")
     .addTag("auth", "Registration, authentication, and session management")
+    .addTag("categories", "Marketplace service categories")
+    .addTag("services", "Marketplace service listings")
+    .addTag("admin", "Administrative moderation endpoints")
     .build();
 
   const document = SwaggerModule.createDocument(app, config);

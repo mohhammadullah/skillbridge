@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import type { AuthSessionResponse, AuthUser } from "./types";
 
@@ -163,4 +164,50 @@ export function isAuthUser(value: unknown): value is AuthUser {
     typeof r.createdAt === "string" &&
     typeof r.updatedAt === "string"
   );
+}
+
+export async function authorizedBackendFetch(path: string, init: RequestInit = {}): Promise<{ response: Response; refreshedTokens?: BackendTokens }> {
+  const cookieStore = await cookies();
+  const accessToken = cookieStore.get(ACCESS_TOKEN_COOKIE)?.value;
+  const refreshToken = cookieStore.get(REFRESH_TOKEN_COOKIE)?.value;
+
+  const doFetch = async (token: string): Promise<Response> => {
+    const headers = new Headers(init.headers);
+    headers.set("authorization", "Bearer " + token);
+    return backendFetch(path, { ...init, headers });
+  };
+
+  if (accessToken) {
+    const response = await doFetch(accessToken);
+    if (response.status !== 401) {
+      return { response };
+    }
+  }
+
+  if (!refreshToken) {
+    return { response: new Response(JSON.stringify({ message: "Not authenticated", error: "Unauthorized", statusCode: 401 }), { status: 401, headers: { "content-type": "application/json" } }) };
+  }
+
+  const refreshResponse = await backendFetch("/api/auth/refresh", {
+    method: "POST",
+    body: JSON.stringify({ refreshToken }),
+  });
+  const refreshPayload = await readBackendJson<unknown>(refreshResponse);
+  if (!refreshResponse.ok) {
+    return { response: refreshResponse };
+  }
+  const tokens = parseBackendTokensResponse(refreshPayload);
+  if (!tokens) {
+    return { response: new Response(JSON.stringify({ message: "Unexpected authentication response", error: "Bad Gateway", statusCode: 502 }), { status: 502, headers: { "content-type": "application/json" } }) };
+  }
+
+  const response = await doFetch(tokens.accessToken);
+  return { response, refreshedTokens: tokens };
+}
+
+export function withMaybeRefreshedCookies(response: NextResponse, refreshedTokens?: BackendTokens): NextResponse {
+  if (refreshedTokens) {
+    setAuthCookies(response, refreshedTokens);
+  }
+  return response;
 }

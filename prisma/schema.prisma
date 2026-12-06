@@ -16,8 +16,26 @@ enum UserRole {
   ADMIN
 }
 
+enum ServiceType {
+  DIGITAL
+  PHYSICAL
+}
+
+enum DeliveryMode {
+  REMOTE
+  ONSITE
+  HYBRID
+}
+
+enum ServiceStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
 // Core identity model. Phase 2 adds authentication fields; marketplace domain
-// models remain out of scope until later phases.
+// models are added in Phase 3.
 model User {
   id           String   @id @default(uuid())
   email        String   @unique
@@ -28,8 +46,68 @@ model User {
   updatedAt    DateTime @updatedAt
 
   refreshTokens RefreshToken[]
+  services      Service[]      @relation("ServiceOwner")
 
   @@map("users")
+}
+
+model ServiceCategory {
+  id          String    @id @default(uuid())
+  name        String
+  slug        String    @unique
+  description String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  services Service[]
+
+  @@map("service_categories")
+}
+
+model Service {
+  id               String        @id @default(uuid())
+  title            String
+  slug             String        @unique
+  description      String
+  categoryId       String
+  category         ServiceCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  ownerId          String
+  owner            User          @relation("ServiceOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  type             ServiceType
+  deliveryMode     DeliveryMode
+  status           ServiceStatus @default(DRAFT)
+  isActive         Boolean       @default(true)
+  priceCents       Int
+  currency         String        @default("BDT")
+  deliveryTimeDays Int
+  locationCity     String?
+  locationCountry  String?
+  locationNotes    String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  images ServiceImage[]
+
+  @@index([categoryId])
+  @@index([ownerId])
+  @@index([status, isActive, createdAt])
+  @@index([type])
+  @@index([deliveryMode])
+  @@index([priceCents])
+  @@map("services")
+}
+
+model ServiceImage {
+  id        String   @id @default(uuid())
+  serviceId String
+  service   Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  url       String
+  altText   String?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([serviceId, sortOrder])
+  @@map("service_images")
 }
 
 /// Stores only hashed refresh tokens. Raw tokens are issued to clients and must

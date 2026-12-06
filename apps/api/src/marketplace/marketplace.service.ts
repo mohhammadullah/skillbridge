@@ -1,0 +1,395 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { Prisma, ServiceStatus } from "@skillbridge/prisma";
+import type { DeliveryMode, ServiceType, User } from "@skillbridge/prisma";
+// Runtime import required: NestJS uses emitDecoratorMetadata for constructor DI.
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { PrismaService } from "../prisma/prisma.service";
+import type { CreateServiceDto } from "./dto/create-service.dto";
+import type { ListServicesQueryDto } from "./dto/list-services-query.dto";
+import { ServiceSort } from "./dto/list-services-query.dto";
+import type { UpdateServiceDto } from "./dto/update-service.dto";
+
+const serviceInclude = {
+  category: true,
+  owner: { select: { id: true, name: true, role: true } },
+  images: { orderBy: [{ sortOrder: "asc" as const }, { createdAt: "asc" as const }] },
+} satisfies Prisma.ServiceInclude;
+
+type ServiceWithRelations = Prisma.ServiceGetPayload<{ include: typeof serviceInclude }>;
+
+export interface PaginatedResult<T> {
+  items: T[];
+  meta: { page: number; limit: number; total: number; totalPages: number };
+}
+
+@Injectable()
+export class MarketplaceService {
+  public constructor(private readonly prisma: PrismaService) {}
+
+  public async listCategories() {
+    return this.prisma.serviceCategory.findMany({ orderBy: { name: "asc" } });
+  }
+
+  public async createCategory(input: { name: string; slug?: string; description?: string }) {
+    const name = input.name.trim();
+    if (!name) {
+      throw new BadRequestException("Category name is required");
+    }
+    const slug = this.slugify(input.slug?.trim() || name);
+    if (!slug) {
+      throw new BadRequestException("Category slug is invalid");
+    }
+    try {
+      return await this.prisma.serviceCategory.create({
+        data: { name, slug, description: this.nullable(input.description) },
+      });
+    } catch (error: unknown) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new ConflictException("Category slug already exists");
+      }
+      throw error;
+    }
+  }
+
+  public async listPublicServices(query: ListServicesQueryDto): Promise<PaginatedResult<ServiceWithRelations>> {
+    const where = this.buildPublicWhere(query);
+    return this.listWhere(where, query);
+  }
+
+  public async listPublicServicesByCategorySlug(categorySlug: string, query: ListServicesQueryDto): Promise<PaginatedResult<ServiceWithRelations> & { category: { id: string; name: string; slug: string; description: string | null } }> {
+    const category = await this.prisma.serviceCategory.findUnique({ where: { slug: categorySlug } });
+    if (!category) {
+      throw new NotFoundException("Category not found");
+    }
+    const where = { ...this.buildPublicWhere(query), categoryId: category.id };
+    const result = await this.listWhere(where, query);
+    return { ...result, category };
+  }
+
+  public async getPublicServiceBySlug(slug: string): Promise<ServiceWithRelations> {
+    const service = await this.prisma.service.findFirst({
+      where: { slug, status: ServiceStatus.APPROVED, isActive: true },
+      include: serviceInclude,
+    });
+    if (!service) {
+      throw new NotFoundException("Service not found");
+    }
+    return service;
+  }
+
+  public async listMyServices(ownerId: string, query: ListServicesQueryDto): Promise<PaginatedResult<ServiceWithRelations>> {
+    const where: Prisma.ServiceWhereInput = { ownerId, ...this.buildCommonFilters(query) };
+    return this.listWhere(where, query);
+  }
+
+  public async createService(owner: Pick<User, "id" | "role">, dto: CreateServiceDto): Promise<ServiceWithRelations> {
+    if (owner.role !== "FREELANCER") {
+      throw new ForbiddenException("Only freelancers can create services");
+    }
+
+    await this.ensureCategoryExists(dto.categoryId);
+    this.validatePhysicalLocation(dto.type, dto.deliveryMode, dto.locationCity, dto.locationCountry, dto.locationNotes);
+
+    const slug = await this.generateUniqueSlug(dto.title);
+
+    try {
+      return await this.prisma.service.create({
+        data: {
+          title: dto.title.trim(),
+          slug,
+          description: dto.description.trim(),
+          categoryId: dto.categoryId,
+          ownerId: owner.id, // never trust client owner
+          type: dto.type,
+          deliveryMode: dto.deliveryMode,
+          status: ServiceStatus.PENDING_APPROVAL,
+          isActive: true,
+          priceCents: dto.priceCents,
+          currency: dto.currency ?? "BDT",
+          deliveryTimeDays: dto.deliveryTimeDays,
+          locationCity: this.nullable(dto.locationCity),
+          locationCountry: this.nullable(dto.locationCountry),
+          locationNotes: this.nullable(dto.locationNotes),
+          images: dto.images?.length
+            ? {
+                create: dto.images.map((img, index) => ({
+                  url: img.url.trim(),
+                  altText: this.nullable(img.altText),
+                  sortOrder: img.sortOrder ?? index,
+                })),
+              }
+            : undefined,
+        },
+        include: serviceInclude,
+      });
+    } catch (error: unknown) {
+      this.handlePrismaWriteError(error);
+    }
+  }
+
+  public async updateService(owner: Pick<User, "id" | "role">, serviceId: string, dto: UpdateServiceDto): Promise<ServiceWithRelations> {
+    const existing = await this.getOwnedServiceOrThrow(owner, serviceId);
+
+    if (dto.categoryId) {
+      await this.ensureCategoryExists(dto.categoryId);
+    }
+
+    const nextType = dto.type ?? existing.type;
+    const nextDeliveryMode = dto.deliveryMode ?? existing.deliveryMode;
+    const nextCity = dto.locationCity !== undefined ? dto.locationCity : existing.locationCity;
+    const nextCountry = dto.locationCountry !== undefined ? dto.locationCountry : existing.locationCountry;
+    const nextNotes = dto.locationNotes !== undefined ? dto.locationNotes : existing.locationNotes;
+    this.validatePhysicalLocation(nextType, nextDeliveryMode, nextCity, nextCountry, nextNotes);
+
+    const nextTitle = dto.title?.trim();
+    const slug = nextTitle && nextTitle !== existing.title ? await this.generateUniqueSlug(nextTitle, existing.id) : undefined;
+
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        if (dto.images) {
+          await tx.serviceImage.deleteMany({ where: { serviceId: existing.id } });
+        }
+
+        return tx.service.update({
+          where: { id: existing.id },
+          data: {
+            ...(nextTitle ? { title: nextTitle } : {}),
+            ...(slug ? { slug } : {}),
+            ...(dto.description !== undefined ? { description: dto.description.trim() } : {}),
+            ...(dto.categoryId ? { categoryId: dto.categoryId } : {}),
+            ...(dto.type ? { type: dto.type } : {}),
+            ...(dto.deliveryMode ? { deliveryMode: dto.deliveryMode } : {}),
+            ...(dto.priceCents !== undefined ? { priceCents: dto.priceCents } : {}),
+            ...(dto.currency ? { currency: dto.currency } : {}),
+            ...(dto.deliveryTimeDays !== undefined ? { deliveryTimeDays: dto.deliveryTimeDays } : {}),
+            ...(dto.locationCity !== undefined ? { locationCity: this.nullable(dto.locationCity) } : {}),
+            ...(dto.locationCountry !== undefined ? { locationCountry: this.nullable(dto.locationCountry) } : {}),
+            ...(dto.locationNotes !== undefined ? { locationNotes: this.nullable(dto.locationNotes) } : {}),
+            ...(dto.images
+              ? {
+                  images: {
+                    create: dto.images.map((img, index) => ({
+                      url: img.url.trim(),
+                      altText: this.nullable(img.altText),
+                      sortOrder: img.sortOrder ?? index,
+                    })),
+                  },
+                }
+              : {}),
+            // Any owner edit requires re-approval before public visibility.
+            status: ServiceStatus.PENDING_APPROVAL,
+          },
+          include: serviceInclude,
+        });
+      });
+    } catch (error: unknown) {
+      this.handlePrismaWriteError(error);
+    }
+  }
+
+  public async deleteService(owner: Pick<User, "id" | "role">, serviceId: string): Promise<void> {
+    const existing = await this.getOwnedServiceOrThrow(owner, serviceId);
+    await this.prisma.service.delete({ where: { id: existing.id } });
+  }
+
+  public async listPendingAdminServices(query: ListServicesQueryDto): Promise<PaginatedResult<ServiceWithRelations>> {
+    const where: Prisma.ServiceWhereInput = { status: ServiceStatus.PENDING_APPROVAL, ...this.buildCommonFilters(query) };
+    return this.listWhere(where, query);
+  }
+
+  public async approveService(serviceId: string): Promise<ServiceWithRelations> {
+    const service = await this.prisma.service.findUnique({ where: { id: serviceId }, include: serviceInclude });
+    if (!service) {
+      throw new NotFoundException("Service not found");
+    }
+    if (service.status === ServiceStatus.APPROVED) {
+      return service;
+    }
+    return this.prisma.service.update({
+      where: { id: serviceId },
+      data: { status: ServiceStatus.APPROVED, isActive: true },
+      include: serviceInclude,
+    });
+  }
+
+  public async rejectService(serviceId: string): Promise<ServiceWithRelations> {
+    const service = await this.prisma.service.findUnique({ where: { id: serviceId }, include: serviceInclude });
+    if (!service) {
+      throw new NotFoundException("Service not found");
+    }
+    if (service.status === ServiceStatus.REJECTED) {
+      return service;
+    }
+    return this.prisma.service.update({
+      where: { id: serviceId },
+      data: { status: ServiceStatus.REJECTED },
+      include: serviceInclude,
+    });
+  }
+
+  private async getOwnedServiceOrThrow(owner: Pick<User, "id" | "role">, serviceId: string): Promise<ServiceWithRelations> {
+    const service = await this.prisma.service.findUnique({ where: { id: serviceId }, include: serviceInclude });
+    if (!service) {
+      throw new NotFoundException("Service not found");
+    }
+    if (owner.role !== "ADMIN" && service.ownerId !== owner.id) {
+      throw new ForbiddenException("You do not have access to this service");
+    }
+    return service;
+  }
+
+  private buildPublicWhere(query: ListServicesQueryDto): Prisma.ServiceWhereInput {
+    return {
+      status: ServiceStatus.APPROVED,
+      isActive: true,
+      ...this.buildCommonFilters(query),
+    };
+  }
+
+  private buildCommonFilters(query: ListServicesQueryDto): Prisma.ServiceWhereInput {
+    const where: Prisma.ServiceWhereInput = {};
+
+    if (query.q) {
+      where.OR = [
+        { title: { contains: query.q, mode: "insensitive" } },
+        { description: { contains: query.q, mode: "insensitive" } },
+      ];
+    }
+    if (query.category) {
+      where.category = { is: { slug: query.category } };
+    }
+    if (query.type) {
+      where.type = query.type;
+    }
+    if (query.deliveryMode) {
+      where.deliveryMode = query.deliveryMode;
+    }
+    if (query.city) {
+      where.locationCity = { contains: query.city, mode: "insensitive" };
+    }
+    if (query.minPrice !== undefined || query.maxPrice !== undefined) {
+      const price: Prisma.IntFilter = {};
+      if (query.minPrice !== undefined) {
+        price.gte = query.minPrice;
+      }
+      if (query.maxPrice !== undefined) {
+        price.lte = query.maxPrice;
+      }
+      where.priceCents = price;
+    }
+
+    return where;
+  }
+
+  private orderBy(sort: ServiceSort | undefined): Prisma.ServiceOrderByWithRelationInput[] {
+    switch (sort) {
+      case ServiceSort.PRICE_ASC:
+        return [{ priceCents: "asc" }, { createdAt: "desc" }];
+      case ServiceSort.PRICE_DESC:
+        return [{ priceCents: "desc" }, { createdAt: "desc" }];
+      case ServiceSort.NEWEST:
+      default:
+        return [{ createdAt: "desc" }];
+    }
+  }
+
+  private async listWhere(where: Prisma.ServiceWhereInput, query: ListServicesQueryDto): Promise<PaginatedResult<ServiceWithRelations>> {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const skip = (page - 1) * limit;
+
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.service.findMany({ where, include: serviceInclude, orderBy: this.orderBy(query.sort), skip, take: limit }),
+      this.prisma.service.count({ where }),
+    ]);
+
+    return {
+      items,
+      meta: {
+        page,
+        limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
+    };
+  }
+
+  private async ensureCategoryExists(categoryId: string): Promise<void> {
+    const category = await this.prisma.serviceCategory.findUnique({ where: { id: categoryId }, select: { id: true } });
+    if (!category) {
+      throw new BadRequestException("Invalid category reference");
+    }
+  }
+
+  private validatePhysicalLocation(
+    type: ServiceType,
+    deliveryMode: DeliveryMode,
+    city: string | null | undefined,
+    country: string | null | undefined,
+    notes: string | null | undefined,
+  ): void {
+    const hasLocation = Boolean(this.nullable(city) || this.nullable(country) || this.nullable(notes));
+
+    if (type === "PHYSICAL" && !hasLocation) {
+      throw new BadRequestException("Physical services must include location information");
+    }
+    if (deliveryMode === "ONSITE" && !hasLocation) {
+      throw new BadRequestException("On-site services must include location information");
+    }
+    if (type === "DIGITAL" && deliveryMode === "ONSITE") {
+      throw new BadRequestException("Digital services cannot use on-site delivery mode");
+    }
+  }
+
+  private async generateUniqueSlug(title: string, ignoreId?: string): Promise<string> {
+    const base = this.slugify(title);
+    if (!base) {
+      throw new BadRequestException("Title cannot produce a valid slug");
+    }
+
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      const candidate = attempt === 0 ? base : `${base}-${attempt + 1}`;
+      const existing = await this.prisma.service.findUnique({ where: { slug: candidate }, select: { id: true } });
+      if (!existing || existing.id === ignoreId) {
+        return candidate;
+      }
+    }
+
+    throw new ConflictException("Unable to generate a unique slug");
+  }
+
+  private slugify(value: string): string {
+    return value
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9\s-]/g, "")
+      .replace(/\s+/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 80);
+  }
+
+  private nullable(value: string | null | undefined): string | null {
+    if (value === undefined || value === null) {
+      return null;
+    }
+    const trimmed = value.trim();
+    return trimmed.length === 0 ? null : trimmed;
+  }
+
+  private handlePrismaWriteError(error: unknown): never {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      throw new ConflictException("A service with this slug already exists");
+    }
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+      throw new BadRequestException("Invalid related record reference");
+    }
+    throw error;
+  }
+}

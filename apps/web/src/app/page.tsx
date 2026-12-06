@@ -10,7 +10,7 @@ export default function HomePage(): React.JSX.Element {
           <span className="text-navy text-lg font-bold tracking-tight">{APP.name}</span>
           <nav aria-label="Main navigation" className="flex items-center gap-2">
             <Button variant="ghost" size="sm" asChild>
-              <a href="#mission">Our mission</a>
+              <Link href="/services">Browse services</Link>
             </Button>
             <Button variant="ghost" size="sm" asChild>
               <Link href="/login">Sign in</Link>
