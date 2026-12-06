@@ -1,5 +1,7 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { RequireAuth } from "@/components/auth/require-auth";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 export default function CustomerDashboardPage(): ReactNode {
@@ -18,12 +20,16 @@ export default function CustomerDashboardPage(): ReactNode {
             <CardTitle className="text-lg">Next up</CardTitle>
             <CardDescription>Phase 2 establishes secure access for this workspace.</CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-4">
             <ul className="text-muted-foreground list-disc space-y-2 pl-5 text-sm">
               <li>Role-based access is active for your account.</li>
               <li>Session is managed with secure HttpOnly cookies.</li>
-              <li>Marketplace features will be added in upcoming phases.</li>
+              <li>Browse services and request bookings.</li>
             </ul>
+            <div className="flex flex-wrap gap-3">
+              <Button asChild><Link href="/dashboard/customer/bookings">My bookings</Link></Button>
+              <Button variant="outline" asChild><Link href="/services">Browse services</Link></Button>
+            </div>
           </CardContent>
         </Card>
       </div>

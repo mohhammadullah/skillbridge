@@ -1,0 +1,36 @@
+"use client";
+import { useEffect, useState } from "react";
+import { RequireAuth } from "@/components/auth/require-auth";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+
+type Booking = { id: string; status: string; startAt: string; endAt: string; customerNotes: string | null; service: { title: string }; customer: { name: string | null } };
+
+export default function FreelancerBookingsPage() {
+  const [items, setItems] = useState<Booking[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const load = async () => { setLoading(true); setError(null); try { const r = await fetch("/api/booking/bookings/me", { cache: "no-store" }); const d = await r.json(); if (!r.ok) throw new Error(d?.message ?? "Failed"); setItems(d.items ?? []); } catch (e) { setError(e instanceof Error ? e.message : "Failed to load bookings"); } finally { setLoading(false); } };
+  useEffect(() => { void load(); }, []);
+  const act = async (id: string, action: "accept"|"reject"|"cancel"|"complete") => { const r = await fetch(`/api/booking/bookings/${id}/${action}`, { method: "PATCH" }); if (!r.ok) { const d = await r.json().catch(()=>({})); setError(d?.message ?? "Action failed"); } await load(); };
+  return (
+    <RequireAuth roles={["FREELANCER", "ADMIN"]}>
+      <div className="space-y-6">
+        <div><p className="text-electric-blue text-sm font-semibold uppercase tracking-[0.18em]">Freelancer</p><h1 className="text-navy mt-2 text-3xl font-bold tracking-tight">Booking requests</h1><p className="text-muted-foreground mt-2 text-sm">Review requests, manage upcoming bookings, and track history.</p></div>
+        {error ? <Alert variant="destructive">{error}</Alert> : null}
+        {loading ? <p className="text-muted-foreground text-sm">Loading...</p> : null}
+        {!loading && items.length === 0 ? <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">No bookings yet.</CardContent></Card> : null}
+        <div className="space-y-3">{items.map((b) => (
+          <Card key={b.id}><CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div><p className="text-navy font-semibold">{b.service.title}</p><p className="text-muted-foreground text-sm">{new Date(b.startAt).toLocaleString()} · {b.status} · {b.customer.name ?? "Customer"}</p>{b.customerNotes ? <p className="text-muted-foreground mt-1 text-sm">{b.customerNotes}</p> : null}</div>
+            <div className="flex flex-wrap gap-2">
+              {b.status === "REQUESTED" ? <><Button size="sm" onClick={() => void act(b.id, "accept")}>Accept</Button><Button size="sm" variant="outline" onClick={() => void act(b.id, "reject")}>Reject</Button></> : null}
+              {b.status === "ACCEPTED" ? <><Button size="sm" onClick={() => void act(b.id, "complete")}>Complete</Button><Button size="sm" variant="outline" onClick={() => void act(b.id, "cancel")}>Cancel</Button></> : null}
+            </div>
+          </CardContent></Card>
+        ))}</div>
+      </div>
+    </RequireAuth>
+  );
+}

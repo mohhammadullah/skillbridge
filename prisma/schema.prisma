@@ -34,6 +34,14 @@ enum ServiceStatus {
   REJECTED
 }
 
+enum BookingStatus {
+  REQUESTED
+  ACCEPTED
+  REJECTED
+  CANCELLED
+  COMPLETED
+}
+
 // Core identity model. Phase 2 adds authentication fields; marketplace domain
 // models are added in Phase 3.
 model User {
@@ -45,19 +53,23 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  refreshTokens RefreshToken[]
-  services      Service[]      @relation("ServiceOwner")
+  refreshTokens          RefreshToken[]
+  services               Service[]                         @relation("ServiceOwner")
+  availability           FreelancerAvailability?
+  availabilityExceptions FreelancerAvailabilityException[]
+  customerBookings       Booking[]                         @relation("CustomerBookings")
+  freelancerBookings     Booking[]                         @relation("FreelancerBookings")
 
   @@map("users")
 }
 
 model ServiceCategory {
-  id          String    @id @default(uuid())
+  id          String   @id @default(uuid())
   name        String
-  slug        String    @unique
+  slug        String   @unique
   description String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   services Service[]
 
@@ -65,28 +77,29 @@ model ServiceCategory {
 }
 
 model Service {
-  id               String        @id @default(uuid())
+  id               String          @id @default(uuid())
   title            String
-  slug             String        @unique
+  slug             String          @unique
   description      String
   categoryId       String
   category         ServiceCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   ownerId          String
-  owner            User          @relation("ServiceOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  owner            User            @relation("ServiceOwner", fields: [ownerId], references: [id], onDelete: Restrict)
   type             ServiceType
   deliveryMode     DeliveryMode
-  status           ServiceStatus @default(DRAFT)
-  isActive         Boolean       @default(true)
+  status           ServiceStatus   @default(DRAFT)
+  isActive         Boolean         @default(true)
   priceCents       Int
-  currency         String        @default("BDT")
+  currency         String          @default("BDT")
   deliveryTimeDays Int
   locationCity     String?
   locationCountry  String?
   locationNotes    String?
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
 
-  images ServiceImage[]
+  images   ServiceImage[]
+  bookings Booking[]
 
   @@index([categoryId])
   @@index([ownerId])
@@ -124,4 +137,71 @@ model RefreshToken {
   @@index([userId])
   @@index([expiresAt])
   @@map("refresh_tokens")
+}
+
+model FreelancerAvailability {
+  id                  String   @id @default(uuid())
+  freelancerId        String   @unique
+  freelancer          User     @relation(fields: [freelancerId], references: [id], onDelete: Cascade)
+  timezone            String   @default("Asia/Dhaka")
+  slotDurationMinutes Int      @default(60)
+  bufferMinutes       Int      @default(0)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  weeklyRules FreelancerWeeklyAvailability[]
+
+  @@map("freelancer_availabilities")
+}
+
+model FreelancerWeeklyAvailability {
+  id             String                 @id @default(uuid())
+  availabilityId String
+  availability   FreelancerAvailability @relation(fields: [availabilityId], references: [id], onDelete: Cascade)
+  dayOfWeek      Int
+  startTime      String
+  endTime        String
+  isEnabled      Boolean                @default(true)
+
+  @@index([availabilityId, dayOfWeek])
+  @@map("freelancer_weekly_availabilities")
+}
+
+model FreelancerAvailabilityException {
+  id           String   @id @default(uuid())
+  freelancerId String
+  freelancer   User     @relation(fields: [freelancerId], references: [id], onDelete: Cascade)
+  date         DateTime @db.Date
+  isAvailable  Boolean  @default(false)
+  startTime    String?
+  endTime      String?
+  reason       String?
+  createdAt    DateTime @default(now())
+
+  @@index([freelancerId, date])
+  @@map("freelancer_availability_exceptions")
+}
+
+model Booking {
+  id              String        @id @default(uuid())
+  customerId      String
+  customer        User          @relation("CustomerBookings", fields: [customerId], references: [id], onDelete: Restrict)
+  freelancerId    String
+  freelancer      User          @relation("FreelancerBookings", fields: [freelancerId], references: [id], onDelete: Restrict)
+  serviceId       String
+  service         Service       @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  startAt         DateTime
+  endAt           DateTime
+  timezone        String
+  status          BookingStatus @default(REQUESTED)
+  customerNotes   String?
+  freelancerNotes String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([customerId, startAt])
+  @@index([freelancerId, startAt])
+  @@index([serviceId, startAt])
+  @@index([status, startAt])
+  @@map("bookings")
 }

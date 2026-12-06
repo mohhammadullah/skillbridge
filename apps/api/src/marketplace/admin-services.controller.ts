@@ -6,7 +6,7 @@ import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { RolesGuard } from "../auth/guards/roles.guard";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { ListServicesQueryDto } from "./dto/list-services-query.dto";
-// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+ 
 import { PaginatedServicesResponseDto, ServiceResponseDto } from "./dto/service-response.dto";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { MarketplaceService } from "./marketplace.service";

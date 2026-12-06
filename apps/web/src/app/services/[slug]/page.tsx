@@ -8,6 +8,7 @@ import type { Service } from "@/lib/marketplace/types";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { BookingPanel } from "@/components/booking/booking-panel";
 
 function formatPrice(priceCents: number, currency: string): string {
   const amount = priceCents / 100;
@@ -105,8 +106,7 @@ export default function ServiceDetailPage(): React.JSX.Element {
                 </div>
                 {service.locationNotes ? <p className="bg-muted text-muted-foreground rounded-lg p-3 text-sm leading-6">{service.locationNotes}</p> : null}
                 <div className="space-y-2 pt-2">
-                  <Button className="w-full" asChild><Link href="/register">Get started</Link></Button>
-                  <p className="text-muted-foreground text-center text-xs">Bookings and messaging arrive in later phases.</p>
+                  <BookingPanel serviceId={service.id} />
                 </div>
               </CardContent>
             </Card>

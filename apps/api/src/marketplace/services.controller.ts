@@ -27,7 +27,7 @@ import { RolesGuard } from "../auth/guards/roles.guard";
 import { CreateServiceDto } from "./dto/create-service.dto";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { ListServicesQueryDto } from "./dto/list-services-query.dto";
-// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+ 
 import { PaginatedServicesResponseDto, ServiceResponseDto } from "./dto/service-response.dto";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { UpdateServiceDto } from "./dto/update-service.dto";

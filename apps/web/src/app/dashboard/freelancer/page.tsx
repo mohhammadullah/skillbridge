@@ -28,6 +28,16 @@ export default function FreelancerDashboardPage(): ReactNode {
             <Button variant="outline" asChild><Link href="/dashboard/freelancer/services">View my services</Link></Button>
           </CardContent>
         </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">Bookings & availability</CardTitle>
+            <CardDescription>Set your schedule and manage customer booking requests.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-3">
+            <Button asChild><Link href="/dashboard/freelancer/availability">Availability settings</Link></Button>
+            <Button variant="outline" asChild><Link href="/dashboard/freelancer/bookings">Booking requests</Link></Button>
+          </CardContent>
+        </Card>
       </div>
     </RequireAuth>
   );
