@@ -1,0 +1,86 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
+import { ApiClientError } from "@/lib/api/client";
+import { loginSchema, type LoginFormValues } from "@/lib/auth/schemas";
+import { useAuth } from "@/components/auth/auth-provider";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+
+function safeNextPath(value: string | null): string {
+  if (!value || !value.startsWith("/") || value.startsWith("//")) {
+    return "/dashboard";
+  }
+  return value;
+}
+
+export function LoginForm(): React.JSX.Element {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { login } = useAuth();
+  const [rootError, setRootError] = useState<string | null>(null);
+
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<LoginFormValues>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: { email: "", password: "" },
+  });
+
+  const onSubmit = handleSubmit(async (values) => {
+    setRootError(null);
+    try {
+      await login({ email: values.email.trim().toLowerCase(), password: values.password });
+      router.push(safeNextPath(searchParams.get("next")));
+      router.refresh();
+    } catch (error) {
+      if (error instanceof ApiClientError) {
+        setRootError(error.message);
+        return;
+      }
+      setRootError("We couldn't sign you in right now. Please try again.");
+    }
+  });
+
+  return (
+    <form className="space-y-5" onSubmit={(e) => void onSubmit(e)} noValidate>
+      <div className="space-y-2">
+        <h2 className="text-navy text-2xl font-semibold tracking-tight">Welcome back</h2>
+        <p className="text-muted-foreground text-sm">Sign in to continue to your SkillBridge workspace.</p>
+      </div>
+
+      {rootError ? <Alert variant="destructive">{rootError}</Alert> : null}
+
+      <div className="space-y-2">
+        <Label htmlFor="email">Email address</Label>
+        <Input id="email" type="email" autoComplete="email" placeholder="you@example.com" aria-invalid={!!errors.email} {...register("email")} />
+        {errors.email ? <p className="text-sm text-red-600">{errors.email.message}</p> : null}
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="password">Password</Label>
+        <Input id="password" type="password" autoComplete="current-password" placeholder="Enter your password" aria-invalid={!!errors.password} {...register("password")} />
+        {errors.password ? <p className="text-sm text-red-600">{errors.password.message}</p> : null}
+      </div>
+
+      <Button type="submit" className="w-full" disabled={isSubmitting}>
+        {isSubmitting ? "Signing in..." : "Sign in"}
+      </Button>
+
+      <p className="text-muted-foreground text-sm">
+        New to SkillBridge?{" "}
+        <Link href="/register" className="text-electric-blue font-medium hover:underline">
+          Create an account
+        </Link>
+      </p>
+    </form>
+  );
+}

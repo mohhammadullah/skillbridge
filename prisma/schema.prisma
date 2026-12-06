@@ -10,14 +10,40 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// Minimal foundation model. Authentication and marketplace domain models are
-// intentionally out of scope for Phase 1.
+enum UserRole {
+  CUSTOMER
+  FREELANCER
+  ADMIN
+}
+
+// Core identity model. Phase 2 adds authentication fields; marketplace domain
+// models remain out of scope until later phases.
 model User {
-  id        String   @id @default(uuid())
-  email     String   @unique
-  name      String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id           String   @id @default(uuid())
+  email        String   @unique
+  name         String?
+  passwordHash String
+  role         UserRole @default(CUSTOMER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  refreshTokens RefreshToken[]
 
   @@map("users")
+}
+
+/// Stores only hashed refresh tokens. Raw tokens are issued to clients and must
+/// never be persisted.
+model RefreshToken {
+  id        String    @id @default(uuid())
+  tokenHash String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
 }

@@ -7,7 +7,17 @@ export function configureSwagger(app: INestApplication): void {
     .setTitle("SkillBridge API")
     .setDescription("Public API surface for the SkillBridge marketplace foundation.")
     .setVersion("0.1.0")
+    .addBearerAuth(
+      {
+        type: "http",
+        scheme: "bearer",
+        bearerFormat: "JWT",
+        description: "Paste an access token issued by POST /api/auth/login.",
+      },
+      "bearer",
+    )
     .addTag("health", "Liveness and readiness probes")
+    .addTag("auth", "Registration, authentication, and session management")
     .build();
 
   const document = SwaggerModule.createDocument(app, config);

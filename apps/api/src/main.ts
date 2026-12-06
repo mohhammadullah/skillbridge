@@ -1,3 +1,4 @@
+import { ValidationPipe } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
@@ -13,9 +14,14 @@ async function bootstrap(): Promise<void> {
 
   app.setGlobalPrefix("api", { exclude: ["health"] });
 
-  // Request DTO validation will be configured when the first mutating endpoint
-  // lands (with class-validator, or Zod at the route boundary). Health endpoints
-  // take no input, so a global pipe is unnecessary in Phase 1.
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+      transformOptions: { enableImplicitConversion: false },
+    }),
+  );
 
   configureSwagger(app);
 

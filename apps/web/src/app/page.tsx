@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { APP } from "@skillbridge/constants";
 import { Button } from "@/components/ui/button";
 
@@ -10,6 +11,12 @@ export default function HomePage(): React.JSX.Element {
           <nav aria-label="Main navigation" className="flex items-center gap-2">
             <Button variant="ghost" size="sm" asChild>
               <a href="#mission">Our mission</a>
+            </Button>
+            <Button variant="ghost" size="sm" asChild>
+              <Link href="/login">Sign in</Link>
+            </Button>
+            <Button size="sm" asChild>
+              <Link href="/register">Create account</Link>
             </Button>
           </nav>
         </div>
@@ -28,12 +35,13 @@ export default function HomePage(): React.JSX.Element {
         </p>
         <div className="mt-10 flex flex-wrap gap-3">
           <Button size="lg" asChild>
-            <a href="#mission">Learn more</a>
+            <Link href="/register">Create an account</Link>
           </Button>
           <Button size="lg" variant="outline" asChild>
-            <a href="http://localhost:3001/api/docs" rel="noreferrer">
-              API documentation
-            </a>
+            <Link href="/login">Sign in</Link>
+          </Button>
+          <Button size="lg" variant="ghost" asChild>
+            <a href="#mission">Our mission</a>
           </Button>
         </div>
       </section>

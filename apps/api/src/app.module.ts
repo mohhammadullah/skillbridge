@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
+import { AuthModule } from "./auth/auth.module";
 import { LivenessController } from "./health/liveness.controller";
 import { ReadinessController } from "./health/readiness.controller";
 import { PrismaModule } from "./prisma/prisma.module";
@@ -13,6 +14,7 @@ import { PrismaModule } from "./prisma/prisma.module";
       envFilePath: [".env", "../../.env", "../../prisma/.env"],
     }),
     PrismaModule,
+    AuthModule,
   ],
   controllers: [LivenessController, ReadinessController],
 })
