@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { BookingStatus, Prisma, ServiceStatus, UserRole } from "@skillbridge/prisma";
+import { BookingStatus, NotificationType, Prisma, ServiceStatus, UserRole } from "@skillbridge/prisma";
 import type { User } from "@skillbridge/prisma";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { PrismaService } from "../prisma/prisma.service";
@@ -277,7 +277,29 @@ export class BookingService {
       }
 
       try {
-        return await tx.booking.update({ where: { id: booking.id }, data: { status: opts.to }, include: bookingInclude });
+        const updated = await tx.booking.update({ where: { id: booking.id }, data: { status: opts.to }, include: bookingInclude });
+        const recipientId = user.id === booking.customerId ? booking.freelancerId : booking.customerId;
+        const typeMap: Partial<Record<BookingStatus, NotificationType>> = {
+          [BookingStatus.ACCEPTED]: NotificationType.BOOKING_ACCEPTED,
+          [BookingStatus.REJECTED]: NotificationType.BOOKING_REJECTED,
+          [BookingStatus.CANCELLED]: NotificationType.BOOKING_CANCELLED,
+          [BookingStatus.COMPLETED]: NotificationType.BOOKING_COMPLETED,
+        };
+        const type = typeMap[opts.to];
+        if (type) {
+          await tx.notification.create({
+            data: {
+              recipientId,
+              actorId: user.id,
+              type,
+              title: `Booking ${opts.to.toLowerCase()}`,
+              body: `Your booking for "${booking.service.title}" was ${opts.to.toLowerCase()}.`,
+              resourceType: "BOOKING",
+              resourceId: booking.id,
+            },
+          });
+        }
+        return updated;
       } catch (error: unknown) {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "23P01") {
           throw new ConflictException("This time slot is no longer available");

@@ -24,6 +24,9 @@ export function configureSwagger(app: INestApplication): void {
     .addTag("booking", "Availability and booking scheduling")
     .addTag("contracts", "Booking-based contracts and acceptance")
     .addTag("orders", "Order execution and activity tracking")
+    .addTag("conversations", "Order and booking conversations")
+    .addTag("notifications", "User notifications")
+    .addTag("realtime", "Realtime socket ticket bridge")
     .build();
 
   const document = SwaggerModule.createDocument(app, config);

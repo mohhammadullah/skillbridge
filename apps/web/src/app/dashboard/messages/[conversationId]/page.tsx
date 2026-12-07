@@ -1,0 +1,228 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useParams } from "next/navigation";
+import { io, type Socket } from "socket.io-client";
+import { useAuth } from "@/components/auth/auth-provider";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+
+type Participant = { userId: string; user: { id: string; name: string | null; role: string } };
+type Message = { id: string; conversationId: string; senderId: string; content: string; messageType: "TEXT" | "SYSTEM"; createdAt: string; sender: { id: string; name: string | null; role: string } };
+type Conversation = { id: string; type: "ORDER" | "BOOKING"; orderId: string | null; order?: { orderNumber: string; status: string } | null; participants: Participant[] };
+
+type ServerToClient = {
+  "message:created": (payload: { conversationId: string; message: Message & { clientMessageId?: string | null } }) => void;
+  "conversation:read": (payload: { conversationId: string; userId: string; lastReadAt: string }) => void;
+  typing: (payload: { conversationId: string; userId: string; isTyping: boolean }) => void;
+  "connection:ready": (payload: { userId: string }) => void;
+  "connection:error": (payload: { message: string }) => void;
+};
+type ClientToServer = {
+  "conversation:join": (payload: { conversationId: string }) => void;
+  "conversation:leave": (payload: { conversationId: string }) => void;
+  typing: (payload: { conversationId: string; isTyping: boolean }) => void;
+  "conversation:read": (payload: { conversationId: string }) => void;
+};
+
+function socketUrl(): string {
+  const env = process.env.NEXT_PUBLIC_SOCKET_URL;
+  if (env) return env.replace(/\/+$/, "");
+  if (process.env.NODE_ENV !== "production") {
+    if (typeof window !== "undefined") {
+      const { protocol, hostname, port } = window.location;
+      // Local dev convenience: web on 4000 -> api on 4001; otherwise assume same host:3001
+      if (port === "4000") return `${protocol}//${hostname}:4001`;
+      return `${protocol}//${hostname}:3001`;
+    }
+    return "http://localhost:3001";
+  }
+  throw new Error("NEXT_PUBLIC_SOCKET_URL is required in production");
+}
+
+export default function ConversationPage() {
+  const params = useParams<{ conversationId: string }>();
+  const conversationId = params.conversationId;
+  const { user } = useAuth();
+  const [conversation, setConversation] = useState<Conversation | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [text, setText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [connected, setConnected] = useState(false);
+  const [typingUser, setTypingUser] = useState<string | null>(null);
+  const socketRef = useRef<Socket<ServerToClient, ClientToServer> | null>(null);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const title = useMemo(() => {
+    if (!conversation) return "Conversation";
+    return conversation.order ? `Order ${conversation.order.orderNumber}` : `Conversation ${conversation.id.slice(0, 8)}`;
+  }, [conversation]);
+
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        setLoading(true);
+        const [cRes, mRes] = await Promise.all([
+          fetch(`/api/conversations/${conversationId}`, { cache: "no-store" }),
+          fetch(`/api/conversations/${conversationId}/messages?limit=50`, { cache: "no-store" }),
+        ]);
+        const cData = await cRes.json();
+        const mData = await mRes.json();
+        if (!cRes.ok) throw new Error((cData as { message?: string })?.message ?? "Failed to load conversation");
+        if (!mRes.ok) throw new Error((mData as { message?: string })?.message ?? "Failed to load messages");
+        if (!mounted) return;
+        setConversation(cData as Conversation);
+        const md = mData as { items?: Message[]; nextCursor?: string | null };
+        setMessages(Array.isArray(md.items) ? md.items : []);
+        setNextCursor(typeof md.nextCursor === "string" ? md.nextCursor : null);
+        await fetch(`/api/conversations/${conversationId}/read`, { method: "PATCH" });
+      } catch (e) {
+        if (mounted) setError(e instanceof Error ? e.message : "Failed to load conversation");
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    })();
+    return () => { mounted = false; };
+  }, [conversationId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let socket: Socket<ServerToClient, ClientToServer> | null = null;
+    (async () => {
+      try {
+        const ticketRes = await fetch("/api/realtime/socket-ticket", { method: "POST" });
+        const ticketData = await ticketRes.json();
+        if (!ticketRes.ok) throw new Error((ticketData as { message?: string })?.message ?? "Failed to connect realtime");
+        const ticket = (ticketData as { ticket?: string }).ticket;
+        if (!ticket || cancelled) return;
+        socket = io(socketUrl(), { auth: { ticket }, transports: ["websocket", "polling"], reconnection: true });
+        socketRef.current = socket;
+        socket.on("connect", () => {
+          setConnected(true);
+          socket?.emit("conversation:join", { conversationId });
+        });
+        socket.on("disconnect", () => setConnected(false));
+        socket.on("connection:error", () => setConnected(false));
+        socket.on("message:created", (payload) => {
+          if (payload.conversationId !== conversationId) return;
+          setMessages((prev) => (prev.some((m) => m.id === payload.message.id) ? prev : [...prev, payload.message]));
+          if (payload.message.senderId !== user?.id) {
+            void fetch(`/api/conversations/${conversationId}/read`, { method: "PATCH" });
+          }
+        });
+        socket.on("typing", (payload) => {
+          if (payload.conversationId !== conversationId || payload.userId === user?.id) return;
+          setTypingUser(payload.isTyping ? payload.userId : null);
+          if (payload.isTyping) setTimeout(() => setTypingUser((cur) => (cur === payload.userId ? null : cur)), 2000);
+        });
+      } catch (e) {
+        if (!cancelled) setError(e instanceof Error ? e.message : "Realtime connection failed");
+      }
+    })();
+    return () => {
+      cancelled = true;
+      if (socket) {
+        socket.emit("conversation:leave", { conversationId });
+        socket.disconnect();
+      }
+      socketRef.current = null;
+    };
+  }, [conversationId, user?.id]);
+
+  const onSend = async () => {
+    const content = text.trim();
+    if (!content || sending) return;
+    setSending(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/conversations/${conversationId}/messages`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content }) });
+      const data = await res.json();
+      if (!res.ok) throw new Error((data as { message?: string })?.message ?? "Failed to send message");
+      const msg = data as Message;
+      setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+      setText("");
+      socketRef.current?.emit("typing", { conversationId, isTyping: false });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to send message");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const loadOlder = async () => {
+    if (!nextCursor || loadingOlder) return;
+    setLoadingOlder(true);
+    try {
+      const res = await fetch(`/api/conversations/${conversationId}/messages?limit=50&cursor=${encodeURIComponent(nextCursor)}`, { cache: "no-store" });
+      const data = await res.json() as { items?: Message[]; nextCursor?: string | null; message?: string };
+      if (!res.ok) throw new Error(data.message ?? "Failed to load older messages");
+      const older = Array.isArray(data.items) ? data.items : [];
+      setMessages((prev) => {
+        const seen = new Set(prev.map((m) => m.id));
+        return [...older.filter((m) => !seen.has(m.id)), ...prev];
+      });
+      setNextCursor(typeof data.nextCursor === "string" ? data.nextCursor : null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load older messages");
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
+
+  const onTyping = (value: string) => {
+    setText(value);
+    socketRef.current?.emit("typing", { conversationId, isTyping: value.trim().length > 0 });
+    if (typingTimer.current) clearTimeout(typingTimer.current);
+    typingTimer.current = setTimeout(() => socketRef.current?.emit("typing", { conversationId, isTyping: false }), 1200);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <p className="text-electric-blue text-sm font-semibold uppercase tracking-[0.18em]">Conversation</p>
+          <h1 className="text-navy mt-2 text-2xl font-bold tracking-tight">{title}</h1>
+          <p className="text-muted-foreground mt-1 text-xs">{connected ? "Connected" : "Connecting / offline"}{conversation?.participants?.length ? ` · ${conversation.participants.map((p) => p.user.name ?? p.user.role).join(", ")}` : ""}</p>
+        </div>
+      </div>
+      {error ? <Alert variant="destructive">{error}</Alert> : null}
+      <Card>
+        <CardContent className="p-0">
+          <div className="h-[55vh] overflow-y-auto p-4 space-y-3 bg-slate-50">
+            {nextCursor ? <div className="flex justify-center"><Button variant="outline" size="sm" onClick={() => void loadOlder()} disabled={loadingOlder}>{loadingOlder ? "Loading..." : "Load older messages"}</Button></div> : null}
+            {loading ? <p className="text-muted-foreground text-sm">Loading messages...</p> : null}
+            {!loading && messages.length === 0 ? <p className="text-muted-foreground text-sm">No messages yet. Say hello.</p> : null}
+            {messages.map((m) => {
+              const mine = m.senderId === user?.id;
+              return (
+                <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+                  <div className={`max-w-[80%] rounded-2xl px-4 py-2 text-sm ${mine ? "bg-[#0A2540] text-white" : "bg-white border text-slate-800"}`}>
+                    {!mine ? <p className="mb-1 text-[11px] font-medium opacity-70">{m.sender.name ?? m.sender.role}</p> : null}
+                    <p className="whitespace-pre-wrap break-words">{m.content}</p>
+                    <p className={`mt-1 text-[10px] ${mine ? "text-slate-300" : "text-slate-400"}`}>{new Date(m.createdAt).toLocaleString()}</p>
+                  </div>
+                </div>
+              );
+            })}
+            {typingUser ? <p className="text-muted-foreground text-xs">Typing...</p> : null}
+            <div ref={bottomRef} />
+          </div>
+          <div className="border-t p-3 flex gap-2">
+            <Input value={text} onChange={(e) => onTyping(e.target.value)} placeholder="Write a message..." onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void onSend(); } }} />
+            <Button onClick={() => void onSend()} disabled={sending || !text.trim()}>{sending ? "Sending..." : "Send"}</Button>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

@@ -14,6 +14,8 @@ const NAV_ITEMS: ReadonlyArray<{ href: string; label: string; roles: readonly Us
   { href: "/dashboard", label: "Overview", roles: ["CUSTOMER", "FREELANCER", "ADMIN"] },
   { href: "/dashboard/customer", label: "Customer", roles: ["CUSTOMER", "ADMIN"] },
   { href: "/dashboard/freelancer", label: "Freelancer", roles: ["FREELANCER", "ADMIN"] },
+  { href: "/dashboard/messages", label: "Messages", roles: ["CUSTOMER", "FREELANCER", "ADMIN"] },
+  { href: "/dashboard/notifications", label: "Notifications", roles: ["CUSTOMER", "FREELANCER", "ADMIN"] },
   { href: "/dashboard/admin", label: "Admin", roles: ["ADMIN"] },
 ];
 

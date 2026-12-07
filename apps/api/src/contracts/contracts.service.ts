@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { BookingStatus, ContractStatus, OrderStatus, Prisma, UserRole } from "@skillbridge/prisma";
+import { BookingStatus, ContractStatus, NotificationType, OrderStatus, Prisma, UserRole } from "@skillbridge/prisma";
 import type { User } from "@skillbridge/prisma";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { PrismaService } from "../prisma/prisma.service";
@@ -135,7 +135,7 @@ export class ContractsService {
       this.assertPartyOrAdmin(contract, user);
       if (contract.createdById !== user.id && user.role !== UserRole.ADMIN) throw new ForbiddenException("Only the contract creator can send the contract");
       if (contract.status !== ContractStatus.DRAFT) throw new ConflictException("Only draft contracts can be sent");
-      return tx.contract.update({
+      const updated = await tx.contract.update({
         where: { id: contract.id },
         data: {
           status: ContractStatus.PENDING_ACCEPTANCE,
@@ -144,6 +144,8 @@ export class ContractsService {
         },
         include: contractInclude,
       });
+      await tx.notification.create({ data: { recipientId: contract.customerId, actorId: user.id, type: NotificationType.CONTRACT_SENT, title: "Contract sent", body: `Contract "${contract.title}" was sent for your acceptance.`, resourceType: "CONTRACT", resourceId: contract.id } });
+      return updated;
     });
   }
 
@@ -192,6 +194,20 @@ export class ContractsService {
                 metadata: { contractId: contract.id, contractNumber: contract.contractNumber },
               },
             });
+            // Auto-create order conversation (Phase 7). Safe/idempotent.
+            const existingConversation = await tx.conversation.findUnique({ where: { orderId: order.id }, select: { id: true } });
+            if (!existingConversation) {
+              await tx.conversation.create({
+                data: {
+                  type: "ORDER",
+                  orderId: order.id,
+                  participants: { create: [{ userId: contract.customerId }, { userId: contract.freelancerId }] },
+                },
+              });
+            }
+            // Notify the other party (actor accepted final step -> contract activated)
+            const otherParty = user.id === contract.customerId ? contract.freelancerId : contract.customerId;
+            await tx.notification.create({ data: { recipientId: otherParty, actorId: user.id, type: NotificationType.CONTRACT_ACTIVATED, title: "Contract activated", body: `Contract "${contract.title}" was accepted and is now active.`, resourceType: "CONTRACT", resourceId: contract.id } });
           } catch (error: unknown) {
             if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
               // Concurrent accept created the order already; contract is already active.
@@ -204,7 +220,10 @@ export class ContractsService {
         return tx.contract.findUniqueOrThrow({ where: { id: contract.id }, include: contractInclude });
       }
 
-      return tx.contract.update({ where: { id: contract.id }, data, include: contractInclude });
+      const updated = await tx.contract.update({ where: { id: contract.id }, data, include: contractInclude });
+      const otherParty = user.id === contract.customerId ? contract.freelancerId : contract.customerId;
+      await tx.notification.create({ data: { recipientId: otherParty, actorId: user.id, type: NotificationType.CONTRACT_ACCEPTED, title: "Contract accepted", body: `Contract "${contract.title}" was accepted by the other party. Your acceptance is still required.`, resourceType: "CONTRACT", resourceId: contract.id } });
+      return updated;
     });
   }
 
@@ -216,7 +235,10 @@ export class ContractsService {
       if (contract.status !== ContractStatus.PENDING_ACCEPTANCE) throw new ConflictException("Only pending contracts can be rejected");
       if (user.id !== contract.customerId && user.id !== contract.freelancerId && user.role !== UserRole.ADMIN) throw new ForbiddenException("Not authorized");
       if (user.role === UserRole.ADMIN) throw new ForbiddenException("Admin cannot reject on behalf of a party");
-      return tx.contract.update({ where: { id: contract.id }, data: { status: ContractStatus.REJECTED, rejectedAt: new Date() }, include: contractInclude });
+      const updated = await tx.contract.update({ where: { id: contract.id }, data: { status: ContractStatus.REJECTED, rejectedAt: new Date() }, include: contractInclude });
+      const otherParty = user.id === contract.customerId ? contract.freelancerId : contract.customerId;
+      await tx.notification.create({ data: { recipientId: otherParty, actorId: user.id, type: NotificationType.CONTRACT_REJECTED, title: "Contract rejected", body: `Contract "${contract.title}" was rejected.`, resourceType: "CONTRACT", resourceId: contract.id } });
+      return updated;
     });
   }
 
@@ -229,7 +251,10 @@ export class ContractsService {
         throw new ConflictException("Only draft or pending contracts can be cancelled");
       }
       if (user.id !== contract.customerId && user.id !== contract.freelancerId && user.role !== UserRole.ADMIN) throw new ForbiddenException("Not authorized");
-      return tx.contract.update({ where: { id: contract.id }, data: { status: ContractStatus.CANCELLED, cancelledAt: new Date() }, include: contractInclude });
+      const updated = await tx.contract.update({ where: { id: contract.id }, data: { status: ContractStatus.CANCELLED, cancelledAt: new Date() }, include: contractInclude });
+      const otherParty = user.id === contract.customerId ? contract.freelancerId : contract.customerId;
+      await tx.notification.create({ data: { recipientId: otherParty, actorId: user.id, type: NotificationType.CONTRACT_CANCELLED, title: "Contract cancelled", body: `Contract "${contract.title}" was cancelled.`, resourceType: "CONTRACT", resourceId: contract.id } });
+      return updated;
     });
   }
 

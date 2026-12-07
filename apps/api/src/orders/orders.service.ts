@@ -1,5 +1,5 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { OrderStatus, UserRole } from "@skillbridge/prisma";
+import { NotificationType, OrderStatus, UserRole } from "@skillbridge/prisma";
 import type { Prisma } from "@skillbridge/prisma";
 import type { User } from "@skillbridge/prisma";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
@@ -108,6 +108,29 @@ export class OrdersService {
           message: opts.message?.trim() || null,
         },
       });
+
+      const typeMap: Partial<Record<string, NotificationType>> = {
+        ORDER_STARTED: NotificationType.ORDER_STARTED,
+        WORK_SUBMITTED: NotificationType.WORK_SUBMITTED,
+        REVISION_REQUESTED: NotificationType.REVISION_REQUESTED,
+        ORDER_COMPLETED: NotificationType.ORDER_COMPLETED,
+        ORDER_CANCELLED: NotificationType.ORDER_CANCELLED,
+      };
+      const notificationType = typeMap[opts.action];
+      if (notificationType) {
+        const recipientId = user.id === order.customerId ? order.freelancerId : order.customerId;
+        await tx.notification.create({
+          data: {
+            recipientId,
+            actorId: user.id,
+            type: notificationType,
+            title: `Order ${opts.to.toLowerCase().replace(/_/g, " ")}`,
+            body: `Order ${order.orderNumber}: ${opts.action.toLowerCase().replace(/_/g, " ")}.`,
+            resourceType: "ORDER",
+            resourceId: order.id,
+          },
+        });
+      }
       return updated;
     });
   }

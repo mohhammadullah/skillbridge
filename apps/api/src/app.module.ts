@@ -4,6 +4,9 @@ import { AuthModule } from "./auth/auth.module";
 import { BookingModule } from "./booking/booking.module";
 import { ContractsModule } from "./contracts/contracts.module";
 import { OrdersModule } from "./orders/orders.module";
+import { NotificationsModule } from "./notifications/notifications.module";
+import { ChatModule } from "./chat/chat.module";
+import { RealtimeModule } from "./realtime/realtime.module";
 import { LivenessController } from "./health/liveness.controller";
 import { ReadinessController } from "./health/readiness.controller";
 import { MarketplaceModule } from "./marketplace/marketplace.module";
@@ -23,6 +26,9 @@ import { PrismaModule } from "./prisma/prisma.module";
     BookingModule,
     ContractsModule,
     OrdersModule,
+    NotificationsModule,
+    ChatModule,
+    RealtimeModule,
   ],
   controllers: [LivenessController, ReadinessController],
 })

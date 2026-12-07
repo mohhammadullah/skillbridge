@@ -70,6 +70,8 @@ class FakePrisma {
     if (Array.isArray(arg)) return Promise.all(arg) as Promise<T>;
     return arg(this);
   }
+  public notifications: Array<Record<string, unknown>> = [];
+  public notification = { create: async ({ data }: { data: Record<string, unknown> }) => { const row = { id: `n-${++this.seq}`, ...data }; this.notifications.push(row); return row; } };
   public $queryRaw = async () => [1];
   private filterBookings(where: any): Booking[] {
     if (!where) return [...this.bookings];
@@ -138,4 +140,24 @@ void test("ownership and role checks are enforced", async () => {
   await assert.rejects(() => svc.getBooking({ id: "free-2", role: UserRole.FREELANCER } as never, b.id), ForbiddenException);
   const cancelled = await svc.cancelBooking({ id: "cust-1", role: UserRole.CUSTOMER } as never, b.id);
   assert.equal(cancelled.status, BookingStatus.CANCELLED);
+});
+
+
+void test("creates notification for other party on accept and not for actor", async () => {
+  const { prisma, svc } = make(); await seedAvailability(svc);
+  const booking = await svc.createBooking({ id: "cust-1", role: UserRole.CUSTOMER } as never, { serviceId: "svc-1", date: "2026-12-07", startTime: "09:00", timezone: "UTC" } as never);
+  await svc.acceptBooking({ id: "free-1", role: UserRole.FREELANCER } as never, booking.id);
+  assert.equal(prisma.notifications.length, 1);
+  assert.equal((prisma.notifications[0] as any).recipientId, "cust-1");
+  assert.equal((prisma.notifications[0] as any).actorId, "free-1");
+  assert.equal((prisma.notifications[0] as any).type, "BOOKING_ACCEPTED");
+});
+
+void test("failed transition does not create notification", async () => {
+  const { prisma, svc } = make(); await seedAvailability(svc);
+  const booking = await svc.createBooking({ id: "cust-1", role: UserRole.CUSTOMER } as never, { serviceId: "svc-1", date: "2026-12-07", startTime: "09:00", timezone: "UTC" } as never);
+  await svc.acceptBooking({ id: "free-1", role: UserRole.FREELANCER } as never, booking.id);
+  const before = prisma.notifications.length;
+  await assert.rejects(() => svc.acceptBooking({ id: "free-1", role: UserRole.FREELANCER } as never, booking.id));
+  assert.equal(prisma.notifications.length, before);
 });

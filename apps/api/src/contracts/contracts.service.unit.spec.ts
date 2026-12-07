@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { strict as assert } from "node:assert";
 import test from "node:test";
 import { BadRequestException, ConflictException, ForbiddenException } from "@nestjs/common";
@@ -34,6 +35,13 @@ class FakePrisma {
     create: async ({ data }: { data: Record<string, unknown> }) => { if (this.orders.some((o) => o.contractId === data.contractId)) { const err = new Error("P2002") as Error & { code: string }; err.code = "P2002"; throw err; } const row = { id: `ord-${++this.seq}`, orderNumber: String(data.orderNumber), contractId: String(data.contractId), customerId: String(data.customerId), freelancerId: String(data.freelancerId), status: data.status as OrderStatus }; this.orders.push(row); return row; },
   };
   public orderActivity = { create: async ({ data }: { data: Record<string, unknown> }) => { this.activities.push(data); return data; } };
+  public notifications: Array<Record<string, unknown>> = [];
+  public notification = { create: async ({ data }: { data: Record<string, unknown> }) => { const row = { id: `n-${++this.seq}`, ...data }; this.notifications.push(row); return row; } };
+  public conversations: Array<{ id: string; orderId: string; type: string }> = [];
+  public conversation = {
+    findUnique: async ({ where }: { where: { orderId?: string } }) => this.conversations.find((c) => c.orderId === where.orderId) ?? null,
+    create: async ({ data }: { data: { orderId: string; type: string } }) => { const row = { id: `conv-${++this.seq}`, orderId: data.orderId, type: data.type }; this.conversations.push(row); return row; },
+  };
   public async $transaction<T>(fn: (tx: this) => Promise<T>): Promise<T> { return fn(this); }
   public $queryRaw = async () => [1];
   private hydrate(c: Contract) {
@@ -90,4 +98,15 @@ void test("cross-user cannot read or mutate another user's contract", async () =
   await assert.rejects(() => svc.accept(outsider, c.id), ForbiddenException);
   await assert.rejects(() => svc.reject(outsider, c.id), ForbiddenException);
   await assert.rejects(() => svc.cancel(outsider, c.id), ForbiddenException);
+});
+
+
+void test("creates contract notification for recipient and not actor on send", async () => {
+  const { prisma, svc } = make();
+  const contract = await svc.create({ id: "free-1", role: UserRole.FREELANCER } as never, { bookingId: "b1", title: "Website contract", description: "Build a business website", scope: "Scope details", deliverables: ["Site"], totalAmountCents: 5000, currency: "BDT", startAt: "2026-12-10T00:00:00.000Z", dueAt: "2026-12-12T00:00:00.000Z", revisionLimit: 1, cancellationPolicy: "No refunds after start", terms: "Terms snapshot", termsAccepted: true } as never);
+  await svc.send({ id: "free-1", role: UserRole.FREELANCER } as never, contract.id);
+  assert.equal(prisma.notifications.length, 1);
+  assert.equal((prisma.notifications[0] as any).type, "CONTRACT_SENT");
+  assert.equal((prisma.notifications[0] as any).recipientId, "cust-1");
+  assert.equal((prisma.notifications[0] as any).actorId, "free-1");
 });

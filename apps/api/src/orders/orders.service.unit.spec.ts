@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { strict as assert } from "node:assert";
 import test from "node:test";
 import { ConflictException, ForbiddenException } from "@nestjs/common";
@@ -16,6 +17,8 @@ class FakePrisma {
     findUnique: async ({ where }: { where: { id: string } }) => { const o = this.orders.find((x) => x.id === where.id); return o ? this.hydrate(o) : null; },
     update: async ({ where, data }: { where: { id: string }; data: Partial<Order> }) => { const o = this.orders.find((x) => x.id === where.id)!; Object.assign(o, data); o.updatedAt = new Date(); return this.hydrate(o); },
   };
+  public notifications: Array<Record<string, unknown>> = [];
+  public notification = { create: async ({ data }: { data: Record<string, unknown> }) => { const row = { id: `n-${this.notifications.length + 1}`, ...data }; this.notifications.push(row); return row; } };
   public orderActivity = {
     findMany: async ({ where }: { where: { orderId: string } }) => this.activities.filter((a) => a.orderId === where.orderId).map((a) => ({ ...a, actor: { id: a.actorId, name: "User", role: "CUSTOMER" } })),
     create: async ({ data }: { data: Omit<Activity, "id" | "createdAt"> }) => { const row = { id: `a-${this.activities.length + 1}`, createdAt: new Date(), ...data }; this.activities.push(row as Activity); return row; },
@@ -86,4 +89,17 @@ void test("completed order cannot be restarted, submitted, or cancelled", async 
   await assert.rejects(() => svc.start({ id: "free-1", role: UserRole.FREELANCER }, "o1"), ConflictException);
   await assert.rejects(() => svc.submit({ id: "free-1", role: UserRole.FREELANCER }, "o1"), ConflictException);
   await assert.rejects(() => svc.cancel({ id: "cust-1", role: UserRole.CUSTOMER }, "o1"), ConflictException);
+});
+
+
+void test("creates order notification for other party and not actor; no duplicate on invalid retry", async () => {
+  const { prisma, svc } = make();
+  await svc.start({ id: "free-1", role: UserRole.FREELANCER } as never, "o1");
+  assert.equal(prisma.notifications.length, 1);
+  assert.equal((prisma.notifications[0] as any).type, "ORDER_STARTED");
+  assert.equal((prisma.notifications[0] as any).recipientId, "cust-1");
+  assert.equal((prisma.notifications[0] as any).actorId, "free-1");
+  const before = prisma.notifications.length;
+  await assert.rejects(() => svc.start({ id: "free-1", role: UserRole.FREELANCER } as never, "o1"));
+  assert.equal(prisma.notifications.length, before);
 });
