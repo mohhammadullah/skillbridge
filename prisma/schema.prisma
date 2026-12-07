@@ -87,6 +87,8 @@ model User {
   verificationApplications ProviderVerification[] @relation("VerificationApplicant")
   verificationReviews      ProviderVerification[] @relation("VerificationReviewer")
   adminAuditLogs           AdminAuditLog[] @relation("AdminAuditActor")
+  ownedProjects            Project[] @relation("ProjectOwner")
+  projectProposals         ProjectProposal[] @relation("ProposalFreelancer")
 
   @@map("users")
 }
@@ -100,6 +102,7 @@ model ServiceCategory {
   updatedAt   DateTime @updatedAt
 
   services Service[]
+  projects Project[]
 
   @@map("service_categories")
 }
@@ -258,8 +261,10 @@ enum OrderStatus {
 model Contract {
   id                   String         @id @default(uuid())
   contractNumber       String         @unique
-  bookingId            String         @unique
-  booking              Booking        @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  bookingId            String?        @unique
+  booking              Booking?       @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  proposalId           String?        @unique
+  proposal             ProjectProposal? @relation(fields: [proposalId], references: [id], onDelete: Restrict)
   customerId           String
   customer             User           @relation("CustomerContracts", fields: [customerId], references: [id], onDelete: Restrict)
   freelancerId         String
@@ -862,4 +867,93 @@ model AdminAuditLog {
   @@index([entityType, entityId, createdAt])
   @@index([action, createdAt])
   @@map("admin_audit_logs")
+}
+
+
+enum ProjectStatus {
+  DRAFT
+  PUBLISHED
+  PAUSED
+  IN_REVIEW
+  AWARDED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  CLOSED
+}
+
+enum ProjectBudgetType {
+  FIXED
+  HOURLY
+}
+
+enum ProjectVisibility {
+  PUBLIC
+}
+
+enum ProjectExperienceLevel {
+  BEGINNER
+  INTERMEDIATE
+  EXPERT
+}
+
+enum ProposalStatus {
+  PENDING
+  SHORTLISTED
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+model Project {
+  id              String                 @id @default(uuid())
+  ownerId         String
+  owner           User                   @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  title           String
+  slug            String                 @unique
+  description     String
+  categoryId      String?
+  category        ServiceCategory?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  requiredSkills  String[]
+  budgetType      ProjectBudgetType
+  budgetMinCents  Int
+  budgetMaxCents  Int
+  currency        String                 @default("BDT")
+  estimatedDurationDays Int?
+  experienceLevel ProjectExperienceLevel @default(INTERMEDIATE)
+  visibility      ProjectVisibility      @default(PUBLIC)
+  status          ProjectStatus          @default(DRAFT)
+  proposalDeadline DateTime?
+  publishedAt     DateTime?
+  awardedAt       DateTime?
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+
+  proposals ProjectProposal[]
+
+  @@index([ownerId, createdAt])
+  @@index([status, createdAt])
+  @@index([categoryId, status])
+  @@map("projects")
+}
+
+model ProjectProposal {
+  id               String         @id @default(uuid())
+  projectId        String
+  project          Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  freelancerId     String
+  freelancer       User           @relation("ProposalFreelancer", fields: [freelancerId], references: [id], onDelete: Restrict)
+  coverLetter      String
+  proposedAmountCents Int
+  proposedDurationDays Int?
+  status           ProposalStatus @default(PENDING)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  contract Contract?
+
+  @@index([projectId, createdAt])
+  @@index([freelancerId, createdAt])
+  @@index([status, createdAt])
+  @@map("project_proposals")
 }

@@ -13,6 +13,7 @@ import { ReportsModule } from "./reports/reports.module";
 import { DisputesModule } from "./disputes/disputes.module";
 import { ProviderVerificationModule } from "./provider-verification/provider-verification.module";
 import { AdminAuditModule } from "./admin-audit/admin-audit.module";
+import { ProjectsModule } from "./projects/projects.module";
 import { LivenessController } from "./health/liveness.controller";
 import { ReadinessController } from "./health/readiness.controller";
 import { MarketplaceModule } from "./marketplace/marketplace.module";
@@ -41,6 +42,7 @@ import { PrismaModule } from "./prisma/prisma.module";
     DisputesModule,
     ProviderVerificationModule,
     AdminAuditModule,
+    ProjectsModule,
   ],
   controllers: [LivenessController, ReadinessController],
 })

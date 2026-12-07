@@ -8,12 +8,32 @@ import type { UpdateContractDto } from "./dto/update-contract.dto";
 
 const contractInclude = {
   booking: { select: { id: true, status: true, startAt: true, endAt: true, serviceId: true } },
+  proposal: { select: { id: true, projectId: true, status: true, proposedAmountCents: true, freelancerId: true } },
   customer: { select: { id: true, name: true, role: true } },
   freelancer: { select: { id: true, name: true, role: true } },
   order: { select: { id: true, orderNumber: true, status: true } },
 } satisfies Prisma.ContractInclude;
 
 type ContractWithRelations = Prisma.ContractGetPayload<{ include: typeof contractInclude }>;
+
+export interface CreateContractFromProposalInput {
+  proposalId: string;
+  projectId: string;
+  customerId: string;
+  freelancerId: string;
+  createdById: string;
+  title: string;
+  description: string;
+  scope: string;
+  deliverables: string[];
+  totalAmountCents: number;
+  currency?: string;
+  startAt: Date;
+  dueAt: Date;
+  revisionLimit?: number;
+  cancellationPolicy: string;
+  terms: string;
+}
 
 @Injectable()
 export class ContractsService {
@@ -25,11 +45,9 @@ export class ContractsService {
     if (booking.status !== BookingStatus.ACCEPTED) throw new BadRequestException("Only accepted bookings can produce a contract");
     const isParty = booking.customerId === user.id || booking.freelancerId === user.id;
     if (!isParty && user.role !== UserRole.ADMIN) throw new ForbiddenException("You do not have access to this booking");
-    // Only freelancer creates the contract draft (service provider).
     if (user.role !== UserRole.FREELANCER || booking.freelancerId !== user.id) {
       throw new ForbiddenException("Only the booking freelancer can create a contract");
     }
-
     const existing = await this.prisma.contract.findUnique({ where: { bookingId: booking.id } });
     if (existing) throw new ConflictException("A contract already exists for this booking");
 
@@ -67,6 +85,45 @@ export class ContractsService {
     } catch (error: unknown) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
         throw new ConflictException("A contract already exists for this booking");
+      }
+      throw error;
+    }
+  }
+
+  public async createFromAcceptedProposal(tx: Prisma.TransactionClient, input: CreateContractFromProposalInput): Promise<ContractWithRelations> {
+    const startAt = input.startAt;
+    const dueAt = input.dueAt;
+    if (Number.isNaN(startAt.getTime()) || Number.isNaN(dueAt.getTime()) || dueAt < startAt) throw new BadRequestException("Invalid contract dates");
+    const deliverables = this.normalizeDeliverables(input.deliverables);
+    const currency = (input.currency ?? "BDT").toUpperCase();
+    const termsSnapshot = this.buildTermsSnapshot({ title: input.title, description: input.description, scope: input.scope, deliverables, totalAmountCents: input.totalAmountCents, currency, startAt, dueAt, revisionLimit: input.revisionLimit ?? 1, cancellationPolicy: input.cancellationPolicy, terms: input.terms });
+    try {
+      return await tx.contract.create({
+        data: {
+          contractNumber: this.makeNumber("CTR"),
+          proposalId: input.proposalId,
+          customerId: input.customerId,
+          freelancerId: input.freelancerId,
+          createdById: input.createdById,
+          title: input.title.trim(),
+          description: input.description.trim(),
+          scope: input.scope.trim(),
+          deliverables,
+          totalAmountCents: input.totalAmountCents,
+          currency,
+          startAt,
+          dueAt,
+          revisionLimit: input.revisionLimit ?? 1,
+          cancellationPolicy: input.cancellationPolicy.trim(),
+          termsSnapshot,
+          status: ContractStatus.PENDING_ACCEPTANCE,
+          sentAt: new Date(),
+        },
+        include: contractInclude,
+      });
+    } catch (error: unknown) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new ConflictException("A contract already exists for this proposal");
       }
       throw error;
     }
@@ -164,7 +221,6 @@ export class ContractsService {
       const freelancerAcceptedAt = user.id === contract.freelancerId ? (contract.freelancerAcceptedAt ?? now) : contract.freelancerAcceptedAt;
       const data: Prisma.ContractUpdateInput = { customerAcceptedAt, freelancerAcceptedAt };
 
-      // If both accepted, activate and create order atomically.
       if (customerAcceptedAt && freelancerAcceptedAt) {
         await tx.contract.update({
           where: { id: contract.id },
@@ -191,10 +247,9 @@ export class ContractsService {
                 previousStatus: null,
                 newStatus: OrderStatus.CREATED,
                 message: "Order created after both parties accepted the contract.",
-                metadata: { contractId: contract.id, contractNumber: contract.contractNumber },
+                metadata: { contractId: contract.id, contractNumber: contract.contractNumber, bookingId: contract.bookingId, proposalId: contract.proposalId },
               },
             });
-            // Auto-create order conversation (Phase 7). Safe/idempotent.
             const existingConversation = await tx.conversation.findUnique({ where: { orderId: order.id }, select: { id: true } });
             if (!existingConversation) {
               await tx.conversation.create({
@@ -205,7 +260,6 @@ export class ContractsService {
                 },
               });
             }
-            // Notify the other party (actor accepted final step -> contract activated)
             const otherParty = user.id === contract.customerId ? contract.freelancerId : contract.customerId;
             await tx.notification.create({ data: { recipientId: otherParty, actorId: user.id, type: NotificationType.CONTRACT_ACTIVATED, title: "Contract activated", body: `Contract "${contract.title}" was accepted and is now active.`, resourceType: "CONTRACT", resourceId: contract.id } });
           } catch (error: unknown) {
