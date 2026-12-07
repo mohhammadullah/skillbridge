@@ -14,12 +14,21 @@ const NAV_ITEMS: ReadonlyArray<{ href: string; label: string; roles: readonly Us
   { href: "/dashboard", label: "Overview", roles: ["CUSTOMER", "FREELANCER", "ADMIN"] },
   { href: "/dashboard/customer", label: "Customer", roles: ["CUSTOMER", "ADMIN"] },
   { href: "/dashboard/customer/payments", label: "Payments", roles: ["CUSTOMER", "ADMIN"] },
+  { href: "/dashboard/customer/reviews", label: "Reviews", roles: ["CUSTOMER", "ADMIN"] },
+  { href: "/dashboard/customer/reports", label: "Reports", roles: ["CUSTOMER", "ADMIN"] },
+  { href: "/dashboard/customer/disputes", label: "Disputes", roles: ["CUSTOMER", "FREELANCER", "ADMIN"] },
   { href: "/dashboard/freelancer", label: "Freelancer", roles: ["FREELANCER", "ADMIN"] },
   { href: "/dashboard/freelancer/earnings", label: "Earnings", roles: ["FREELANCER", "ADMIN"] },
+  { href: "/dashboard/provider/verification", label: "Verification", roles: ["FREELANCER", "CUSTOMER", "ADMIN"] },
   { href: "/dashboard/messages", label: "Messages", roles: ["CUSTOMER", "FREELANCER", "ADMIN"] },
   { href: "/dashboard/notifications", label: "Notifications", roles: ["CUSTOMER", "FREELANCER", "ADMIN"] },
   { href: "/dashboard/admin", label: "Admin", roles: ["ADMIN"] },
   { href: "/dashboard/admin/payments", label: "Finance", roles: ["ADMIN"] },
+  { href: "/dashboard/admin/reviews", label: "Reviews", roles: ["ADMIN"] },
+  { href: "/dashboard/admin/reports", label: "Reports", roles: ["ADMIN"] },
+  { href: "/dashboard/admin/disputes", label: "Disputes", roles: ["ADMIN"] },
+  { href: "/dashboard/admin/verifications", label: "Verifications", roles: ["ADMIN"] },
+  { href: "/dashboard/admin/audit-logs", label: "Audit Logs", roles: ["ADMIN"] },
 ];
 
 function roleLabel(role: string): string {

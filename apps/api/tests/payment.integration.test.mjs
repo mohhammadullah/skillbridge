@@ -84,7 +84,7 @@ async function main() {
           if (existing) return existing;
           return await tx.payment.create({ data: { orderId: order2.id, customerId: customer.id, freelancerId: freelancer.id, amountCents: 7000, currency: "BDT", status: "PENDING", provider: "none", idempotencyKey: `k_${order2.id}` } });
         });
-      } catch (e) {
+      } catch {
         const c2 = prisma();
         try { return await c2.payment.findUnique({ where: { orderId: order2.id } }); } finally { await c2.$disconnect(); }
       } finally { await c.$disconnect(); }

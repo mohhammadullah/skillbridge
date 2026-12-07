@@ -77,6 +77,16 @@ model User {
   ledgerEntriesAsFreelancer LedgerEntry[]                     @relation("LedgerFreelancer")
   earnings                  FreelancerEarning[]
   payouts                   Payout[]
+  reviewsGiven              Review[]                          @relation("ReviewsGiven")
+  reviewsReceived          Review[]  @relation("ReviewsReceived")
+  reportsMade              Report[]  @relation("ReportsMade")
+  reportsResolved          Report[]  @relation("ReportsResolved")
+  disputesOpened           Dispute[] @relation("DisputesOpened")
+  disputesAgainst          Dispute[] @relation("DisputesAgainst")
+  disputeMessages          DisputeMessage[] @relation("DisputeMessageAuthor")
+  verificationApplications ProviderVerification[] @relation("VerificationApplicant")
+  verificationReviews      ProviderVerification[] @relation("VerificationReviewer")
+  adminAuditLogs           AdminAuditLog[] @relation("AdminAuditActor")
 
   @@map("users")
 }
@@ -307,6 +317,8 @@ model Order {
   payment            Payment?
   ledgerEntries      LedgerEntry[]
   freelancerEarnings FreelancerEarning[]
+  reviews            Review[]
+  disputes           Dispute[]
 
   @@index([customerId, createdAt])
   @@index([freelancerId, createdAt])
@@ -358,6 +370,16 @@ enum NotificationType {
   REVISION_REQUESTED
   ORDER_COMPLETED
   ORDER_CANCELLED
+  REVIEW_PUBLISHED
+  REPORT_RESOLVED
+  REPORT_DISMISSED
+  DISPUTE_OPENED
+  DISPUTE_STATUS_CHANGED
+  VERIFICATION_SUBMITTED
+  VERIFICATION_UNDER_REVIEW
+  VERIFICATION_NEEDS_INFORMATION
+  VERIFICATION_APPROVED
+  VERIFICATION_REJECTED
 }
 
 model Conversation {
@@ -639,4 +661,205 @@ model Payout {
   @@index([freelancerId, createdAt])
   @@index([status, createdAt])
   @@map("payouts")
+}
+
+enum ReviewStatus {
+  PUBLISHED
+  HIDDEN
+}
+
+
+
+
+
+model Review {
+  id            String       @id @default(uuid())
+  orderId       String
+  order         Order        @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  reviewerId    String
+  reviewer      User         @relation("ReviewsGiven", fields: [reviewerId], references: [id], onDelete: Restrict)
+  revieweeId    String
+  reviewee      User         @relation("ReviewsReceived", fields: [revieweeId], references: [id], onDelete: Restrict)
+  rating        Int
+  comment       String?
+  status        ReviewStatus @default(PUBLISHED)
+  moderatedAt   DateTime?
+  moderatedById String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@unique([orderId, reviewerId])
+  @@index([revieweeId, status, createdAt])
+  @@index([reviewerId, createdAt])
+  @@index([orderId])
+  @@map("reviews")
+}
+
+
+
+enum ReportStatus {
+  PENDING
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+enum ReportTargetType {
+  USER
+  SERVICE
+  REVIEW
+}
+
+enum ReportReason {
+  SPAM
+  HARASSMENT
+  INAPPROPRIATE_CONTENT
+  FRAUD
+  FAKE_REVIEW
+  OTHER
+}
+
+model Report {
+  id             String           @id @default(uuid())
+  reporterId     String
+  reporter       User             @relation("ReportsMade", fields: [reporterId], references: [id], onDelete: Restrict)
+  targetType     ReportTargetType
+  targetId       String
+  reason         ReportReason
+  description    String?
+  status         ReportStatus     @default(PENDING)
+  resolvedById   String?
+  resolvedBy     User?            @relation("ReportsResolved", fields: [resolvedById], references: [id], onDelete: Restrict)
+  resolutionNote String?
+  resolvedAt     DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@index([status, createdAt])
+  @@index([reporterId, createdAt])
+  @@index([targetType, targetId])
+  @@map("reports")
+}
+
+
+enum DisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  AWAITING_CUSTOMER
+  AWAITING_PROVIDER
+  RESOLVED
+  REJECTED
+  CLOSED
+}
+
+enum DisputeReason {
+  SERVICE_NOT_DELIVERED
+  QUALITY_ISSUE
+  PAYMENT_ISSUE
+  COMMUNICATION_ISSUE
+  OTHER
+}
+
+model Dispute {
+  id             String        @id @default(uuid())
+  orderId        String
+  order          Order         @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  openedById     String
+  openedBy       User          @relation("DisputesOpened", fields: [openedById], references: [id], onDelete: Restrict)
+  againstUserId  String
+  againstUser    User          @relation("DisputesAgainst", fields: [againstUserId], references: [id], onDelete: Restrict)
+  reason         DisputeReason
+  description    String
+  status         DisputeStatus @default(OPEN)
+  resolutionNote String?
+  resolvedById   String?
+  resolvedAt     DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  messages DisputeMessage[]
+
+  @@index([orderId, createdAt])
+  @@index([openedById, createdAt])
+  @@index([status, createdAt])
+  @@map("disputes")
+}
+
+model DisputeMessage {
+  id         String   @id @default(uuid())
+  disputeId  String
+  dispute    Dispute  @relation(fields: [disputeId], references: [id], onDelete: Cascade)
+  authorId   String
+  author     User     @relation("DisputeMessageAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  message    String
+  isInternal Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([disputeId, createdAt])
+  @@map("dispute_messages")
+}
+
+
+enum ProviderVerificationStatus {
+  PENDING
+  UNDER_REVIEW
+  NEEDS_INFORMATION
+  APPROVED
+  REJECTED
+}
+
+enum ProviderVerificationType {
+  SERVICE_PROVIDER
+  FREELANCER
+  BUSINESS
+}
+
+model ProviderVerification {
+  id                 String                     @id @default(uuid())
+  applicantId        String
+  applicant          User                       @relation("VerificationApplicant", fields: [applicantId], references: [id], onDelete: Restrict)
+  type               ProviderVerificationType   @default(FREELANCER)
+  status             ProviderVerificationStatus @default(PENDING)
+  fullName           String
+  businessName       String?
+  professionalTitle  String?
+  bio                String
+  experienceSummary  String
+  skills             String[]
+  serviceCategories  String[]
+  portfolioUrl       String?
+  profileUrl         String?
+  adminNote          String?
+  rejectionReason    String?
+  reviewedById       String?
+  reviewedBy         User?                      @relation("VerificationReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  submittedAt        DateTime                   @default(now())
+  reviewedAt         DateTime?
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+
+  @@index([applicantId, createdAt])
+  @@index([status, createdAt])
+  @@index([type, status])
+  @@map("provider_verifications")
+}
+
+
+model AdminAuditLog {
+  id         String   @id @default(uuid())
+  actorId    String
+  actor      User     @relation("AdminAuditActor", fields: [actorId], references: [id], onDelete: Restrict)
+  action     String
+  entityType String
+  entityId   String
+  summary    String
+  metadata   Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  @@index([actorId, createdAt])
+  @@index([entityType, entityId, createdAt])
+  @@index([action, createdAt])
+  @@map("admin_audit_logs")
 }

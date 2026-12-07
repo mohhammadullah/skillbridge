@@ -5,7 +5,6 @@ import type { User } from "@skillbridge/prisma";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { PrismaService } from "../prisma/prisma.service";
 import { createPaymentProvider } from "./providers";
-// eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import type { PaymentProvider } from "./providers";
 
 const paymentInclude = {

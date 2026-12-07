@@ -8,6 +8,11 @@ import { NotificationsModule } from "./notifications/notifications.module";
 import { ChatModule } from "./chat/chat.module";
 import { RealtimeModule } from "./realtime/realtime.module";
 import { PaymentsModule } from "./payments/payments.module";
+import { ReviewsModule } from "./reviews/reviews.module";
+import { ReportsModule } from "./reports/reports.module";
+import { DisputesModule } from "./disputes/disputes.module";
+import { ProviderVerificationModule } from "./provider-verification/provider-verification.module";
+import { AdminAuditModule } from "./admin-audit/admin-audit.module";
 import { LivenessController } from "./health/liveness.controller";
 import { ReadinessController } from "./health/readiness.controller";
 import { MarketplaceModule } from "./marketplace/marketplace.module";
@@ -31,6 +36,11 @@ import { PrismaModule } from "./prisma/prisma.module";
     ChatModule,
     RealtimeModule,
     PaymentsModule,
+    ReviewsModule,
+    ReportsModule,
+    DisputesModule,
+    ProviderVerificationModule,
+    AdminAuditModule,
   ],
   controllers: [LivenessController, ReadinessController],
 })
