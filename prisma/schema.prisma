@@ -89,6 +89,17 @@ model User {
   adminAuditLogs           AdminAuditLog[] @relation("AdminAuditActor")
   ownedProjects            Project[] @relation("ProjectOwner")
   projectProposals         ProjectProposal[] @relation("ProposalFreelancer")
+  sellerProfile            SellerProfile?
+  products                 Product[] @relation("SellerProducts")
+  cart                     Cart?
+  productOrdersBought      ProductOrder[] @relation("ProductOrderCustomer")
+  productOrdersSold        ProductOrder[] @relation("ProductOrderSeller")
+  appointmentProviderProfile AppointmentProviderProfile?
+  appointmentServices      AppointmentService[] @relation("AppointmentProviderServices")
+  appointmentBookingsAsCustomer AppointmentBooking[] @relation("AppointmentCustomer")
+  appointmentBookingsAsProvider AppointmentBooking[] @relation("AppointmentProvider")
+  localBusinessesOwned     LocalBusiness[] @relation("LocalBusinessOwner")
+  localBusinessInquiries   LocalBusinessInquiry[] @relation("LocalBusinessInquirySender")
 
   @@map("users")
 }
@@ -385,6 +396,20 @@ enum NotificationType {
   VERIFICATION_NEEDS_INFORMATION
   VERIFICATION_APPROVED
   VERIFICATION_REJECTED
+  PRODUCT_ORDER_PLACED
+  PRODUCT_ORDER_STATUS_CHANGED
+  APPOINTMENT_BOOKED
+  APPOINTMENT_CONFIRMED
+  APPOINTMENT_REJECTED
+  APPOINTMENT_CANCELLED
+  APPOINTMENT_RESCHEDULE_REQUESTED
+  APPOINTMENT_RESCHEDULE_ACCEPTED
+  APPOINTMENT_COMPLETED
+  APPOINTMENT_NO_SHOW
+  LOCAL_BUSINESS_INQUIRY_CREATED
+  LOCAL_BUSINESS_APPROVED
+  LOCAL_BUSINESS_REJECTED
+  LOCAL_BUSINESS_SUSPENDED
 }
 
 model Conversation {
@@ -956,4 +981,497 @@ model ProjectProposal {
   @@index([freelancerId, createdAt])
   @@index([status, createdAt])
   @@map("project_proposals")
+}
+
+
+enum SellerStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}
+
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  OUT_OF_STOCK
+  ARCHIVED
+}
+
+enum ProductOrderStatus {
+  PENDING_PAYMENT
+  PAYMENT_PENDING
+  PAID
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  REFUND_REQUESTED
+  REFUNDED
+}
+
+model SellerProfile {
+  id          String       @id @default(uuid())
+  userId      String       @unique
+  user        User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  displayName String
+  slug        String       @unique
+  description String?
+  phone       String?
+  email       String?
+  status      SellerStatus @default(ACTIVE)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  products      Product[]
+  orderItems    ProductOrderItem[]
+  orders        ProductOrder[]
+  localBusiness LocalBusiness?
+
+  @@index([status, createdAt])
+  @@map("seller_profiles")
+}
+
+model Product {
+  id             String        @id @default(uuid())
+  sellerId       String
+  seller         User          @relation("SellerProducts", fields: [sellerId], references: [id], onDelete: Restrict)
+  sellerProfileId String
+  sellerProfile  SellerProfile @relation(fields: [sellerProfileId], references: [id], onDelete: Restrict)
+  title          String
+  slug           String        @unique
+  description    String
+  category       String?
+  brand          String?
+  sku            String?
+  priceCents     Int
+  compareAtPriceCents Int?
+  currency       String        @default("BDT")
+  stockQuantity  Int           @default(0)
+  status         ProductStatus @default(DRAFT)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  images     ProductImage[]
+  cartItems  CartItem[]
+  orderItems ProductOrderItem[]
+
+  @@index([sellerId, createdAt])
+  @@index([sellerProfileId, status])
+  @@index([status, category, createdAt])
+  @@index([status, priceCents])
+  @@unique([sellerProfileId, sku])
+  @@map("products")
+}
+
+model ProductImage {
+  id        String  @id @default(uuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  url       String
+  altText   String?
+  sortOrder Int     @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([productId, sortOrder])
+  @@map("product_images")
+}
+
+model Cart {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items CartItem[]
+
+  @@map("carts")
+}
+
+model CartItem {
+  id        String   @id @default(uuid())
+  cartId    String
+  cart      Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  quantity  Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([cartId, productId])
+  @@index([productId])
+  @@map("cart_items")
+}
+
+model ProductOrder {
+  id                String             @id @default(uuid())
+  orderNumber       String             @unique
+  customerId        String
+  customer          User               @relation("ProductOrderCustomer", fields: [customerId], references: [id], onDelete: Restrict)
+  sellerId          String
+  seller            User               @relation("ProductOrderSeller", fields: [sellerId], references: [id], onDelete: Restrict)
+  sellerProfileId   String
+  sellerProfile     SellerProfile      @relation(fields: [sellerProfileId], references: [id], onDelete: Restrict)
+  status            ProductOrderStatus @default(PENDING_PAYMENT)
+  currency          String             @default("BDT")
+  subtotalCents     Int
+  shippingCents     Int                @default(0)
+  discountCents     Int                @default(0)
+  totalCents        Int
+  shippingName      String
+  shippingPhone     String
+  shippingAddressLine1 String
+  shippingAddressLine2 String?
+  shippingCity      String
+  shippingRegion    String?
+  shippingPostalCode String?
+  shippingCountry   String             @default("BD")
+  notes             String?
+  idempotencyKey    String?            @unique
+  placedAt          DateTime           @default(now())
+  paidAt            DateTime?
+  shippedAt         DateTime?
+  deliveredAt       DateTime?
+  cancelledAt       DateTime?
+  trackingCarrier   String?
+  trackingNumber    String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  items ProductOrderItem[]
+
+  @@index([customerId, createdAt])
+  @@index([sellerId, createdAt])
+  @@index([status, createdAt])
+  @@map("product_orders")
+}
+
+model ProductOrderItem {
+  id             String       @id @default(uuid())
+  orderId        String
+  order          ProductOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId      String
+  product        Product      @relation(fields: [productId], references: [id], onDelete: Restrict)
+  sellerProfileId String
+  sellerProfile  SellerProfile @relation(fields: [sellerProfileId], references: [id], onDelete: Restrict)
+  productTitle   String
+  productSku     String?
+  productImageUrl String?
+  unitPriceCents Int
+  quantity       Int
+  lineTotalCents Int
+  currency       String
+  createdAt      DateTime     @default(now())
+
+  @@index([orderId])
+  @@index([productId])
+  @@map("product_order_items")
+}
+
+
+enum AppointmentMode {
+  ONLINE
+  IN_PERSON
+  BOTH
+}
+
+enum AppointmentServiceStatus {
+  DRAFT
+  ACTIVE
+  INACTIVE
+}
+
+enum AppointmentBookingStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+  CANCELLED
+  RESCHEDULE_REQUESTED
+  COMPLETED
+  NO_SHOW
+}
+
+model AppointmentProviderProfile {
+  id                 String   @id @default(uuid())
+  userId             String   @unique
+  user               User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  displayName        String
+  slug               String   @unique
+  description        String?
+  contactEmail       String?
+  phone              String?
+  timezone           String   @default("UTC")
+  bookingNoticeMins  Int      @default(60)
+  maxAdvanceDays     Int      @default(60)
+  defaultDurationMin Int      @default(30)
+  bufferMin          Int      @default(0)
+  cancellationPolicy String?
+  acceptsOnline      Boolean  @default(true)
+  acceptsInPerson    Boolean  @default(false)
+  locationLabel      String?
+  meetingInstructions String?
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  services       AppointmentService[]
+  availability   AppointmentAvailabilityRule[]
+  overrides      AppointmentAvailabilityOverride[]
+  blockedPeriods AppointmentBlockedPeriod[]
+  bookings       AppointmentBooking[]
+  localBusiness  LocalBusiness?
+
+  @@index([isActive, createdAt])
+  @@map("appointment_provider_profiles")
+}
+
+model AppointmentService {
+  id                String                   @id @default(uuid())
+  providerUserId    String
+  providerUser      User                     @relation("AppointmentProviderServices", fields: [providerUserId], references: [id], onDelete: Restrict)
+  providerProfileId String
+  providerProfile   AppointmentProviderProfile @relation(fields: [providerProfileId], references: [id], onDelete: Restrict)
+  title             String
+  slug              String                   @unique
+  description       String
+  category          String?
+  durationMin       Int
+  priceMinor        Int
+  currency          String                   @default("BDT")
+  imageUrl          String?
+  mode              AppointmentMode          @default(ONLINE)
+  locationLabel     String?
+  preparationNotes  String?
+  status            AppointmentServiceStatus @default(DRAFT)
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @updatedAt
+
+  bookings AppointmentBooking[]
+
+  @@index([providerProfileId, status])
+  @@index([status, category, createdAt])
+  @@index([providerUserId, createdAt])
+  @@map("appointment_services")
+}
+
+model AppointmentAvailabilityRule {
+  id                String   @id @default(uuid())
+  providerProfileId String
+  providerProfile   AppointmentProviderProfile @relation(fields: [providerProfileId], references: [id], onDelete: Cascade)
+  dayOfWeek         Int
+  startTime         String
+  endTime           String
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([providerProfileId, dayOfWeek, isActive])
+  @@map("appointment_availability_rules")
+}
+
+model AppointmentAvailabilityOverride {
+  id                String   @id @default(uuid())
+  providerProfileId String
+  providerProfile   AppointmentProviderProfile @relation(fields: [providerProfileId], references: [id], onDelete: Cascade)
+  date              DateTime @db.Date
+  isAvailable       Boolean  @default(false)
+  startTime         String?
+  endTime           String?
+  reason            String?
+  createdAt         DateTime @default(now())
+
+  @@index([providerProfileId, date])
+  @@map("appointment_availability_overrides")
+}
+
+model AppointmentBlockedPeriod {
+  id                String   @id @default(uuid())
+  providerProfileId String
+  providerProfile   AppointmentProviderProfile @relation(fields: [providerProfileId], references: [id], onDelete: Cascade)
+  startAt           DateTime @db.Timestamptz(3)
+  endAt             DateTime @db.Timestamptz(3)
+  reason            String?
+  createdAt         DateTime @default(now())
+
+  @@index([providerProfileId, startAt, endAt])
+  @@map("appointment_blocked_periods")
+}
+
+model AppointmentBooking {
+  id                String                  @id @default(uuid())
+  bookingNumber     String                  @unique
+  customerId        String
+  customer          User                    @relation("AppointmentCustomer", fields: [customerId], references: [id], onDelete: Restrict)
+  providerUserId    String
+  providerUser      User                    @relation("AppointmentProvider", fields: [providerUserId], references: [id], onDelete: Restrict)
+  providerProfileId String
+  providerProfile   AppointmentProviderProfile @relation(fields: [providerProfileId], references: [id], onDelete: Restrict)
+  serviceId         String
+  service           AppointmentService      @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  startAt           DateTime @db.Timestamptz(3)
+  endAt             DateTime @db.Timestamptz(3)
+  timezoneSnapshot  String
+  mode              AppointmentMode
+  locationSnapshot  String?
+  meetingInstructionsSnapshot String?
+  priceMinorSnapshot Int
+  currencySnapshot  String
+  durationMinSnapshot Int
+  customerNotes     String?
+  providerNotes     String?
+  status            AppointmentBookingStatus @default(PENDING)
+  cancelReason      String?
+  cancelledAt       DateTime? @db.Timestamptz(3)
+  cancelledByUserId String?
+  rescheduleRequestedStartAt DateTime? @db.Timestamptz(3)
+  rescheduleRequestedEndAt   DateTime? @db.Timestamptz(3)
+  rescheduleRequestedByUserId String?
+  rescheduleNote    String?
+  completedAt       DateTime? @db.Timestamptz(3)
+  confirmedAt       DateTime? @db.Timestamptz(3)
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+
+  @@index([customerId, startAt])
+  @@index([providerUserId, startAt])
+  @@index([serviceId, startAt])
+  @@index([status, startAt])
+  @@map("appointment_bookings")
+}
+
+
+enum LocalBusinessStatus {
+  DRAFT
+  PENDING_REVIEW
+  ACTIVE
+  SUSPENDED
+  REJECTED
+  ARCHIVED
+}
+
+enum LocalBusinessInquiryStatus {
+  OPEN
+  RESPONDED
+  CLOSED
+  SPAM
+}
+
+model LocalBusinessCategory {
+  id        String   @id @default(uuid())
+  name      String
+  slug      String   @unique
+  description String?
+  parentId  String?
+  parent    LocalBusinessCategory? @relation("LocalBusinessCategoryParent", fields: [parentId], references: [id], onDelete: SetNull)
+  children  LocalBusinessCategory[] @relation("LocalBusinessCategoryParent")
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  businesses LocalBusiness[]
+
+  @@index([parentId, isActive, sortOrder])
+  @@map("local_business_categories")
+}
+
+model LocalBusiness {
+  id                String             @id @default(uuid())
+  ownerId           String
+  owner             User               @relation("LocalBusinessOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  name              String
+  slug              String             @unique
+  description       String
+  categoryId        String?
+  category          LocalBusinessCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  subcategory       String?
+  logoUrl           String?
+  coverImageUrl     String?
+  phone             String?
+  publicEmail       String?
+  websiteUrl        String?
+  addressLine1      String
+  addressLine2      String?
+  country           String             @default("BD")
+  division          String?
+  district          String?
+  upazila           String?
+  area              String?
+  postalCode        String?
+  latitude          Float?
+  longitude         Float?
+  timezone          String             @default("Asia/Dhaka")
+  status            LocalBusinessStatus @default(DRAFT)
+  isVerified        Boolean            @default(false)
+  verifiedAt        DateTime?
+  verificationNote  String?
+  moderationReason  String?
+  reviewedById      String?
+  reviewedAt        DateTime?
+  sellerProfileId   String?            @unique
+  sellerProfile     SellerProfile?     @relation(fields: [sellerProfileId], references: [id], onDelete: SetNull)
+  appointmentProviderProfileId String?  @unique
+  appointmentProviderProfile AppointmentProviderProfile? @relation(fields: [appointmentProviderProfileId], references: [id], onDelete: SetNull)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  hours     LocalBusinessHour[]
+  overrides LocalBusinessHourOverride[]
+  inquiries LocalBusinessInquiry[]
+
+  @@index([ownerId, createdAt])
+  @@index([status, categoryId])
+  @@index([country, division, district, upazila])
+  @@index([latitude, longitude])
+  @@map("local_businesses")
+}
+
+model LocalBusinessHour {
+  id         String        @id @default(uuid())
+  businessId String
+  business   LocalBusiness @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  dayOfWeek  Int
+  openTime   String
+  closeTime  String
+  isClosed   Boolean       @default(false)
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  @@index([businessId, dayOfWeek])
+  @@map("local_business_hours")
+}
+
+model LocalBusinessHourOverride {
+  id         String        @id @default(uuid())
+  businessId String
+  business   LocalBusiness @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  date       DateTime      @db.Date
+  isClosed   Boolean       @default(true)
+  openTime   String?
+  closeTime  String?
+  reason     String?
+  createdAt  DateTime      @default(now())
+
+  @@index([businessId, date])
+  @@map("local_business_hour_overrides")
+}
+
+model LocalBusinessInquiry {
+  id          String                    @id @default(uuid())
+  businessId  String
+  business    LocalBusiness             @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  senderId    String
+  sender      User                      @relation("LocalBusinessInquirySender", fields: [senderId], references: [id], onDelete: Restrict)
+  subject     String
+  message     String
+  contactPhone String?
+  status      LocalBusinessInquiryStatus @default(OPEN)
+  ownerNote   String?
+  createdAt   DateTime                  @default(now())
+  updatedAt   DateTime                  @updatedAt
+
+  @@index([businessId, createdAt])
+  @@index([senderId, createdAt])
+  @@index([status, createdAt])
+  @@map("local_business_inquiries")
 }

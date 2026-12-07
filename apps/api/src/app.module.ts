@@ -14,6 +14,9 @@ import { DisputesModule } from "./disputes/disputes.module";
 import { ProviderVerificationModule } from "./provider-verification/provider-verification.module";
 import { AdminAuditModule } from "./admin-audit/admin-audit.module";
 import { ProjectsModule } from "./projects/projects.module";
+import { CommerceModule } from "./commerce/commerce.module";
+import { AppointmentsModule } from "./appointments/appointments.module";
+import { LocalMarketplaceModule } from "./local-marketplace/local-marketplace.module";
 import { LivenessController } from "./health/liveness.controller";
 import { ReadinessController } from "./health/readiness.controller";
 import { MarketplaceModule } from "./marketplace/marketplace.module";
@@ -43,6 +46,9 @@ import { PrismaModule } from "./prisma/prisma.module";
     ProviderVerificationModule,
     AdminAuditModule,
     ProjectsModule,
+    CommerceModule,
+    AppointmentsModule,
+    LocalMarketplaceModule,
   ],
   controllers: [LivenessController, ReadinessController],
 })
