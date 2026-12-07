@@ -2,6 +2,8 @@ import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { AuthModule } from "./auth/auth.module";
 import { BookingModule } from "./booking/booking.module";
+import { ContractsModule } from "./contracts/contracts.module";
+import { OrdersModule } from "./orders/orders.module";
 import { LivenessController } from "./health/liveness.controller";
 import { ReadinessController } from "./health/readiness.controller";
 import { MarketplaceModule } from "./marketplace/marketplace.module";
@@ -19,6 +21,8 @@ import { PrismaModule } from "./prisma/prisma.module";
     AuthModule,
     MarketplaceModule,
     BookingModule,
+    ContractsModule,
+    OrdersModule,
   ],
   controllers: [LivenessController, ReadinessController],
 })

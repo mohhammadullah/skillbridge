@@ -59,6 +59,12 @@ model User {
   availabilityExceptions FreelancerAvailabilityException[]
   customerBookings       Booking[]                         @relation("CustomerBookings")
   freelancerBookings     Booking[]                         @relation("FreelancerBookings")
+  customerContracts      Contract[]                        @relation("CustomerContracts")
+  freelancerContracts    Contract[]                        @relation("FreelancerContracts")
+  createdContracts       Contract[]                        @relation("CreatedContracts")
+  customerOrders         Order[]                           @relation("CustomerOrders")
+  freelancerOrders       Order[]                           @relation("FreelancerOrders")
+  orderActivities        OrderActivity[]                   @relation("OrderActivityActor")
 
   @@map("users")
 }
@@ -199,9 +205,112 @@ model Booking {
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
+  contract Contract?
+
   @@index([customerId, startAt])
   @@index([freelancerId, startAt])
   @@index([serviceId, startAt])
   @@index([status, startAt])
   @@map("bookings")
+}
+
+enum ContractStatus {
+  DRAFT
+  PENDING_ACCEPTANCE
+  ACTIVE
+  REJECTED
+  CANCELLED
+  EXPIRED
+}
+
+enum OrderStatus {
+  CREATED
+  IN_PROGRESS
+  SUBMITTED
+  REVISION_REQUESTED
+  COMPLETED
+  CANCELLED
+}
+
+model Contract {
+  id                   String         @id @default(uuid())
+  contractNumber       String         @unique
+  bookingId            String         @unique
+  booking              Booking        @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  customerId           String
+  customer             User           @relation("CustomerContracts", fields: [customerId], references: [id], onDelete: Restrict)
+  freelancerId         String
+  freelancer           User           @relation("FreelancerContracts", fields: [freelancerId], references: [id], onDelete: Restrict)
+  createdById          String
+  createdBy            User           @relation("CreatedContracts", fields: [createdById], references: [id], onDelete: Restrict)
+  title                String
+  description          String
+  scope                String
+  deliverables         Json
+  totalAmountCents     Int
+  currency             String         @default("BDT")
+  startAt              DateTime
+  dueAt                DateTime
+  revisionLimit        Int            @default(1)
+  cancellationPolicy   String
+  termsSnapshot        String
+  status               ContractStatus @default(DRAFT)
+  sentAt               DateTime?
+  customerAcceptedAt   DateTime?
+  freelancerAcceptedAt DateTime?
+  rejectedAt           DateTime?
+  cancelledAt          DateTime?
+  activatedAt          DateTime?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  order Order?
+
+  @@index([customerId, createdAt])
+  @@index([freelancerId, createdAt])
+  @@index([status, createdAt])
+  @@map("contracts")
+}
+
+model Order {
+  id           String      @id @default(uuid())
+  orderNumber  String      @unique
+  contractId   String      @unique
+  contract     Contract    @relation(fields: [contractId], references: [id], onDelete: Restrict)
+  customerId   String
+  customer     User        @relation("CustomerOrders", fields: [customerId], references: [id], onDelete: Restrict)
+  freelancerId String
+  freelancer   User        @relation("FreelancerOrders", fields: [freelancerId], references: [id], onDelete: Restrict)
+  status       OrderStatus @default(CREATED)
+  startedAt    DateTime?
+  submittedAt  DateTime?
+  completedAt  DateTime?
+  cancelledAt  DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  activities OrderActivity[]
+
+  @@index([customerId, createdAt])
+  @@index([freelancerId, createdAt])
+  @@index([status, createdAt])
+  @@map("orders")
+}
+
+model OrderActivity {
+  id             String       @id @default(uuid())
+  orderId        String
+  order          Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  actorId        String
+  actor          User         @relation("OrderActivityActor", fields: [actorId], references: [id], onDelete: Restrict)
+  action         String
+  previousStatus OrderStatus?
+  newStatus      OrderStatus?
+  message        String?
+  metadata       Json?
+  createdAt      DateTime     @default(now())
+
+  @@index([orderId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("order_activities")
 }

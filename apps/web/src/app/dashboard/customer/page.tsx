@@ -28,7 +28,7 @@ export default function CustomerDashboardPage(): ReactNode {
             </ul>
             <div className="flex flex-wrap gap-3">
               <Button asChild><Link href="/dashboard/customer/bookings">My bookings</Link></Button>
-              <Button variant="outline" asChild><Link href="/services">Browse services</Link></Button>
+              <Button variant="outline" asChild><Link href="/services">Browse services</Link></Button>`n              <Button variant="outline" asChild><Link href="/dashboard/customer/contracts">Contracts</Link></Button>`n              <Button variant="outline" asChild><Link href="/dashboard/customer/orders">Orders</Link></Button>
             </div>
           </CardContent>
         </Card>

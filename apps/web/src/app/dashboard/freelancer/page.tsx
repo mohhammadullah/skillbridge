@@ -35,7 +35,7 @@ export default function FreelancerDashboardPage(): ReactNode {
           </CardHeader>
           <CardContent className="flex flex-wrap gap-3">
             <Button asChild><Link href="/dashboard/freelancer/availability">Availability settings</Link></Button>
-            <Button variant="outline" asChild><Link href="/dashboard/freelancer/bookings">Booking requests</Link></Button>
+            <Button variant="outline" asChild><Link href="/dashboard/freelancer/bookings">Booking requests</Link></Button>`n            <Button variant="outline" asChild><Link href="/dashboard/freelancer/contracts">Contracts</Link></Button>`n            <Button variant="outline" asChild><Link href="/dashboard/freelancer/orders">Orders</Link></Button>
           </CardContent>
         </Card>
       </div>

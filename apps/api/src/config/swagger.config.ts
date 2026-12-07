@@ -22,6 +22,8 @@ export function configureSwagger(app: INestApplication): void {
     .addTag("services", "Marketplace service listings")
     .addTag("admin", "Administrative moderation endpoints")
     .addTag("booking", "Availability and booking scheduling")
+    .addTag("contracts", "Booking-based contracts and acceptance")
+    .addTag("orders", "Order execution and activity tracking")
     .build();
 
   const document = SwaggerModule.createDocument(app, config);

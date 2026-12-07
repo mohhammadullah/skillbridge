@@ -48,7 +48,11 @@ export async function readBackendJson<T>(response: Response): Promise<T | null> 
   if (!contentType.includes("application/json")) {
     return null;
   }
-  return (await response.json()) as T;
+  try {
+    return (await response.json()) as T;
+  } catch {
+    return null;
+  }
 }
 
 export function normalizeErrorMessage(payload: BackendErrorPayload | null, fallback: string): string {
@@ -194,7 +198,19 @@ export async function authorizedBackendFetch(path: string, init: RequestInit = {
   });
   const refreshPayload = await readBackendJson<unknown>(refreshResponse);
   if (!refreshResponse.ok) {
-    return { response: refreshResponse };
+    const payload = (refreshPayload && typeof refreshPayload === "object")
+      ? (refreshPayload as BackendErrorPayload)
+      : null;
+    return {
+      response: new Response(
+        JSON.stringify({
+          message: normalizeErrorMessage(payload, "Authentication failed"),
+          error: payload?.error ?? "Unauthorized",
+          statusCode: payload?.statusCode ?? refreshResponse.status,
+        }),
+        { status: refreshResponse.status, headers: { "content-type": "application/json" } },
+      ),
+    };
   }
   const tokens = parseBackendTokensResponse(refreshPayload);
   if (!tokens) {

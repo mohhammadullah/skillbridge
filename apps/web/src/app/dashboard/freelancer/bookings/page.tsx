@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { RequireAuth } from "@/components/auth/require-auth";
 import { Alert } from "@/components/ui/alert";
@@ -26,7 +27,7 @@ export default function FreelancerBookingsPage() {
             <div><p className="text-navy font-semibold">{b.service.title}</p><p className="text-muted-foreground text-sm">{new Date(b.startAt).toLocaleString()} · {b.status} · {b.customer.name ?? "Customer"}</p>{b.customerNotes ? <p className="text-muted-foreground mt-1 text-sm">{b.customerNotes}</p> : null}</div>
             <div className="flex flex-wrap gap-2">
               {b.status === "REQUESTED" ? <><Button size="sm" onClick={() => void act(b.id, "accept")}>Accept</Button><Button size="sm" variant="outline" onClick={() => void act(b.id, "reject")}>Reject</Button></> : null}
-              {b.status === "ACCEPTED" ? <><Button size="sm" onClick={() => void act(b.id, "complete")}>Complete</Button><Button size="sm" variant="outline" onClick={() => void act(b.id, "cancel")}>Cancel</Button></> : null}
+              {b.status === "ACCEPTED" ? <><Button size="sm" onClick={() => void act(b.id, "complete")}>Complete</Button><Button size="sm" variant="outline" onClick={() => void act(b.id, "cancel")}>Cancel</Button><Button size="sm" variant="outline" asChild><Link href={`/dashboard/freelancer/contracts/new?bookingId=${b.id}`}>Create contract</Link></Button></> : null}
             </div>
           </CardContent></Card>
         ))}</div>
