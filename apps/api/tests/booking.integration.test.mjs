@@ -1,3 +1,5 @@
+/* eslint-env node */
+/* global process, console */
 import { strict as assert } from "node:assert";
 import test from "node:test";
 import fs from "node:fs";
@@ -18,7 +20,7 @@ function loadEnv(file) {
         process.env[m[1]] = v;
       }
     }
-  } catch {}
+  } catch { /* ignore missing env file */ }
 }
 
 loadEnv(path.resolve("prisma/.env"));
@@ -51,7 +53,7 @@ async function main() {
   const customer2 = await p.user.create({ data: { email: `c2_${Date.now()}@test.local`, name: "Customer2", passwordHash: "hash", role: "CUSTOMER" } });
   const category = await p.serviceCategory.create({ data: { name: "Cat", slug: `cat-${Date.now()}` } });
   const service = await p.service.create({ data: { title: "Svc", slug: `svc-${Date.now()}`, description: "Desc long enough", categoryId: category.id, ownerId: freelancer.id, type: "DIGITAL", deliveryMode: "REMOTE", status: "APPROVED", isActive: true, priceCents: 1000, currency: "BDT", deliveryTimeDays: 2 } });
-  const availability = await p.freelancerAvailability.create({ data: { freelancerId: freelancer.id, timezone: "UTC", slotDurationMinutes: 60, bufferMinutes: 0, weeklyRules: { create: [{ dayOfWeek: 1, startTime: "09:00", endTime: "12:00", isEnabled: true }] } } });
+  await p.freelancerAvailability.create({ data: { freelancerId: freelancer.id, timezone: "UTC", slotDurationMinutes: 60, bufferMinutes: 0, weeklyRules: { create: [{ dayOfWeek: 1, startTime: "09:00", endTime: "12:00", isEnabled: true }] } } });
 
   const start = new Date("2026-12-07T09:00:00.000Z"); // Monday
   const end = new Date("2026-12-07T10:00:00.000Z");
