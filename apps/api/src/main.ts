@@ -5,7 +5,7 @@ import { AppModule } from "./app.module";
 import { configureSwagger } from "./config/swagger.config";
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   const config = app.get(ConfigService);
 
   const port = config.get<number>("PORT", 3001);

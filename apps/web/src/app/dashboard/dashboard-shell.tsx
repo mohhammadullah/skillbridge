@@ -13,10 +13,13 @@ import type { UserRole } from "@/lib/auth/types";
 const NAV_ITEMS: ReadonlyArray<{ href: string; label: string; roles: readonly UserRole[] }> = [
   { href: "/dashboard", label: "Overview", roles: ["CUSTOMER", "FREELANCER", "ADMIN"] },
   { href: "/dashboard/customer", label: "Customer", roles: ["CUSTOMER", "ADMIN"] },
+  { href: "/dashboard/customer/payments", label: "Payments", roles: ["CUSTOMER", "ADMIN"] },
   { href: "/dashboard/freelancer", label: "Freelancer", roles: ["FREELANCER", "ADMIN"] },
+  { href: "/dashboard/freelancer/earnings", label: "Earnings", roles: ["FREELANCER", "ADMIN"] },
   { href: "/dashboard/messages", label: "Messages", roles: ["CUSTOMER", "FREELANCER", "ADMIN"] },
   { href: "/dashboard/notifications", label: "Notifications", roles: ["CUSTOMER", "FREELANCER", "ADMIN"] },
   { href: "/dashboard/admin", label: "Admin", roles: ["ADMIN"] },
+  { href: "/dashboard/admin/payments", label: "Finance", roles: ["ADMIN"] },
 ];
 
 function roleLabel(role: string): string {

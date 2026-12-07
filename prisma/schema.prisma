@@ -53,23 +53,30 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  refreshTokens            RefreshToken[]
-  services                 Service[]                         @relation("ServiceOwner")
-  availability             FreelancerAvailability?
-  availabilityExceptions   FreelancerAvailabilityException[]
-  customerBookings         Booking[]                         @relation("CustomerBookings")
-  freelancerBookings       Booking[]                         @relation("FreelancerBookings")
-  customerContracts        Contract[]                        @relation("CustomerContracts")
-  freelancerContracts      Contract[]                        @relation("FreelancerContracts")
-  createdContracts         Contract[]                        @relation("CreatedContracts")
-  customerOrders           Order[]                           @relation("CustomerOrders")
-  freelancerOrders         Order[]                           @relation("FreelancerOrders")
-  orderActivities          OrderActivity[]                   @relation("OrderActivityActor")
-  conversationParticipants ConversationParticipant[]
-  sentMessages             Message[]                         @relation("SentMessages")
-  notificationsReceived    Notification[]                    @relation("NotificationRecipient")
-  notificationsActed       Notification[]                    @relation("NotificationActor")
-  socketTickets            SocketTicket[]
+  refreshTokens             RefreshToken[]
+  services                  Service[]                         @relation("ServiceOwner")
+  availability              FreelancerAvailability?
+  availabilityExceptions    FreelancerAvailabilityException[]
+  customerBookings          Booking[]                         @relation("CustomerBookings")
+  freelancerBookings        Booking[]                         @relation("FreelancerBookings")
+  customerContracts         Contract[]                        @relation("CustomerContracts")
+  freelancerContracts       Contract[]                        @relation("FreelancerContracts")
+  createdContracts          Contract[]                        @relation("CreatedContracts")
+  customerOrders            Order[]                           @relation("CustomerOrders")
+  freelancerOrders          Order[]                           @relation("FreelancerOrders")
+  orderActivities           OrderActivity[]                   @relation("OrderActivityActor")
+  conversationParticipants  ConversationParticipant[]
+  sentMessages              Message[]                         @relation("SentMessages")
+  notificationsReceived     Notification[]                    @relation("NotificationRecipient")
+  notificationsActed        Notification[]                    @relation("NotificationActor")
+  socketTickets             SocketTicket[]
+  paymentsMade              Payment[]                         @relation("CustomerPayments")
+  paymentsReceived          Payment[]                         @relation("FreelancerPayments")
+  refundsRequested          Refund[]                          @relation("RefundRequestedBy")
+  ledgerEntriesAsCustomer   LedgerEntry[]                     @relation("LedgerCustomer")
+  ledgerEntriesAsFreelancer LedgerEntry[]                     @relation("LedgerFreelancer")
+  earnings                  FreelancerEarning[]
+  payouts                   Payout[]
 
   @@map("users")
 }
@@ -295,8 +302,11 @@ model Order {
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
-  activities   OrderActivity[]
-  conversation Conversation?
+  activities         OrderActivity[]
+  conversation       Conversation?
+  payment            Payment?
+  ledgerEntries      LedgerEntry[]
+  freelancerEarnings FreelancerEarning[]
 
   @@index([customerId, createdAt])
   @@index([freelancerId, createdAt])
@@ -434,4 +444,199 @@ model SocketTicket {
   @@index([userId, expiresAt])
   @@index([expiresAt])
   @@map("socket_tickets")
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+  EXPIRED
+}
+
+enum RefundStatus {
+  REQUESTED
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  REJECTED
+}
+
+enum PayoutStatus {
+  PENDING
+  PROCESSING
+  PAID
+  FAILED
+  CANCELLED
+}
+
+enum LedgerEntryType {
+  PAYMENT_CAPTURED
+  PLATFORM_FEE
+  FREELANCER_EARNING
+  REFUND_DEBIT
+  PAYOUT_DEBIT
+  ADJUSTMENT
+}
+
+model Payment {
+  id                String        @id @default(uuid())
+  orderId           String        @unique
+  order             Order         @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  customerId        String
+  customer          User          @relation("CustomerPayments", fields: [customerId], references: [id], onDelete: Restrict)
+  freelancerId      String
+  freelancer        User          @relation("FreelancerPayments", fields: [freelancerId], references: [id], onDelete: Restrict)
+  amountCents       Int
+  currency          String        @default("BDT")
+  status            PaymentStatus @default(PENDING)
+  provider          String
+  providerReference String?
+  idempotencyKey    String        @unique
+  description       String?
+  failureReason     String?
+  paidAt            DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  attempts      PaymentAttempt[]
+  refunds       Refund[]
+  webhookEvents WebhookEvent[]
+  ledgerEntries LedgerEntry[]
+  earning       FreelancerEarning?
+
+  @@index([customerId, createdAt])
+  @@index([freelancerId, createdAt])
+  @@index([status, createdAt])
+  @@index([provider, providerReference])
+  @@map("payments")
+}
+
+model PaymentAttempt {
+  id                String        @id @default(uuid())
+  paymentId         String
+  payment           Payment       @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  provider          String
+  providerSessionId String?
+  status            PaymentStatus @default(PENDING)
+  amountCents       Int
+  currency          String
+  checkoutUrl       String?
+  providerResponse  Json?
+  errorMessage      String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@index([paymentId, createdAt])
+  @@index([provider, providerSessionId])
+  @@map("payment_attempts")
+}
+
+model Refund {
+  id               String       @id @default(uuid())
+  paymentId        String
+  payment          Payment      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  requestedById    String
+  requestedBy      User         @relation("RefundRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  amountCents      Int
+  currency         String
+  reason           String?
+  status           RefundStatus @default(REQUESTED)
+  providerRefundId String?
+  idempotencyKey   String       @unique
+  processedAt      DateTime?
+  failureReason    String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@index([paymentId, createdAt])
+  @@index([status, createdAt])
+  @@map("refunds")
+}
+
+model WebhookEvent {
+  id              String    @id @default(uuid())
+  provider        String
+  eventId         String
+  paymentId       String?
+  payment         Payment?  @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  eventType       String
+  payload         Json
+  signatureValid  Boolean   @default(false)
+  processedAt     DateTime?
+  processingError String?
+  receivedAt      DateTime  @default(now())
+
+  @@unique([provider, eventId])
+  @@index([paymentId, receivedAt])
+  @@index([processedAt])
+  @@map("webhook_events")
+}
+
+model LedgerEntry {
+  id            String          @id @default(uuid())
+  paymentId     String?
+  payment       Payment?        @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  orderId       String?
+  order         Order?          @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  customerId    String?
+  customer      User?           @relation("LedgerCustomer", fields: [customerId], references: [id], onDelete: Restrict)
+  freelancerId  String?
+  freelancer    User?           @relation("LedgerFreelancer", fields: [freelancerId], references: [id], onDelete: Restrict)
+  type          LedgerEntryType
+  amountCents   Int
+  currency      String
+  referenceType String
+  referenceId   String
+  metadata      Json?
+  createdAt     DateTime        @default(now())
+
+  @@index([paymentId, createdAt])
+  @@index([orderId, createdAt])
+  @@index([customerId, createdAt])
+  @@index([freelancerId, createdAt])
+  @@index([type, createdAt])
+  @@map("ledger_entries")
+}
+
+model FreelancerEarning {
+  id                 String   @id @default(uuid())
+  paymentId          String   @unique
+  payment            Payment  @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  orderId            String
+  order              Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  freelancerId       String
+  freelancer         User     @relation(fields: [freelancerId], references: [id], onDelete: Restrict)
+  grossAmountCents   Int
+  platformFeeCents   Int
+  netAmountCents     Int
+  currency           String
+  platformFeeBps     Int
+  availableForPayout Boolean  @default(true)
+  createdAt          DateTime @default(now())
+
+  @@index([freelancerId, createdAt])
+  @@index([orderId])
+  @@map("freelancer_earnings")
+}
+
+model Payout {
+  id            String       @id @default(uuid())
+  freelancerId  String
+  freelancer    User         @relation(fields: [freelancerId], references: [id], onDelete: Restrict)
+  amountCents   Int
+  currency      String
+  status        PayoutStatus @default(PENDING)
+  reference     String?      @unique
+  notes         String?
+  requestedAt   DateTime     @default(now())
+  processedAt   DateTime?
+  failureReason String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([freelancerId, createdAt])
+  @@index([status, createdAt])
+  @@map("payouts")
 }

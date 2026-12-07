@@ -7,6 +7,7 @@ import { OrdersModule } from "./orders/orders.module";
 import { NotificationsModule } from "./notifications/notifications.module";
 import { ChatModule } from "./chat/chat.module";
 import { RealtimeModule } from "./realtime/realtime.module";
+import { PaymentsModule } from "./payments/payments.module";
 import { LivenessController } from "./health/liveness.controller";
 import { ReadinessController } from "./health/readiness.controller";
 import { MarketplaceModule } from "./marketplace/marketplace.module";
@@ -29,6 +30,7 @@ import { PrismaModule } from "./prisma/prisma.module";
     NotificationsModule,
     ChatModule,
     RealtimeModule,
+    PaymentsModule,
   ],
   controllers: [LivenessController, ReadinessController],
 })
