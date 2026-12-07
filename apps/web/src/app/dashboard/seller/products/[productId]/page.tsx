@@ -1,0 +1,2 @@
+import Link from "next/link";
+export default function SellerProductDetail(){ return <div className="space-y-4"><h1 className="text-navy text-2xl font-bold">Product Detail</h1><p className="text-sm text-muted-foreground">Use the product list to publish/archive. Full editor can be extended.</p><Link className="text-electric-blue underline text-sm" href="/dashboard/seller/products">Back</Link></div>; }

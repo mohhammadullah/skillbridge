@@ -1,0 +1,2 @@
+import Link from "next/link"; import { Button } from "@/components/ui/button"; import { Card, CardContent } from "@/components/ui/card";
+export default function SellerHome(){ return <div className="space-y-6"><h1 className="text-navy text-3xl font-bold">Seller Dashboard</h1><Card><CardContent className="p-5 flex gap-3 flex-wrap"><Button asChild><Link href="/dashboard/seller/products">Products</Link></Button><Button variant="outline" asChild><Link href="/dashboard/seller/orders">Orders</Link></Button></CardContent></Card></div>; }

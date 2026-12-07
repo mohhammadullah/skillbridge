@@ -1,0 +1,6 @@
+"use client";
+import { useEffect,useState } from "react"; import { Alert } from "@/components/ui/alert"; import { Card, CardContent } from "@/components/ui/card";
+type O={id:string;orderNumber:string;status:string;totalCents:number;currency:string};
+export default function ProductOrdersPage(){ const [items,setItems]=useState<O[]>([]); const [err,setErr]=useState<string|null>(null);
+ useEffect(()=>{(async()=>{try{const r=await fetch('/api/product-orders/me',{cache:'no-store'}); const d=await r.json(); if(!r.ok) throw new Error((d as {message?:string})?.message ?? 'Failed'); setItems((d as O[])??[]);}catch(e){setErr(e instanceof Error?e.message:'Failed');}})();},[]);
+ return <div className="space-y-6"><h1 className="text-navy text-3xl font-bold">My Product Orders</h1>{err?<Alert variant="destructive">{err}</Alert>:null}<div className="space-y-3">{items.map(o=><Card key={o.id}><CardContent className="p-5"><p className="font-semibold text-navy">{o.orderNumber}</p><p className="text-xs text-muted-foreground">{o.status} · {o.totalCents} {o.currency}</p></CardContent></Card>)}{items.length===0?<Card><CardContent className="py-10 text-center text-sm text-muted-foreground">No product orders.</CardContent></Card>:null}</div></div>;}
