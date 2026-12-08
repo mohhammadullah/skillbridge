@@ -5,6 +5,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 
 const testsDir = path.resolve("tests");
+const repoRoot = path.resolve(testsDir, "..", "..", "..");
 const files = readdirSync(testsDir)
   .filter((f) => f.endsWith(".integration.test.mjs"))
   .sort();
@@ -20,7 +21,7 @@ for (const file of files) {
   console.log(`\n=== RUN ${file} ===`);
   const result = spawnSync(process.execPath, [full], {
     stdio: "inherit",
-    cwd: process.cwd(),
+    cwd: repoRoot,
     env: process.env,
   });
   if (result.status !== 0) {

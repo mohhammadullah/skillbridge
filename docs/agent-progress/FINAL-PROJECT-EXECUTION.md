@@ -91,3 +91,55 @@ Branch: `main` (local working copy)
 - Authenticated end-to-end QA requires real credentials entered privately by user (no bypass).
 - Full API integration suite not fully executed.
 - Real payment/SSLCommerz test-mode end-to-end requires configured credentials/callback/IPN.
+## Final QA & sign-off update (2026-12-08, continuation)
+
+### Automated tests
+- Frontend typecheck: PASS (`pnpm --filter @skillbridge/web typecheck`)
+- Backend typecheck: PASS (`pnpm --filter @skillbridge/api typecheck`)
+- Frontend lint: PASS
+- Backend lint: PASS (pre-existing ESLintEnv warnings in integration `.mjs` tests)
+- Frontend build: PASS
+- Backend build: PASS
+- Booking integration test: PASS (9/9)
+- Full API integration suite (22 files, isolated schemas, cleanup): **PASS 22/22** via `node apps/api/tests/run-integration.mjs` (runner CWD fix applied so tests load local prisma env correctly).
+- Frontend unit tests: NOT FOUND / no configured frontend unit test runner in `apps/web/package.json`.
+
+### Live production browser smoke (real site, read-only)
+- https://skillbridge-eight-umber.vercel.app/ : PASS (homepage rendered, real categories/services)
+- /services : PASS
+- /products : PASS
+- /projects : PASS
+- /appointments : PASS
+- /local : PASS
+- /login : PASS
+- /register : PASS
+- /terms : PASS
+- /privacy : PASS
+- /categories/design-creative : PASS (rendered)
+- /services/personal-fitness-coaching-plan-4-weeks : PASS (detail rendered)
+- /appointments (listing) : PASS
+- /dashboard (unauthenticated) : PASS (client-side session check shown; no crash)
+- /dashboard/admin (unauthenticated) : PASS (client-side session check shown; no crash)
+- /this-route-should-404 : PASS (404 page rendered)
+- Console/network deep capture: NOT FULLY CAPTURED (browse console capture not enabled); no visible application error/500 pages observed on sampled routes.
+
+### Live backend
+- GET /health: 200 ok
+- GET /api/health/ready: 200 db up
+
+### Deployment verification
+- Git push confirmed: ad8b1ed on origin/main (and b5739b8 before it).
+- Public endpoint smoke OK. Vercel/Render dashboard deployed-commit/log confirmation: BLOCKED (no platform access/token).
+
+### Local QA profile cleanup (executed, local DB confirmed)
+- DB identity rechecked: localhost:5432 (local). Preconditions rechecked.
+- Deleted ONLY:
+  - SellerProfile b9a1fd7b-e0d9-431b-860c-e51fe490ecb8 (user 942e773b-208a-45ed-ac80-cb5f55128d4b, "QA Local Seller (Freelancer Test)")
+  - AppointmentProviderProfile 7502a32b-400e-4643-996b-8785b93d3bc0 (same user, "QA Local Provider (Freelancer Test)")
+- Transaction + guarded deleteMany + post-check: PASS (deletedSeller=1, deletedProvider=1, deps all zero, user unchanged FREELANCER).
+- No other data deleted. No production DB touched.
+
+### Authenticated workflow / payment / dashboard-evidence blockers
+- Authenticated production/local role workflows: BLOCKED (no private credentials provided; no bypass).
+- Payment sandbox end-to-end: BLOCKED (no sandbox credentials/callback/IPN test setup; no real financial actions).
+- Vercel/Render deployed-commit logs: BLOCKED (no platform access).
