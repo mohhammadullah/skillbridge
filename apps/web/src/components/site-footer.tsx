@@ -7,7 +7,7 @@ const groups = [
     { href: "/projects", label: "Projects" },
     { href: "/products", label: "Products" },
     { href: "/appointments", label: "Appointments" },
-    { href: "/local-businesses", label: "Local businesses" },
+    { href: "/local", label: "Local businesses" },
   ]},
   { title: "Company", links: [
     { href: "/#how-it-works", label: "How it works" },

@@ -11,7 +11,7 @@ const nav = [
   { href: "/projects", label: "Projects" },
   { href: "/products", label: "Products" },
   { href: "/appointments", label: "Appointments" },
-  { href: "/local-businesses", label: "Local Businesses" },
+  { href: "/local", label: "Local Businesses" },
 ];
 
 export function SiteHeader(): React.JSX.Element {

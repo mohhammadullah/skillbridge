@@ -10,7 +10,7 @@ const categories = [
   { title: "Projects", desc: "Post work, receive proposals, and hire with confidence.", href: "/projects", cta: "Explore projects" },
   { title: "Products", desc: "Buy and sell products from trusted marketplace sellers.", href: "/products", cta: "Shop products" },
   { title: "Appointments", desc: "Book sessions with providers on real availability.", href: "/appointments", cta: "Book appointments" },
-  { title: "Local Businesses", desc: "Discover verified local businesses and service providers.", href: "/local-businesses", cta: "Find businesses" },
+  { title: "Local Businesses", desc: "Discover verified local businesses and service providers.", href: "/local", cta: "Find businesses" },
 ];
 
 const steps = [
