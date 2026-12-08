@@ -43,6 +43,17 @@ export async function backendFetch(path: string, init: RequestInit = {}): Promis
   return fetch(url, { ...init, headers, cache: "no-store" });
 }
 
+export function backendUnavailableResponse(): NextResponse<{ message: string; error: string; statusCode: number }> {
+  return NextResponse.json(
+    {
+      message: "Authentication service is temporarily unavailable. Please try again.",
+      error: "Bad Gateway",
+      statusCode: 502,
+    },
+    { status: 502 },
+  );
+}
+
 export async function readBackendJson<T>(response: Response): Promise<T | null> {
   const contentType = response.headers.get("content-type") ?? "";
   if (!contentType.includes("application/json")) {

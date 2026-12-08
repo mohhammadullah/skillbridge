@@ -4,6 +4,7 @@ import {
   ACCESS_TOKEN_COOKIE,
   REFRESH_TOKEN_COOKIE,
   backendFetch,
+  backendUnavailableResponse,
   clearAuthCookies,
   isAuthUser,
   parseBackendTokensResponse,
@@ -14,6 +15,7 @@ import {
 import type { AuthSessionResponse } from "@/lib/auth/types";
 
 export async function GET(): Promise<NextResponse<AuthSessionResponse | { message: string; error: string; statusCode: number }>> {
+  try {
   const cookieStore = await cookies();
   const accessToken = cookieStore.get(ACCESS_TOKEN_COOKIE)?.value;
   const refreshToken = cookieStore.get(REFRESH_TOKEN_COOKIE)?.value;
@@ -89,4 +91,9 @@ export async function GET(): Promise<NextResponse<AuthSessionResponse | { messag
   const response = NextResponse.json(toSessionResponse(mePayload), { status: 200 });
   setAuthCookies(response, newTokens);
   return response;
+  } catch {
+    const response = backendUnavailableResponse();
+    clearAuthCookies(response);
+    return response;
+  }
 }

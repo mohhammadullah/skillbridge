@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   backendFetch,
+  backendUnavailableResponse,
   clearAuthCookies,
   errorResponse,
   parseBackendAuthResponse,
@@ -18,10 +19,17 @@ export async function POST(request: Request): Promise<NextResponse<AuthSessionRe
     return NextResponse.json({ message: "Invalid JSON body", error: "Bad Request", statusCode: 400 }, { status: 400 });
   }
 
-  const backendResponse = await backendFetch("/api/auth/register", {
-    method: "POST",
-    body: JSON.stringify(body),
-  });
+  let backendResponse: Response;
+  try {
+    backendResponse = await backendFetch("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  } catch {
+    const response = backendUnavailableResponse();
+    clearAuthCookies(response);
+    return response;
+  }
 
   const payload = await readBackendJson<unknown>(backendResponse);
   if (!backendResponse.ok) {

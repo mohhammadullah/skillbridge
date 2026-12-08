@@ -4,6 +4,7 @@ import {
   ACCESS_TOKEN_COOKIE,
   REFRESH_TOKEN_COOKIE,
   backendFetch,
+  backendUnavailableResponse,
   clearAuthCookies,
   parseBackendTokensResponse,
   readBackendJson,
@@ -20,10 +21,17 @@ export async function POST(): Promise<NextResponse<{ ok: true } | { message: str
     return response;
   }
 
-  const backendResponse = await backendFetch("/api/auth/refresh", {
-    method: "POST",
-    body: JSON.stringify({ refreshToken }),
-  });
+  let backendResponse: Response;
+  try {
+    backendResponse = await backendFetch("/api/auth/refresh", {
+      method: "POST",
+      body: JSON.stringify({ refreshToken }),
+    });
+  } catch {
+    const response = backendUnavailableResponse();
+    clearAuthCookies(response);
+    return response;
+  }
 
   const payload = await readBackendJson<unknown>(backendResponse);
   if (!backendResponse.ok) {
