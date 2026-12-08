@@ -26,9 +26,17 @@ export default function CategoryPage(): React.JSX.Element {
     setError(null);
     void (async () => {
       try {
-        const [cats, services] = await Promise.all([listCategories(), listServices({ category: slug, page: "1", limit: "24", sort: "newest" })]);
+        const cats = await listCategories();
+        const found = cats.find((c) => c.slug === slug) ?? null;
         if (cancelled) return;
-        setCategory(cats.find((c) => c.slug === slug) ?? null);
+        setCategory(found);
+        if (!found) {
+          setData(null);
+          setError("Category not found.");
+          return;
+        }
+        const services = await listServices({ category: slug, page: "1", limit: "24", sort: "newest" });
+        if (cancelled) return;
         setData(services);
       } catch (e: unknown) {
         if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load category");
@@ -52,7 +60,10 @@ export default function CategoryPage(): React.JSX.Element {
           <Button variant="outline" asChild><Link href="/services">All services</Link></Button>
         </div>
 
-        {error ? <Alert variant="destructive">{error}</Alert> : null}
+        {error && !loading && !category ? (
+          <Card><CardContent className="space-y-4 py-10 text-center"><p className="text-lg font-semibold text-navy">Category unavailable</p><p className="text-sm text-muted-foreground">{error}</p><div><Button variant="outline" asChild><Link href="/services">Browse services</Link></Button></div></CardContent></Card>
+        ) : null}
+        {error && !loading && category ? <Alert variant="destructive">{error}</Alert> : null}
 
         {loading ? (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

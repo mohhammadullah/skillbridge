@@ -15,16 +15,16 @@ function money(cents:number,currency:string){ try{return new Intl.NumberFormat("
 export default function ProductDetail(){
   const params=useParams<{productId:string}>();
   const [p,setP]=useState<Product|null>(null); const [qty,setQty]=useState("1"); const [msg,setMsg]=useState<string|null>(null); const [err,setErr]=useState<string|null>(null); const [loading,setLoading]=useState(true);
-  useEffect(()=>{(async()=>{ setLoading(true); try{const r=await fetch(`/api/products/${params.productId}`,{cache:"no-store"}); const d=await r.json(); if(!r.ok) throw new Error((d as {message?:string})?.message ?? "Failed"); setP(d as Product);}catch(e){setErr(e instanceof Error?e.message:"Failed");} finally{setLoading(false);} })();},[params.productId]);
-  const add=async()=>{ setErr(null); setMsg(null); try{ const r=await fetch('/api/cart/items',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({productId:params.productId,quantity:Number(qty)})}); const d=await r.json(); if(!r.ok) throw new Error((d as {message?:string})?.message ?? "Failed"); setMsg('Added to cart.'); }catch(e){setErr(e instanceof Error?e.message:"Failed");} };
+  useEffect(()=>{let cancelled=false;(async()=>{ setLoading(true); setErr(null); try{const r=await fetch(`/api/products/${params.productId}`,{cache:"no-store"}); const d=await r.json().catch(()=>null); if(!r.ok){ if(r.status===404) throw new Error("Product not found."); if(r.status===400) throw new Error("This product link is invalid."); throw new Error((d as {message?:string}|null)?.message ?? "Could not load this product."); } if(!cancelled) setP(d as Product);}catch(e){ if(!cancelled) setErr(e instanceof Error?e.message:"Could not load this product.");} finally{ if(!cancelled) setLoading(false);} })(); return ()=>{cancelled=true};},[params.productId]);
+  const add=async()=>{ setErr(null); setMsg(null); try{ const r=await fetch('/api/cart/items',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({productId:params.productId,quantity:Number(qty)})}); const d=await r.json().catch(()=>null); if(!r.ok) throw new Error((d as {message?:string}|null)?.message ?? "Failed to add to cart."); setMsg('Added to cart.'); }catch(e){setErr(e instanceof Error?e.message:"Failed to add to cart.");} };
 
   return <main className="min-h-screen bg-background"><SiteHeader />
     <div className="container-page py-8 space-y-6">
       <div className="flex items-center gap-2 text-sm"><Link href="/products" className="text-muted-foreground hover:text-navy">Products</Link><span className="text-muted-foreground">/</span><span className="font-medium text-navy">{p?.title ?? "Product"}</span></div>
-      {err?<Alert variant="destructive">{err}</Alert>:null}
       {msg?<Alert>{msg}</Alert>:null}
-      {loading ? <p className="text-sm text-muted-foreground">Loading product...</p> : null}
-      {p ? <Card><CardContent className="p-6 sm:p-8 grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
+      {loading ? <div className="animate-pulse rounded-2xl border bg-card p-8"><div className="h-8 w-2/3 rounded bg-muted" /><div className="mt-4 h-4 w-full rounded bg-muted" /><div className="mt-2 h-4 w-5/6 rounded bg-muted" /></div> : null}
+      {!loading && err ? <Card><CardContent className="space-y-4 py-10 text-center"><p className="text-lg font-semibold text-navy">Product unavailable</p><p className="text-sm text-muted-foreground">{err}</p><div><Button variant="outline" asChild><Link href="/products">Back to products</Link></Button></div></CardContent></Card> : null}
+      {!loading && !err && p ? <Card><CardContent className="p-6 sm:p-8 grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
         <div>
           <p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Product</p>
           <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy">{p.title}</h1>
