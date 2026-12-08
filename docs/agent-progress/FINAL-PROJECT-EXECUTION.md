@@ -61,4 +61,33 @@ Branch: `main` (local working copy)
 - SSLCommerz/payment end-to-end requires real configured credentials/public callback/IPN and safe test mode; not executed.
 - Production deploy verification requires platform access/logs and must not expose secrets.
 - Local QA test profiles remain in local DB (approved creation); cleanup needs separate explicit approval after dependency check.
-- `docs/deployment/` and `tmp-routes.txt` remain untracked (preserved).
+- `docs/deployment/` and `tmp-routes.txt` remain untracked (preserved).## Final continuation update (2026-12-08)
+
+### Deployment verification
+- Git push confirmed: `b5739b8` on `origin/main`.
+- Public smoke checks (no secrets): 
+  - `https://skillbridge-p06d.onrender.com/health` => 200 `status":"ok"`
+  - `https://skillbridge-p06d.onrender.com/api/health/ready` => 200 `database":"up"`
+  - `https://skillbridge-eight-umber.vercel.app/` => 200
+  - `https://skillbridge-eight-umber.vercel.app/login` => 200
+- Vercel/Render dashboard deployment logs and deployed-commit metadata: **NOT VERIFIED** (no platform dashboard/token access in session). Do not claim dashboard-confirmed deploy success beyond git push + public endpoint smoke.
+
+### API test runner / tests
+- Existing integration tests found: 22 files under `apps/api/tests/*.integration.test.mjs` (standalone Node scripts using isolated DB schemas + migrate deploy + cleanup).
+- Added compatible scripts in `apps/api/package.json`: `test:integration`, `test:integration:booking`.
+- Added runner: `apps/api/tests/run-integration.mjs`.
+- Executed (genuine): `node apps/api/tests/booking.integration.test.mjs` => **PASS (9/9)**, isolated schema created and dropped.
+- Full 22-file integration suite: **NOT EXECUTED** in this run (time/cost; each deploys migrations). No tests deleted.
+
+### Local QA profile cleanup (read-only dependency check)
+- Target user: `942e773b-208a-45ed-ac80-cb5f55128d4b` (FREELANCER).
+- SellerProfile `b9a1fd7b-e0d9-431b-860c-e51fe490ecb8` ("QA Local Seller (Freelancer Test)") exists.
+- ProviderProfile `7502a32b-400e-4643-996b-8785b93d3bc0` ("QA Local Provider (Freelancer Test)") exists.
+- Dependency counts (all zero): products=0, sellerOrderItems=0, sellerOrders=0, sellerLocalBiz=0, apServices=0, avail=0, overrides=0, blocked=0, bookings=0, providerLocalBiz=0.
+- **Cleanup safety:** technically safe to delete ONLY these 2 profiles (ID+userId+displayName guarded, transaction) after separate explicit approval. Do NOT delete user or unrelated data. No deletion performed.
+
+### Remaining genuine blockers
+- Vercel/Render dashboard/log deployed-commit verification requires platform access.
+- Authenticated end-to-end QA requires real credentials entered privately by user (no bypass).
+- Full API integration suite not fully executed.
+- Real payment/SSLCommerz test-mode end-to-end requires configured credentials/callback/IPN.

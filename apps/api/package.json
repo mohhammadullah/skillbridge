@@ -9,7 +9,9 @@
     "start:prod": "node dist/main.js",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "admin:bootstrap": "ts-node --transpile-only src/scripts/bootstrap-admin.ts"
+    "admin:bootstrap": "ts-node --transpile-only src/scripts/bootstrap-admin.ts",
+    "test:integration": "node tests/run-integration.mjs",
+    "test:integration:booking": "node tests/booking.integration.test.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",
