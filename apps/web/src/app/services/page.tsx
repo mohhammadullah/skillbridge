@@ -1,9 +1,10 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
-import { useEffect, useMemo, useState } from "react";
 import { listCategories, listServices } from "@/lib/marketplace/client";
 import type { PaginatedServices, ServiceCategory } from "@/lib/marketplace/types";
 import { ServiceCard } from "@/components/marketplace/service-card";
@@ -22,32 +23,89 @@ function useDebouncedValue<T>(value: T, delayMs: number): T {
   return debounced;
 }
 
-export default function ServicesPage(): React.JSX.Element {
+function readParam(sp: URLSearchParams, key: string): string {
+  return sp.get(key) ?? "";
+}
+
+function ServicesPageContent(): React.JSX.Element {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const searchParamsString = searchParams.toString();
+
   const [categories, setCategories] = useState<ServiceCategory[]>([]);
   const [data, setData] = useState<PaginatedServices | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [q, setQ] = useState("");
-  const [category, setCategory] = useState("");
-  const [type, setType] = useState("");
-  const [deliveryMode, setDeliveryMode] = useState("");
-  const [city, setCity] = useState("");
-  const [minPrice, setMinPrice] = useState("");
-  const [maxPrice, setMaxPrice] = useState("");
-  const [sort, setSort] = useState("newest");
-  const [page, setPage] = useState(1);
+  const [q, setQ] = useState(() => readParam(searchParams, "q"));
+  const [category, setCategory] = useState(() => readParam(searchParams, "category"));
+  const [type, setType] = useState(() => readParam(searchParams, "type"));
+  const [deliveryMode, setDeliveryMode] = useState(() => readParam(searchParams, "deliveryMode"));
+  const [city, setCity] = useState(() => readParam(searchParams, "city"));
+  const [minPrice, setMinPrice] = useState(() => readParam(searchParams, "minPrice"));
+  const [maxPrice, setMaxPrice] = useState(() => readParam(searchParams, "maxPrice"));
+  const [sort, setSort] = useState(() => readParam(searchParams, "sort") || "newest");
+  const [page, setPage] = useState(() => {
+    const p = Number(readParam(searchParams, "page") || "1");
+    return Number.isFinite(p) && p > 0 ? Math.floor(p) : 1;
+  });
 
   const dq = useDebouncedValue(q, 350);
   const dCity = useDebouncedValue(city, 350);
   const dMin = useDebouncedValue(minPrice, 350);
   const dMax = useDebouncedValue(maxPrice, 350);
 
+  const lastAppliedUrlRef = useRef<string>(searchParamsString);
+
+  // Sync state when URL changes (back/forward / shared link navigation)
+  useEffect(() => {
+    if (lastAppliedUrlRef.current === searchParamsString) return;
+    const sp = new URLSearchParams(searchParamsString);
+    setQ(readParam(sp, "q"));
+    setCategory(readParam(sp, "category"));
+    setType(readParam(sp, "type"));
+    setDeliveryMode(readParam(sp, "deliveryMode"));
+    setCity(readParam(sp, "city"));
+    setMinPrice(readParam(sp, "minPrice"));
+    setMaxPrice(readParam(sp, "maxPrice"));
+    setSort(readParam(sp, "sort") || "newest");
+    const p = Number(readParam(sp, "page") || "1");
+    setPage(Number.isFinite(p) && p > 0 ? Math.floor(p) : 1);
+    lastAppliedUrlRef.current = searchParamsString;
+  }, [searchParamsString]);
+
   useEffect(() => {
     void listCategories().then(setCategories).catch(() => setCategories([]));
   }, []);
 
-  useEffect(() => { setPage(1); }, [dq, category, type, deliveryMode, dCity, dMin, dMax, sort]);
+  // Reset page when filters change (but not when page itself is the only change)
+  const filterKey = useMemo(() => JSON.stringify([dq, category, type, deliveryMode, dCity, dMin, dMax, sort]), [dq, category, type, deliveryMode, dCity, dMin, dMax, sort]);
+  const prevFilterKeyRef = useRef(filterKey);
+  useEffect(() => {
+    if (prevFilterKeyRef.current !== filterKey) {
+      prevFilterKeyRef.current = filterKey;
+      setPage(1);
+    }
+  }, [filterKey]);
+
+  // Push state to URL
+  useEffect(() => {
+    const sp = new URLSearchParams();
+    if (dq.trim()) sp.set("q", dq.trim());
+    if (category) sp.set("category", category);
+    if (type) sp.set("type", type);
+    if (deliveryMode) sp.set("deliveryMode", deliveryMode);
+    if (dCity.trim()) sp.set("city", dCity.trim());
+    if (dMin.trim()) sp.set("minPrice", dMin.trim());
+    if (dMax.trim()) sp.set("maxPrice", dMax.trim());
+    if (sort && sort !== "newest") sp.set("sort", sort);
+    if (page > 1) sp.set("page", String(page));
+    const next = sp.toString();
+    if (next === lastAppliedUrlRef.current) return;
+    lastAppliedUrlRef.current = next;
+    router.replace(next ? `${pathname}?${next}` : pathname, { scroll: false });
+  }, [dq, category, type, deliveryMode, dCity, dMin, dMax, sort, page, pathname, router]);
 
   useEffect(() => {
     let cancelled = false;
@@ -61,7 +119,6 @@ export default function ServicesPage(): React.JSX.Element {
   }, [dq, category, type, deliveryMode, dCity, dMin, dMax, sort, page]);
 
   const totalPages = data?.meta.totalPages ?? 1;
-
   const activeFilters = useMemo(() => [dq, category, type, deliveryMode, dCity, dMin, dMax].filter(Boolean).length, [dq, category, type, deliveryMode, dCity, dMin, dMax]);
 
   return (
@@ -203,7 +260,15 @@ export default function ServicesPage(): React.JSX.Element {
           </section>
         </div>
       </div>
-          <SiteFooter />
+      <SiteFooter />
     </main>
+  );
+}
+
+export default function ServicesPage(): React.JSX.Element {
+  return (
+    <Suspense fallback={<main className="min-h-screen bg-background"><SiteHeader /><div className="container-page py-8 text-sm text-muted-foreground">Loading services...</div><SiteFooter /></main>}>
+      <ServicesPageContent />
+    </Suspense>
   );
 }
