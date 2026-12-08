@@ -6,3 +6,6 @@ Updated: 2026-12-08 (local)
 - **Browser visual QA NOT PERFORMED (environment limitation).** No browser automation/tooling available; validation was code-level + typecheck/lint/build + API integration tests. Manual browser checklist documented in docs/agent-reports/phase16-release-readiness-2026-12-08.md.
 - **Rate limiting not observed in API (ops hardening).** No Throttler/rate-limit middleware found in apps/api/src/main.ts; recommend edge/app rate limits for auth/payment/webhook endpoints before production.
 - **Dirty worktree contains pre-existing uncommitted changes** (Phase 14.5/15 UI + docs + one test lint fix + modified booking.service.unit.spec.ts). Preserve; review/commit in approved small batches (no git add .).
+
+- **Render backend deployment/health unverified (2026-12-08).** `GET https://skillbridge-p06d.onrender.com/api/health` timed out (60s). No Render CLI/dashboard access from this environment. Backend pushed (83470f8 + prior commits) but deploy status not confirmed. Frontend Vercel deploy blocked by backend health gate.
+- **Vercel production deploy not executed (2026-12-08).** Vercel CLI present/authenticated but deployment not triggered because backend health/readiness unverified. Manual steps in docs/agent-reports/production-deployment-2026-12-08.md.

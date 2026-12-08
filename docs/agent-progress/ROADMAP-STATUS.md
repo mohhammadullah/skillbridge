@@ -12,6 +12,11 @@ Updated: 2026-12-08 (local, Phase 16 local checks run)
 ## External blocker (explicit)
 - SSLCommerz sandbox/live transaction verification BLOCKED until real merchant credentials and deployed public HTTPS callback/IPN URLs are provided/configured.
 
+## Deployment attempt (2026-12-08)
+- COMPLETE: backend/frontend/docs commits pushed to origin/main (83470f8, 769c429, 5054092). Pre-existing modified files left uncommitted: apps/api/src/booking/booking.service.unit.spec.ts, apps/api/tsconfig.json.
+- BLOCKED/NOT VERIFIED: Render backend deploy health/readiness (health endpoint timeout; no Render access). Vercel deploy NOT executed (blocked by backend health gate). Production smoke tests NOT run.
+- Report: docs/agent-reports/production-deployment-2026-12-08.md
+
 ## Next safe actions (when unblocked/approved)
 1. Run manual/browser QA checklist on staging (or provide browser automation).
 2. Configure real SSLCommerz sandbox creds + public HTTPS callback/IPN URLs on deployed API; execute controlled sandbox transaction and record evidence.

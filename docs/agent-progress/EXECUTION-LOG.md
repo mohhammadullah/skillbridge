@@ -89,3 +89,11 @@
 - Security/architecture inspection: JWT/refresh rotation+hashing, RBAC/ownership checks, BFF HttpOnly cookies/no token leakage, socket ticket auth+conversation authorization, SSLCommerz signature+store_id+server validation+idempotency+risk hold, refund/payout manual evidence/idempotency/ledger safety, reconciliation read-only+transactional review, ValidationPipe/CORS/env naming/migration presence confirmed. Findings documented (no rate limiting observed; refresh-fail cookie-clear defensive improvement possible; browser QA not run).
 - Deployment readiness inspected (API/web build/start/env names, health endpoint, Dockerfiles, vercel config). No deploy/prod env changes.
 - Browser QA NOT PERFORMED (no browser tooling). SSLCommerz sandbox/live BLOCKED (no real creds/public HTTPS callback-IPN URLs). Report: docs/agent-reports/phase16-release-readiness-2026-12-08.md
+
+## 2026-12-08 - Git push / deployment attempt
+- Git audit: main ahead of origin/main by 10 commits; dirty worktree. Preserved pre-existing modified files (apps/api/src/booking/booking.service.unit.spec.ts, apps/api/tsconfig.json) uncommitted. No secrets staged.
+- Validations rerun earlier/present pass: api/web typecheck+lint+build PASS; PG suites 22/101/0/0.
+- Commits/pushes (no git add ., no force): 83470f8 test(api): fix reconciliation integration lint (apps/api/tests/reconciliation.integration.test.mjs only) pushed; 769c429 feat(web): complete phase 15 UI redesign (81 web files only) pushed; 5054092 docs: add phase 15/16 progress and readiness reports pushed. Push published prior 10 local commits too.
+- Render health check https://skillbridge-p06d.onrender.com/api/health => TIMEOUT (60s). No Render CLI/dashboard access. Backend deployment not verified.
+- Vercel CLI installed/authenticated but frontend deploy NOT triggered because backend health/readiness not confirmed. Production smoke tests not run.
+- Report: docs/agent-reports/production-deployment-2026-12-08.md
