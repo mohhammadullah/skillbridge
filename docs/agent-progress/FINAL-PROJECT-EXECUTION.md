@@ -167,3 +167,23 @@ Branch: `main` (local working copy)
 ### Authenticated/payment blockers remain
 - Authenticated Customer/Freelancer/Seller/Provider/Admin workflows: BLOCKED (private login required).
 - Stripe/SSLCommerz sandbox end-to-end: BLOCKED (sandbox credentials/callback/IPN needed; no real financial actions).
+
+## Final production sign-off pass (2026-12-08)
+
+### Deployment verification
+- Vercel CLI (authenticated locally): `vercel ls --limit 1` shows latest Production deployment **Ready** (non-secret summary). Actual deployed commit SHA not exposed by captured output; cannot confirm match to `fe02153` from CLI output alone.
+- Render: no CLI/dashboard access available. Public /health=200 ok, /api/health/ready=200 db up. Build/runtime logs and deployed commit: BLOCKED.
+- No secrets/tokens/credentials/env values printed.
+
+### Responsive production QA (live)
+- Default desktop viewport (browse tool, read-only): sampled key public routes + unauthenticated dashboard guards. No horizontal overflow, no broken images, no 500s, only expected 404 console error on intentional 404 route. PASS for sampled default viewport.
+- 1440x900 / 768x1024 / 390x844 / 360x800: NOT TESTED (Playwright browser automation unavailable in this environment; browse tool cannot resize viewport). No claim made.
+
+### Authenticated role QA
+- BLOCKED (no private test sessions/credentials provided; no auth bypass). Checklist provided in final report.
+
+### Payment sandbox
+- Code-level inspection only: SSLCommerz signature/validation/idempotency handling present. Sandbox end-to-end: BLOCKED (no confirmed sandbox credentials/callback/IPN test setup; no real financial actions).
+
+### Final verdict
+- NOT 100% complete. Public smoke, builds/lint/typecheck, and API integration 22/22 PASS. Deployment commit-SHA confirmation, responsive multi-viewport automation, authenticated role QA, and sandbox payment E2E remain BLOCKED/NOT TESTED.
