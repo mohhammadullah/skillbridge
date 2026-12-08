@@ -132,6 +132,100 @@ export class LocalMarketplaceService {
     await this.prisma.localBusinessHourOverride.delete({ where: { id } }); return { ok: true };
   }
 
+  // Team / permissions
+  private async getMembership(businessId: string, userId: string) {
+    return this.prisma.localBusinessMember.findUnique({ where: { businessId_userId: { businessId, userId } } });
+  }
+  private async requireBusinessPermission(userId: string, businessId: string, opts: { ownerOnly?: boolean; manageTeam?: boolean; manageInquiries?: boolean; view?: boolean }) {
+    const b = await this.prisma.localBusiness.findUnique({ where: { id: businessId } });
+    if (!b) throw new NotFoundException("Business not found");
+    const m = await this.getMembership(businessId, userId);
+    const isOwner = b.ownerId === userId || m?.role === "OWNER";
+    const isManager = m?.role === "MANAGER";
+    const isStaff = m?.role === "STAFF";
+    const member = isOwner || isManager || isStaff;
+    if (!member) throw new ForbiddenException("You do not have access to this business");
+    if (opts.ownerOnly && !isOwner) throw new ForbiddenException("Owner access required");
+    if (opts.manageTeam && !isOwner) throw new ForbiddenException("Only owner can manage team");
+    if (opts.manageInquiries && !(isOwner || isManager || (isStaff && m?.canManageInquiries))) throw new ForbiddenException("No permission to manage inquiries");
+    return { business: b, membership: m, isOwner, isManager, isStaff };
+  }
+
+  public async listMembers(user: Pick<User, "id">, businessId: string) {
+    await this.requireBusinessPermission(user.id, businessId, { view: true });
+    return this.prisma.localBusinessMember.findMany({ where: { businessId }, include: { user: { select: { id: true, name: true, email: true } } }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] });
+  }
+  public async listInvitations(user: Pick<User, "id">, businessId: string) {
+    await this.requireBusinessPermission(user.id, businessId, { manageTeam: true });
+    return this.prisma.localBusinessInvitation.findMany({ where: { businessId }, orderBy: { createdAt: "desc" }, select: { id: true, email: true, role: true, canManageInquiries: true, status: true, expiresAt: true, createdAt: true, acceptedAt: true, revokedAt: true } });
+  }
+  public async inviteMember(user: Pick<User, "id">, businessId: string, dto: { email: string; role: "MANAGER" | "STAFF"; canManageInquiries?: boolean }) {
+    const { business } = await this.requireBusinessPermission(user.id, businessId, { manageTeam: true });
+    const email = dto.email.trim().toLowerCase();
+    if (!email) throw new BadRequestException("Email is required");
+    if (dto.role !== "MANAGER" && dto.role !== "STAFF") throw new BadRequestException("Invalid role");
+    const target = await this.prisma.user.findUnique({ where: { email } });
+    if (!target) throw new NotFoundException("User not found");
+    if (target.id === business.ownerId) throw new BadRequestException("Owner is already the primary owner");
+    const existingMember = await this.prisma.localBusinessMember.findUnique({ where: { businessId_userId: { businessId, userId: target.id } } });
+    if (existingMember) throw new BadRequestException("User is already a member");
+    const pending = await this.prisma.localBusinessInvitation.findFirst({ where: { businessId, email, status: "PENDING", expiresAt: { gt: new Date() } } });
+    if (pending) throw new BadRequestException("An active invitation already exists for this email");
+
+    const token = (await import("node:crypto")).randomBytes(32).toString("hex");
+    const tokenHash = (await import("node:crypto")).createHash("sha256").update(token).digest("hex");
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const invitation = await this.prisma.$transaction(async (tx) => {
+      const inv = await tx.localBusinessInvitation.create({ data: { businessId, email, role: dto.role, canManageInquiries: dto.canManageInquiries ?? false, tokenHash, status: "PENDING", expiresAt, invitedById: user.id } });
+      await tx.notification.create({ data: { recipientId: target.id, actorId: user.id, type: NotificationType.LOCAL_BUSINESS_INQUIRY_CREATED, title: "Business invitation", body: `You were invited to join ${business.name} as ${dto.role}.`, resourceType: "LOCAL_BUSINESS_INVITATION", resourceId: inv.id } });
+      return inv;
+    });
+    return { invitation: { id: invitation.id, email: invitation.email, role: invitation.role, status: invitation.status, expiresAt: invitation.expiresAt }, inviteToken: token };
+  }
+  public async acceptInvitation(user: Pick<User, "id" | "email">, token: string) {
+    const tokenHash = (await import("node:crypto")).createHash("sha256").update(token).digest("hex");
+    return this.prisma.$transaction(async (tx) => {
+      const inv = await tx.localBusinessInvitation.findUnique({ where: { tokenHash } });
+      if (!inv) throw new NotFoundException("Invitation not found");
+      if (inv.status !== "PENDING") throw new BadRequestException("Invitation is no longer active");
+      if (inv.expiresAt <= new Date()) { await tx.localBusinessInvitation.update({ where: { id: inv.id }, data: { status: "EXPIRED" } }); throw new BadRequestException("Invitation has expired"); }
+      const me = await tx.user.findUnique({ where: { id: user.id } });
+      if (!me || me.email.toLowerCase() !== inv.email.toLowerCase()) throw new ForbiddenException("This invitation is not for your account");
+      const business = await tx.localBusiness.findUnique({ where: { id: inv.businessId } });
+      if (!business) throw new NotFoundException("Business not found");
+      if (business.ownerId === user.id) throw new BadRequestException("Owner cannot accept member invitation");
+      const existing = await tx.localBusinessMember.findUnique({ where: { businessId_userId: { businessId: inv.businessId, userId: user.id } } });
+      if (existing) { await tx.localBusinessInvitation.update({ where: { id: inv.id }, data: { status: "ACCEPTED", acceptedById: user.id, acceptedAt: new Date() } }); return existing; }
+      const member = await tx.localBusinessMember.create({ data: { businessId: inv.businessId, userId: user.id, role: inv.role, canManageInquiries: inv.canManageInquiries } });
+      await tx.localBusinessInvitation.update({ where: { id: inv.id }, data: { status: "ACCEPTED", acceptedById: user.id, acceptedAt: new Date() } });
+      await tx.notification.create({ data: { recipientId: business.ownerId, actorId: user.id, type: NotificationType.LOCAL_BUSINESS_INQUIRY_CREATED, title: "Invitation accepted", body: `${me.email} accepted the business invitation.`, resourceType: "LOCAL_BUSINESS_MEMBER", resourceId: member.id } });
+      return member;
+    });
+  }
+  public async revokeInvitation(user: Pick<User, "id">, businessId: string, invitationId: string) {
+    await this.requireBusinessPermission(user.id, businessId, { manageTeam: true });
+    const inv = await this.prisma.localBusinessInvitation.findUnique({ where: { id: invitationId } });
+    if (!inv || inv.businessId !== businessId) throw new NotFoundException("Invitation not found");
+    if (inv.status !== "PENDING") throw new BadRequestException("Only pending invitations can be revoked");
+    return this.prisma.localBusinessInvitation.update({ where: { id: inv.id }, data: { status: "REVOKED", revokedAt: new Date() } });
+  }
+  public async removeMember(user: Pick<User, "id">, businessId: string, memberId: string) {
+    const { business } = await this.requireBusinessPermission(user.id, businessId, { manageTeam: true });
+    const member = await this.prisma.localBusinessMember.findUnique({ where: { id: memberId } });
+    if (!member || member.businessId !== businessId) throw new NotFoundException("Member not found");
+    if (member.role === "OWNER" || member.userId === business.ownerId) throw new BadRequestException("Owner cannot be removed");
+    await this.prisma.localBusinessMember.delete({ where: { id: member.id } });
+    return { ok: true };
+  }
+  public async changeMemberRole(user: Pick<User, "id">, businessId: string, memberId: string, role: "MANAGER" | "STAFF", canManageInquiries?: boolean) {
+    const { business } = await this.requireBusinessPermission(user.id, businessId, { manageTeam: true });
+    const member = await this.prisma.localBusinessMember.findUnique({ where: { id: memberId } });
+    if (!member || member.businessId !== businessId) throw new NotFoundException("Member not found");
+    if (member.role === "OWNER" || member.userId === business.ownerId) throw new BadRequestException("Owner role cannot be changed here");
+    if (role !== "MANAGER" && role !== "STAFF") throw new BadRequestException("Invalid role");
+    return this.prisma.localBusinessMember.update({ where: { id: member.id }, data: { role, canManageInquiries: role === "STAFF" ? (canManageInquiries ?? member.canManageInquiries) : true } });
+  }
+
   // Inquiries
   public async createInquiry(user: Pick<User, "id">, businessId: string, dto: { subject: string; message: string; contactPhone?: string }) {
     const b = await this.prisma.localBusiness.findUnique({ where: { id: businessId } });
@@ -144,13 +238,23 @@ export class LocalMarketplaceService {
     await this.prisma.notification.create({ data: { recipientId: b.ownerId, actorId: user.id, type: NotificationType.LOCAL_BUSINESS_INQUIRY_CREATED, title: "New business inquiry", body: `New inquiry for ${b.name}: ${dto.subject.trim()}`, resourceType: "LOCAL_BUSINESS_INQUIRY", resourceId: inquiry.id } }).catch(() => undefined);
     return inquiry;
   }
-  public async listMyInquiries(user: Pick<User, "id">) {
-    const b = await this.prisma.localBusiness.findFirst({ where: { ownerId: user.id } }); if (!b) throw new NotFoundException("Business not found");
-    return this.prisma.localBusinessInquiry.findMany({ where: { businessId: b.id }, orderBy: { createdAt: "desc" }, select: { id: true, subject: true, message: true, contactPhone: true, status: true, ownerNote: true, createdAt: true, sender: { select: { id: true, name: true } } } });
+  public async listMyInquiries(user: Pick<User, "id">, businessId?: string) {
+    let bId = businessId;
+    if (!bId) {
+      const owned = await this.prisma.localBusiness.findFirst({ where: { ownerId: user.id } });
+      if (owned) bId = owned.id;
+      else {
+        const membership = await this.prisma.localBusinessMember.findFirst({ where: { userId: user.id, role: { in: ["OWNER","MANAGER"] } } });
+        if (!membership) { const staff = await this.prisma.localBusinessMember.findFirst({ where: { userId: user.id, canManageInquiries: true } }); if (!staff) throw new NotFoundException("Business not found"); bId = staff.businessId; }
+        else bId = membership.businessId;
+      }
+    }
+    await this.requireBusinessPermission(user.id, bId, { manageInquiries: true });
+    return this.prisma.localBusinessInquiry.findMany({ where: { businessId: bId }, orderBy: { createdAt: "desc" }, select: { id: true, subject: true, message: true, contactPhone: true, status: true, ownerNote: true, createdAt: true, sender: { select: { id: true, name: true } } } });
   }
   public async updateInquiryStatus(user: Pick<User, "id">, inquiryId: string, status: LocalBusinessInquiryStatus, ownerNote?: string) {
-    const b = await this.prisma.localBusiness.findFirst({ where: { ownerId: user.id } }); if (!b) throw new NotFoundException("Business not found");
-    const inq = await this.prisma.localBusinessInquiry.findUnique({ where: { id: inquiryId } }); if (!inq || inq.businessId !== b.id) throw new NotFoundException("Inquiry not found");
+    const inq = await this.prisma.localBusinessInquiry.findUnique({ where: { id: inquiryId } }); if (!inq) throw new NotFoundException("Inquiry not found");
+    await this.requireBusinessPermission(user.id, inq.businessId, { manageInquiries: true });
     return this.prisma.localBusinessInquiry.update({ where: { id: inquiryId }, data: { status, ownerNote: ownerNote?.trim() || inq.ownerNote } });
   }
 

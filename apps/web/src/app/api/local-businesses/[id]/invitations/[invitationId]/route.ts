@@ -1,0 +1,5 @@
+import { NextResponse } from "next/server";
+import { authorizedBackendFetch, clearAuthCookies, errorResponse, readBackendJson, withMaybeRefreshedCookies } from "@/lib/auth/server";
+type Err = { message?: string|string[]; error?: string; statusCode?: number } | null;
+type Ctx={params:Promise<{id:string;invitationId:string}>};
+export async function DELETE(_r:Request,ctx:Ctx): Promise<NextResponse>{ const {id,invitationId}=await ctx.params; const {response, refreshedTokens}=await authorizedBackendFetch(`/api/local-businesses/${encodeURIComponent(id)}/invitations/${encodeURIComponent(invitationId)}`,{method:'DELETE'}); const payload=await readBackendJson<unknown>(response); if(!response.ok){ const e=errorResponse(response,payload as Err,'Failed'); if(response.status===401) clearAuthCookies(e); return withMaybeRefreshedCookies(e,refreshedTokens);} return withMaybeRefreshedCookies(NextResponse.json(payload),refreshedTokens);} 

@@ -1,0 +1,142 @@
+/* eslint-env node */
+/* global process, console */
+import { strict as assert } from "node:assert";
+import test from "node:test";
+import fs from "node:fs";
+import path from "node:path";
+import { execSync } from "node:child_process";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+function loadEnv(file) { try { const txt = fs.readFileSync(file, "utf8"); for (const line of txt.split(/\r?\n/)) { const m = line.match(/^([A-Z_][A-Z0-9_]*)=(.*)$/); if (m && !process.env[m[1]]) { let v = m[2].trim(); if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1); process.env[m[1]] = v; } } } catch { /* ignore */ } }
+loadEnv(path.resolve("prisma/.env"));
+const baseUrl = process.env.DATABASE_URL;
+if (!baseUrl) throw new Error("DATABASE_URL is required for integration test");
+const schema = `phase1456_itest_${Date.now()}`;
+const testUrl = baseUrl.includes("?") ? `${baseUrl}&schema=${schema}` : `${baseUrl}?schema=${schema}`;
+const { PrismaClient } = require(require.resolve("@prisma/client", { paths: [path.resolve("prisma")] }));
+function prisma() { return new PrismaClient({ datasources: { db: { url: testUrl } } }); }
+
+async function main() {
+  const admin = new PrismaClient({ datasources: { db: { url: baseUrl } } });
+  await admin.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);
+  await admin.$disconnect();
+  execSync("pnpm --filter @skillbridge/prisma exec prisma migrate deploy", { cwd: path.resolve("."), env: { ...process.env, DATABASE_URL: testUrl }, stdio: "pipe" });
+  const p = prisma();
+  const adminUser = await p.user.create({ data: { email: `ad_${Date.now()}@test.local`, name: "Admin", passwordHash: "hash", role: "ADMIN" } });
+  const freelancer = await p.user.create({ data: { email: `fr_${Date.now()}@test.local`, name: "Fr", passwordHash: "hash", role: "FREELANCER" } });
+  const seller = await p.user.create({ data: { email: `sl_${Date.now()}@test.local`, name: "Sl", passwordHash: "hash", role: "FREELANCER" } });
+  const provider = await p.user.create({ data: { email: `pr_${Date.now()}@test.local`, name: "Pr", passwordHash: "hash", role: "FREELANCER" } });
+  const other = await p.user.create({ data: { email: `ot_${Date.now()}@test.local`, name: "Ot", passwordHash: "hash", role: "CUSTOMER" } });
+
+  // create minimal payment + earning fixtures
+  const mkOrderEarning = async (userId, cents) => {
+    const customer = other;
+    const cat = await p.serviceCategory.create({ data: { name: `C${Math.random()}`, slug: `c-${Date.now()}-${Math.random()}` } });
+    const svc = await p.service.create({ data: { title: "S", slug: `s-${Date.now()}-${Math.random()}`, description: "Desc long enough", categoryId: cat.id, ownerId: userId, type: "DIGITAL", deliveryMode: "REMOTE", status: "APPROVED", isActive: true, priceCents: cents, currency: "BDT", deliveryTimeDays: 2 } });
+    const booking = await p.booking.create({ data: { customerId: customer.id, freelancerId: userId, serviceId: svc.id, startAt: new Date("2026-12-08T09:00:00.000Z"), endAt: new Date("2026-12-08T10:00:00.000Z"), timezone: "UTC", status: "ACCEPTED" } });
+    const contract = await p.contract.create({ data: { contractNumber: `CTR-${Date.now()}-${Math.random()}`, bookingId: booking.id, customerId: customer.id, freelancerId: userId, createdById: userId, title: "T", description: "Description long enough", scope: "Scope long enough", deliverables: ["One"], totalAmountCents: cents, currency: "BDT", startAt: new Date("2026-12-10T00:00:00Z"), dueAt: new Date("2026-12-12T00:00:00Z"), revisionLimit: 1, cancellationPolicy: "Policy", termsSnapshot: "Terms snapshot", status: "ACTIVE" } });
+    const order = await p.order.create({ data: { orderNumber: `ORD-${Date.now()}-${Math.random()}`, contractId: contract.id, customerId: customer.id, freelancerId: userId, status: "CREATED" } });
+    const payment = await p.payment.create({ data: { orderId: order.id, customerId: customer.id, freelancerId: userId, amountCents: cents, currency: "BDT", status: "SUCCEEDED", provider: "sslcommerz", idempotencyKey: `idem-${Date.now()}-${Math.random()}`, paidAt: new Date() } });
+    await p.freelancerEarning.create({ data: { paymentId: payment.id, orderId: order.id, freelancerId: userId, grossAmountCents: cents, platformFeeCents: 0, netAmountCents: cents, currency: "BDT", platformFeeBps: 0 } });
+  };
+
+  const mkSellerEarning = async (sellerUserId, cents) => {
+    const profile = await p.sellerProfile.create({ data: { userId: sellerUserId, displayName: "S", slug: `sp-${Date.now()}-${Math.random()}` } });
+    const product = await p.product.create({ data: { sellerId: sellerUserId, sellerProfileId: profile.id, title: "P", slug: `p-${Date.now()}-${Math.random()}`, description: "d", priceCents: cents, currency: "BDT", stockQuantity: 10, status: "ACTIVE" } });
+    const po = await p.productOrder.create({ data: { orderNumber: `PO-${Date.now()}-${Math.random()}`, customerId: other.id, sellerId: sellerUserId, sellerProfileId: profile.id, status: "PAID", currency: "BDT", subtotalCents: cents, totalCents: cents, shippingName: "N", shippingPhone: "1", shippingAddressLine1: "A", shippingCity: "Dhaka", items: { create: [{ productId: product.id, sellerProfileId: profile.id, productTitle: "P", unitPriceCents: cents, quantity: 1, lineTotalCents: cents, currency: "BDT" }] } } });
+    const payment = await p.payment.create({ data: { productOrderId: po.id, customerId: other.id, freelancerId: sellerUserId, amountCents: cents, currency: "BDT", status: "SUCCEEDED", provider: "sslcommerz", idempotencyKey: `idem-${Date.now()}-${Math.random()}`, paidAt: new Date() } });
+    await p.sellerEarning.create({ data: { paymentId: payment.id, productOrderId: po.id, sellerId: sellerUserId, grossAmountCents: cents, platformFeeCents: 0, netAmountCents: cents, currency: "BDT", platformFeeBps: 0 } });
+  };
+
+  const mkProviderEarning = async (providerUserId, cents) => {
+    const profile = await p.appointmentProviderProfile.create({ data: { userId: providerUserId, displayName: "P", slug: `ap-${Date.now()}-${Math.random()}`, timezone: "Asia/Dhaka" } });
+    const svc = await p.appointmentService.create({ data: { providerUserId, providerProfileId: profile.id, title: "A", slug: `as-${Date.now()}-${Math.random()}`, description: "d", durationMin: 30, priceMinor: cents, currency: "BDT", mode: "ONLINE", status: "ACTIVE" } });
+    const start = new Date(Date.UTC(2026, 11, 25, 9, 0, 0)); const end = new Date(start.getTime() + 30*60000);
+    const booking = await p.appointmentBooking.create({ data: { bookingNumber: `AB-${Date.now()}-${Math.random()}`, customerId: other.id, providerUserId, providerProfileId: profile.id, serviceId: svc.id, startAt: start, endAt: end, timezoneSnapshot: "Asia/Dhaka", mode: "ONLINE", priceMinorSnapshot: cents, currencySnapshot: "BDT", durationMinSnapshot: 30, status: "CONFIRMED" } });
+    const payment = await p.payment.create({ data: { appointmentBookingId: booking.id, customerId: other.id, freelancerId: providerUserId, amountCents: cents, currency: "BDT", status: "SUCCEEDED", provider: "sslcommerz", idempotencyKey: `idem-${Date.now()}-${Math.random()}`, paidAt: new Date() } });
+    await p.appointmentProviderEarning.create({ data: { paymentId: payment.id, appointmentBookingId: booking.id, providerUserId, grossAmountCents: cents, platformFeeCents: 0, netAmountCents: cents, currency: "BDT", platformFeeBps: 0 } });
+  };
+
+  await mkOrderEarning(freelancer.id, 10000);
+  await mkSellerEarning(seller.id, 8000);
+  await mkProviderEarning(provider.id, 6000);
+
+  const { PayoutsService } = require(path.resolve("apps/api/dist/payouts/payouts.service.js"));
+  const { AdminAuditService } = require(path.resolve("apps/api/dist/admin-audit/admin-audit.service.js"));
+  const audit = new AdminAuditService(p);
+  const svc = new PayoutsService(p, audit);
+
+  await test("freelancer/seller/provider can request payout within available balance", async () => {
+    const fr = await svc.requestPayout({ id: freelancer.id, role: "FREELANCER" }, { recipientType: "FREELANCER", amountCents: 4000, currency: "BDT", idempotencyKey: "fr-1" });
+    assert.equal(fr.status, "REQUESTED");
+    const sl = await svc.requestPayout({ id: seller.id, role: "FREELANCER" }, { recipientType: "SELLER", amountCents: 3000, currency: "BDT", idempotencyKey: "sl-1" });
+    assert.equal(sl.recipientType, "SELLER");
+    const ap = await svc.requestPayout({ id: provider.id, role: "FREELANCER" }, { recipientType: "APPOINTMENT_PROVIDER", amountCents: 2000, currency: "BDT", idempotencyKey: "ap-1" });
+    assert.equal(ap.recipientType, "APPOINTMENT_PROVIDER");
+  });
+
+  await test("insufficient balance and cross-user isolation", async () => {
+    await assert.rejects(() => svc.requestPayout({ id: freelancer.id, role: "FREELANCER" }, { recipientType: "FREELANCER", amountCents: 999999, currency: "BDT", idempotencyKey: "fr-big" }), /available balance/);
+    const mine = await svc.listMine({ id: other.id, role: "CUSTOMER" });
+    assert.equal(mine.length, 0);
+  });
+
+  await test("duplicate idempotency and concurrent requests do not over-reserve", async () => {
+    const before = await svc.getMyBalance({ id: freelancer.id, role: "FREELANCER" }, "FREELANCER", "BDT");
+    const a = await svc.requestPayout({ id: freelancer.id, role: "FREELANCER" }, { recipientType: "FREELANCER", amountCents: 1000, currency: "BDT", idempotencyKey: "dup-1" });
+    const b = await svc.requestPayout({ id: freelancer.id, role: "FREELANCER" }, { recipientType: "FREELANCER", amountCents: 1000, currency: "BDT", idempotencyKey: "dup-1" });
+    assert.equal(a.id, b.id);
+    const after = await svc.getMyBalance({ id: freelancer.id, role: "FREELANCER" }, "FREELANCER", "BDT");
+    assert.equal(before.availableCents - after.availableCents, 1000);
+
+    // concurrent requests racing for remaining balance
+    const bal = await svc.getMyBalance({ id: seller.id, role: "FREELANCER" }, "SELLER", "BDT");
+    const run = async (key) => { const c = prisma(); const s = new PayoutsService(c, new AdminAuditService(c)); try { return await s.requestPayout({ id: seller.id, role: "FREELANCER" }, { recipientType: "SELLER", amountCents: bal.availableCents, currency: "BDT", idempotencyKey: key }); } catch (e) { return e; } finally { await c.$disconnect(); } };
+    const results = await Promise.all([run("race-a"), run("race-b")]);
+    const successes = results.filter((r) => r && !(r instanceof Error) && r.status === "REQUESTED");
+    assert.equal(successes.length, 1);
+  });
+
+  await test("requester can cancel own REQUESTED payout and balance is released", async () => {
+    const before = await svc.getMyBalance({ id: freelancer.id, role: "FREELANCER" }, "FREELANCER", "BDT");
+    const req = await svc.requestPayout({ id: freelancer.id, role: "FREELANCER" }, { recipientType: "FREELANCER", amountCents: 500, currency: "BDT", idempotencyKey: "cancel-1" });
+    const afterReq = await svc.getMyBalance({ id: freelancer.id, role: "FREELANCER" }, "FREELANCER", "BDT");
+    assert.equal(before.availableCents - afterReq.availableCents, 500);
+    await assert.rejects(() => svc.cancelOwn({ id: other.id, role: "CUSTOMER" }, req.id), /access/);
+    const cancelled = await svc.cancelOwn({ id: freelancer.id, role: "FREELANCER" }, req.id);
+    assert.equal(cancelled.status, "CANCELLED");
+    const afterCancel = await svc.getMyBalance({ id: freelancer.id, role: "FREELANCER" }, "FREELANCER", "BDT");
+    assert.equal(afterCancel.availableCents, before.availableCents);
+  });
+
+  await test("admin approval/rejection/manual paid evidence and failed release", async () => {
+    const req = await svc.requestPayout({ id: provider.id, role: "FREELANCER" }, { recipientType: "APPOINTMENT_PROVIDER", amountCents: 1000, currency: "BDT", idempotencyKey: "ap-approve" });
+    await assert.rejects(() => svc.approve({ id: other.id, role: "CUSTOMER" }, req.id), /Admin access required/);
+    const approved = await svc.approve({ id: adminUser.id, role: "ADMIN" }, req.id, "ok");
+    assert.equal(approved.status, "APPROVED");
+    const processing = await svc.markProcessing({ id: adminUser.id, role: "ADMIN" }, req.id, "bank-ref-1");
+    assert.equal(processing.status, "PROCESSING");
+    await assert.rejects(() => svc.markPaid({ id: adminUser.id, role: "ADMIN" }, req.id, { evidenceNote: "", reference: "" }), /evidence/i);
+    const paid = await svc.markPaid({ id: adminUser.id, role: "ADMIN" }, req.id, { evidenceNote: "manual transfer confirmed", reference: "bank-ref-1" });
+    assert.equal(paid.status, "PAID");
+    const ledger = await p.ledgerEntry.findMany({ where: { referenceType: "PAYOUT", referenceId: req.id, type: "PAYOUT_DEBIT" } });
+    assert.equal(ledger.length, 1);
+
+    // failed releases reserved balance
+    const req2 = await svc.requestPayout({ id: provider.id, role: "FREELANCER" }, { recipientType: "APPOINTMENT_PROVIDER", amountCents: 1000, currency: "BDT", idempotencyKey: "ap-fail" });
+    const before = await svc.getMyBalance({ id: provider.id, role: "FREELANCER" }, "APPOINTMENT_PROVIDER", "BDT");
+    await svc.approve({ id: adminUser.id, role: "ADMIN" }, req2.id);
+    await svc.markFailed({ id: adminUser.id, role: "ADMIN" }, req2.id, "bank error");
+    const after = await svc.getMyBalance({ id: provider.id, role: "FREELANCER" }, "APPOINTMENT_PROVIDER", "BDT");
+    assert.equal(after.availableCents, before.availableCents + 1000);
+  });
+
+  await p.$disconnect();
+  const cleanup = new PrismaClient({ datasources: { db: { url: baseUrl } } });
+  await cleanup.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+  await cleanup.$disconnect();
+  console.log(`Cleaned up isolated schema ${schema}`);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

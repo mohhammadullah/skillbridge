@@ -73,10 +73,16 @@ model User {
   paymentsMade              Payment[]                         @relation("CustomerPayments")
   paymentsReceived          Payment[]                         @relation("FreelancerPayments")
   refundsRequested          Refund[]                          @relation("RefundRequestedBy")
+  refundsReviewed           Refund[]                          @relation("RefundReviewedBy")
   ledgerEntriesAsCustomer   LedgerEntry[]                     @relation("LedgerCustomer")
   ledgerEntriesAsFreelancer LedgerEntry[]                     @relation("LedgerFreelancer")
   earnings                  FreelancerEarning[]
+  sellerEarnings            SellerEarning[]                  @relation("SellerEarnings")
+  appointmentProviderEarnings AppointmentProviderEarning[]   @relation("AppointmentProviderEarnings")
   payouts                   Payout[]
+  payoutsReviewed           Payout[]                  @relation("PayoutReviewedBy")
+  reconciliationRunsTriggered ReconciliationRun[]     @relation("ReconciliationRunsTriggered")
+  reconciliationFindingsReviewed ReconciliationFinding[] @relation("ReconciliationFindingsReviewed")
   reviewsGiven              Review[]                          @relation("ReviewsGiven")
   reviewsReceived          Review[]  @relation("ReviewsReceived")
   reportsMade              Report[]  @relation("ReportsMade")
@@ -100,6 +106,9 @@ model User {
   appointmentBookingsAsProvider AppointmentBooking[] @relation("AppointmentProvider")
   localBusinessesOwned     LocalBusiness[] @relation("LocalBusinessOwner")
   localBusinessInquiries   LocalBusinessInquiry[] @relation("LocalBusinessInquirySender")
+  businessMemberships      LocalBusinessMember[]
+  businessInvitationsSent  LocalBusinessInvitation[] @relation("BusinessInvitationInviter")
+  businessInvitationsAccepted LocalBusinessInvitation[] @relation("BusinessInvitationAcceptedBy")
 
   @@map("users")
 }
@@ -516,6 +525,9 @@ enum RefundStatus {
 }
 
 enum PayoutStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
   PENDING
   PROCESSING
   PAID
@@ -527,6 +539,8 @@ enum LedgerEntryType {
   PAYMENT_CAPTURED
   PLATFORM_FEE
   FREELANCER_EARNING
+  SELLER_EARNING
+  APPOINTMENT_PROVIDER_EARNING
   REFUND_DEBIT
   PAYOUT_DEBIT
   ADJUSTMENT
@@ -534,10 +548,18 @@ enum LedgerEntryType {
 
 model Payment {
   id                String        @id @default(uuid())
-  orderId           String        @unique
-  order             Order         @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  /// Contract/service order source (legacy/primary). Exactly one source must be set.
+  orderId           String?       @unique
+  order             Order?        @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  /// Product order source. Exactly one source must be set.
+  productOrderId    String?       @unique
+  productOrder      ProductOrder? @relation(fields: [productOrderId], references: [id], onDelete: Restrict)
+  /// Future appointment booking source. Exactly one source must be set (not settled in 14.5.3A).
+  appointmentBookingId String?    @unique
+  appointmentBooking   AppointmentBooking? @relation(fields: [appointmentBookingId], references: [id], onDelete: Restrict)
   customerId        String
   customer          User          @relation("CustomerPayments", fields: [customerId], references: [id], onDelete: Restrict)
+  /// Payee user (freelancer/seller/provider). Name kept for backward compatibility.
   freelancerId      String
   freelancer        User          @relation("FreelancerPayments", fields: [freelancerId], references: [id], onDelete: Restrict)
   amountCents       Int
@@ -557,6 +579,8 @@ model Payment {
   webhookEvents WebhookEvent[]
   ledgerEntries LedgerEntry[]
   earning       FreelancerEarning?
+  sellerEarning SellerEarning?
+  appointmentProviderEarning AppointmentProviderEarning?
 
   @@index([customerId, createdAt])
   @@index([freelancerId, createdAt])
@@ -596,6 +620,11 @@ model Refund {
   reason           String?
   status           RefundStatus @default(REQUESTED)
   providerRefundId String?
+  manualReference  String?
+  evidenceNote     String?
+  reviewedById     String?
+  reviewedBy       User?        @relation("RefundReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+  reviewedAt       DateTime?
   idempotencyKey   String       @unique
   processedAt      DateTime?
   failureReason    String?
@@ -604,6 +633,7 @@ model Refund {
 
   @@index([paymentId, createdAt])
   @@index([status, createdAt])
+  @@index([reviewedById, createdAt])
   @@map("refunds")
 }
 
@@ -632,8 +662,13 @@ model LedgerEntry {
   payment       Payment?        @relation(fields: [paymentId], references: [id], onDelete: Restrict)
   orderId       String?
   order         Order?          @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  productOrderId String?
+  productOrder  ProductOrder?   @relation(fields: [productOrderId], references: [id], onDelete: Restrict)
+  appointmentBookingId String?
+  appointmentBooking AppointmentBooking? @relation(fields: [appointmentBookingId], references: [id], onDelete: Restrict)
   customerId    String?
   customer      User?           @relation("LedgerCustomer", fields: [customerId], references: [id], onDelete: Restrict)
+  /// Payee user (freelancer/seller/provider). Name kept for backward compatibility.
   freelancerId  String?
   freelancer    User?           @relation("LedgerFreelancer", fields: [freelancerId], references: [id], onDelete: Restrict)
   type          LedgerEntryType
@@ -645,6 +680,8 @@ model LedgerEntry {
   createdAt     DateTime        @default(now())
 
   @@index([paymentId, createdAt])
+  @@index([productOrderId, createdAt])
+  @@index([appointmentBookingId, createdAt])
   @@index([orderId, createdAt])
   @@index([customerId, createdAt])
   @@index([freelancerId, createdAt])
@@ -673,23 +710,92 @@ model FreelancerEarning {
   @@map("freelancer_earnings")
 }
 
+enum PayoutRecipientType {
+  FREELANCER
+  SELLER
+  APPOINTMENT_PROVIDER
+}
+enum ReconciliationRunStatus {
+  COMPLETED
+  FAILED
+}
+
+enum ReconciliationSeverity {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+}
+
+model ReconciliationRun {
+  id             String                   @id @default(uuid())
+  triggeredById  String
+  triggeredBy    User                     @relation("ReconciliationRunsTriggered", fields: [triggeredById], references: [id], onDelete: Restrict)
+  status         ReconciliationRunStatus  @default(COMPLETED)
+  startedAt      DateTime                 @default(now())
+  completedAt    DateTime?
+  summary        Json?
+  findings       ReconciliationFinding[]
+
+  @@index([triggeredById, startedAt])
+  @@index([startedAt])
+  @@map("reconciliation_runs")
+}
+
+model ReconciliationFinding {
+  id             String                 @id @default(uuid())
+  runId          String
+  run            ReconciliationRun      @relation(fields: [runId], references: [id], onDelete: Cascade)
+  code           String
+  severity       ReconciliationSeverity
+  category       String
+  entityType     String
+  entityId       String?
+  paymentId      String?
+  amountCents    Int?
+  currency       String?
+  message        String
+  details        Json?
+  manualReviewRequired Boolean          @default(true)
+  reviewedAt     DateTime?
+  reviewedById   String?
+  reviewedBy     User?                  @relation("ReconciliationFindingsReviewed", fields: [reviewedById], references: [id], onDelete: Restrict)
+  reviewNote     String?
+  createdAt      DateTime               @default(now())
+
+  @@index([runId, severity, createdAt])
+  @@index([runId, category, createdAt])
+  @@index([reviewedAt])
+  @@index([code, createdAt])
+  @@map("reconciliation_findings")
+}
+
 model Payout {
-  id            String       @id @default(uuid())
+  id            String              @id @default(uuid())
+  /// Payee user id (freelancer/seller/provider). Name kept for compatibility.
   freelancerId  String
-  freelancer    User         @relation(fields: [freelancerId], references: [id], onDelete: Restrict)
+  freelancer    User                @relation(fields: [freelancerId], references: [id], onDelete: Restrict)
+  recipientType PayoutRecipientType @default(FREELANCER)
   amountCents   Int
-  currency      String
-  status        PayoutStatus @default(PENDING)
-  reference     String?      @unique
+  currency      String              @default("BDT")
+  status        PayoutStatus        @default(REQUESTED)
+  idempotencyKey String?            @unique
+  reference     String?             @unique
   notes         String?
-  requestedAt   DateTime     @default(now())
+  evidenceNote  String?
+  reviewedById  String?
+  reviewedBy    User?               @relation("PayoutReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+  requestedAt   DateTime            @default(now())
+  reviewedAt    DateTime?
   processedAt   DateTime?
+  paidAt        DateTime?
   failureReason String?
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
 
   @@index([freelancerId, createdAt])
   @@index([status, createdAt])
+  @@index([recipientType, status])
   @@map("payouts")
 }
 
@@ -1139,6 +1245,9 @@ model ProductOrder {
   updatedAt         DateTime           @updatedAt
 
   items ProductOrderItem[]
+  payment Payment?
+  ledgerEntries LedgerEntry[]
+  sellerEarnings SellerEarning[]
 
   @@index([customerId, createdAt])
   @@index([sellerId, createdAt])
@@ -1332,6 +1441,10 @@ model AppointmentBooking {
   createdAt         DateTime                @default(now())
   updatedAt         DateTime                @updatedAt
 
+  payment Payment?
+  ledgerEntries LedgerEntry[]
+  providerEarnings AppointmentProviderEarning[]
+
   @@index([customerId, startAt])
   @@index([providerUserId, startAt])
   @@index([serviceId, startAt])
@@ -1418,6 +1531,8 @@ model LocalBusiness {
   hours     LocalBusinessHour[]
   overrides LocalBusinessHourOverride[]
   inquiries LocalBusinessInquiry[]
+  members   LocalBusinessMember[]
+  invitations LocalBusinessInvitation[]
 
   @@index([ownerId, createdAt])
   @@index([status, categoryId])
@@ -1474,4 +1589,103 @@ model LocalBusinessInquiry {
   @@index([senderId, createdAt])
   @@index([status, createdAt])
   @@map("local_business_inquiries")
+}
+
+
+enum LocalBusinessMemberRole {
+  OWNER
+  MANAGER
+  STAFF
+}
+
+enum LocalBusinessInvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+  EXPIRED
+}
+
+model LocalBusinessMember {
+  id                String                 @id @default(uuid())
+  businessId        String
+  business          LocalBusiness          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  userId            String
+  user              User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role              LocalBusinessMemberRole
+  canManageInquiries Boolean               @default(false)
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+
+  @@unique([businessId, userId])
+  @@index([userId, role])
+  @@index([businessId, role])
+  @@map("local_business_members")
+}
+
+model LocalBusinessInvitation {
+  id             String                       @id @default(uuid())
+  businessId     String
+  business       LocalBusiness                @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  email          String
+  role           LocalBusinessMemberRole
+  canManageInquiries Boolean                  @default(false)
+  tokenHash      String                       @unique
+  status         LocalBusinessInvitationStatus @default(PENDING)
+  expiresAt      DateTime
+  invitedById    String
+  invitedBy      User                         @relation("BusinessInvitationInviter", fields: [invitedById], references: [id], onDelete: Restrict)
+  acceptedById   String?
+  acceptedBy     User?                        @relation("BusinessInvitationAcceptedBy", fields: [acceptedById], references: [id], onDelete: SetNull)
+  acceptedAt     DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime                     @default(now())
+  updatedAt      DateTime                     @updatedAt
+
+  @@index([businessId, status, createdAt])
+  @@index([email, status])
+  @@map("local_business_invitations")
+}
+
+
+/// Product-order seller earning snapshot (separate from contract-order FreelancerEarning).
+model SellerEarning {
+  id               String       @id @default(uuid())
+  paymentId        String       @unique
+  payment          Payment      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  productOrderId   String
+  productOrder     ProductOrder @relation(fields: [productOrderId], references: [id], onDelete: Restrict)
+  sellerId         String
+  seller           User         @relation("SellerEarnings", fields: [sellerId], references: [id], onDelete: Restrict)
+  grossAmountCents Int
+  platformFeeCents Int
+  netAmountCents   Int
+  currency         String
+  platformFeeBps   Int
+  createdAt        DateTime     @default(now())
+
+  @@index([sellerId, createdAt])
+  @@index([productOrderId])
+  @@map("seller_earnings")
+}
+
+
+/// Appointment-provider earning snapshot (separate from contract-order FreelancerEarning).
+model AppointmentProviderEarning {
+  id                   String             @id @default(uuid())
+  paymentId            String             @unique
+  payment              Payment            @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  appointmentBookingId String
+  appointmentBooking   AppointmentBooking @relation(fields: [appointmentBookingId], references: [id], onDelete: Restrict)
+  providerUserId       String
+  providerUser         User               @relation("AppointmentProviderEarnings", fields: [providerUserId], references: [id], onDelete: Restrict)
+  grossAmountCents     Int
+  platformFeeCents     Int
+  netAmountCents       Int
+  currency             String
+  platformFeeBps       Int
+  createdAt            DateTime           @default(now())
+
+  @@index([providerUserId, createdAt])
+  @@index([appointmentBookingId])
+  @@map("appointment_provider_earnings")
 }

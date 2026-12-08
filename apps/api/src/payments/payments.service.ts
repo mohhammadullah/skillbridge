@@ -1,18 +1,23 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { createHash } from "node:crypto";
-import { LedgerEntryType, OrderStatus, PaymentStatus, Prisma, RefundStatus, UserRole } from "@skillbridge/prisma";
+import { AppointmentBookingStatus, LedgerEntryType, OrderStatus, PaymentStatus, PayoutRecipientType, PayoutStatus, Prisma, ProductOrderStatus, RefundStatus, UserRole } from "@skillbridge/prisma";
 import type { User } from "@skillbridge/prisma";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { PrismaService } from "../prisma/prisma.service";
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { AdminAuditService } from "../admin-audit/admin-audit.service";
 import { createPaymentProvider } from "./providers";
 import type { PaymentProvider } from "./providers";
 
 const paymentInclude = {
   order: { select: { id: true, orderNumber: true, status: true, contract: { select: { id: true, title: true, totalAmountCents: true, currency: true } } } },
+  productOrder: { select: { id: true, orderNumber: true, status: true, totalCents: true, currency: true, sellerId: true, customerId: true } },
+  appointmentBooking: { select: { id: true, status: true, priceMinorSnapshot: true, currencySnapshot: true, providerUserId: true, customerId: true } },
   customer: { select: { id: true, name: true, email: true } },
   freelancer: { select: { id: true, name: true } },
   refunds: { orderBy: { createdAt: "desc" as const } },
   earning: true,
+  sellerEarning: true,
 } satisfies Prisma.PaymentInclude;
 
 type PaymentWithRelations = Prisma.PaymentGetPayload<{ include: typeof paymentInclude }>;
@@ -40,8 +45,16 @@ export function calculatePlatformFee(amountCents: number, feeBps: number): { gro
 export class PaymentsService {
   private readonly provider: PaymentProvider;
 
-  public constructor(private readonly prisma: PrismaService) {
+  public constructor(
+    private readonly prisma: PrismaService,
+    private readonly adminAudit?: AdminAuditService,
+  ) {
     this.provider = createPaymentProvider(process.env);
+  }
+
+  private requireAdminAudit(): AdminAuditService {
+    if (!this.adminAudit) throw new Error("AdminAuditService is required for refund admin actions");
+    return this.adminAudit;
   }
 
   public getProviderStatus() {
@@ -99,17 +112,133 @@ export class PaymentsService {
       }
     });
 
+    return this.initiateProviderCheckout(payment);
+  }
+
+  public async initiateProductOrderPayment(user: Pick<User, "id" | "role" | "email" | "name">, productOrderId: string, description?: string) {
+    if (user.role !== UserRole.CUSTOMER && user.role !== UserRole.ADMIN) {
+      throw new ForbiddenException("Only customers can initiate payments");
+    }
+
+    const payment = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "product_orders" WHERE id = ${productOrderId} FOR UPDATE`;
+      const po = await tx.productOrder.findUnique({
+        where: { id: productOrderId },
+        include: { customer: { select: { id: true, email: true, name: true } } },
+      });
+      if (!po) throw new NotFoundException("Product order not found");
+      if (po.customerId !== user.id && user.role !== UserRole.ADMIN) throw new ForbiddenException("You do not have access to this product order");
+      if (po.status !== ProductOrderStatus.PENDING_PAYMENT) throw new ConflictException("Only pending unpaid product orders can be paid");
+
+      const amountCents = po.totalCents;
+      const currency = po.currency;
+      if (!Number.isInteger(amountCents) || amountCents <= 0) throw new ConflictException("Product order has invalid payable amount");
+
+      const existing = await tx.payment.findUnique({ where: { productOrderId: po.id }, include: paymentInclude });
+      if (existing) {
+        if (existing.status === PaymentStatus.SUCCEEDED) throw new ConflictException("Payment already completed for this product order");
+        if (existing.amountCents !== amountCents || existing.currency !== currency) throw new ConflictException("Stored payment amount does not match product order amount");
+        return existing;
+      }
+
+      const idempotencyKey = createHash("sha256").update(`product_order:${po.id}:payment:v1`).digest("hex");
+      try {
+        return await tx.payment.create({
+          data: {
+            productOrderId: po.id,
+            customerId: po.customerId,
+            freelancerId: po.sellerId, // payee user id (seller)
+            amountCents,
+            currency,
+            status: PaymentStatus.PENDING,
+            provider: this.provider.name,
+            idempotencyKey,
+            description: description?.trim() || `Payment for product order ${po.orderNumber}`,
+          },
+          include: paymentInclude,
+        });
+      } catch (error: unknown) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+          const raced = await tx.payment.findUnique({ where: { productOrderId: po.id }, include: paymentInclude });
+          if (raced) return raced;
+        }
+        throw error;
+      }
+    });
+
+    return this.initiateProviderCheckout(payment);
+  }
+
+
+  public async initiateAppointmentPayment(user: Pick<User, "id" | "role" | "email" | "name">, appointmentBookingId: string, description?: string) {
+    if (user.role !== UserRole.CUSTOMER && user.role !== UserRole.ADMIN) {
+      throw new ForbiddenException("Only customers can initiate payments");
+    }
+
+    const payment = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "appointment_bookings" WHERE id = ${appointmentBookingId} FOR UPDATE`;
+      const appt = await tx.appointmentBooking.findUnique({ where: { id: appointmentBookingId }, include: { customer: { select: { id: true, email: true, name: true } } } });
+      if (!appt) throw new NotFoundException("Appointment booking not found");
+      if (appt.customerId !== user.id && user.role !== UserRole.ADMIN) throw new ForbiddenException("You do not have access to this appointment");
+      // Eligibility (explicit): payable only when PENDING or CONFIRMED and not otherwise terminal.
+      const payableStatuses: AppointmentBookingStatus[] = [AppointmentBookingStatus.PENDING, AppointmentBookingStatus.CONFIRMED];
+      if (!payableStatuses.includes(appt.status)) {
+        throw new ConflictException("Only pending or confirmed appointments can be paid");
+      }
+
+      const amountCents = appt.priceMinorSnapshot;
+      const currency = appt.currencySnapshot;
+      if (!Number.isInteger(amountCents) || amountCents <= 0) throw new ConflictException("Appointment has invalid payable amount");
+
+      const existing = await tx.payment.findUnique({ where: { appointmentBookingId: appt.id }, include: paymentInclude });
+      if (existing) {
+        if (existing.status === PaymentStatus.SUCCEEDED) throw new ConflictException("Payment already completed for this appointment");
+        if (existing.amountCents !== amountCents || existing.currency !== currency) throw new ConflictException("Stored payment amount does not match appointment amount");
+        return existing;
+      }
+
+      const idempotencyKey = createHash("sha256").update(`appointment:${appt.id}:payment:v1`).digest("hex");
+      try {
+        return await tx.payment.create({
+          data: {
+            appointmentBookingId: appt.id,
+            customerId: appt.customerId,
+            freelancerId: appt.providerUserId, // payee user id (provider)
+            amountCents,
+            currency,
+            status: PaymentStatus.PENDING,
+            provider: this.provider.name,
+            idempotencyKey,
+            description: description?.trim() || `Payment for appointment ${appt.bookingNumber}`,
+          },
+          include: paymentInclude,
+        });
+      } catch (error: unknown) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+          const raced = await tx.payment.findUnique({ where: { appointmentBookingId: appt.id }, include: paymentInclude });
+          if (raced) return raced;
+        }
+        throw error;
+      }
+    });
+
+    return this.initiateProviderCheckout(payment);
+  }
+  private async initiateProviderCheckout(payment: PaymentWithRelations) {
+
     // Provider initiation outside the DB lock/tx. No fake success.
     if (!this.provider.isConfigured()) {
       throw new ServiceUnavailableException("Payment provider is not configured. Set PAYMENT_PROVIDER and provider credentials before initiating payments.");
     }
 
+    const orderRef = payment.orderId ?? payment.productOrderId ?? payment.appointmentBookingId ?? "";
+    const displayNumber = payment.order?.orderNumber ?? payment.productOrder?.orderNumber ?? (payment.appointmentBookingId ? payment.appointmentBookingId : "payment");
     const initiated = await this.provider.initiatePayment({
       paymentId: payment.id,
-      orderId: payment.orderId,
+      orderId: orderRef,
       amountCents: payment.amountCents,
       currency: payment.currency,
-      description: payment.description ?? `Payment for order ${payment.order.orderNumber}`,
+      description: payment.description ?? `Payment for ${displayNumber}`,
       customerEmail: payment.customer.email,
       customerName: payment.customer.name,
       idempotencyKey: payment.idempotencyKey,
@@ -166,8 +295,12 @@ export class PaymentsService {
       this.prisma.freelancerEarning.findMany({ where, orderBy: { createdAt: "desc" }, include: { order: { select: { id: true, orderNumber: true } } } }),
       this.prisma.freelancerEarning.aggregate({ where, _sum: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true }, _count: true }),
     ]);
+    const paymentIds = items.map(i => i.paymentId);
+    const reversals = paymentIds.length ? await this.prisma.ledgerEntry.groupBy({ by: ["paymentId"], where: { paymentId: { in: paymentIds }, type: LedgerEntryType.ADJUSTMENT, referenceType: "EARNING_REVERSAL_FREELANCER" }, _sum: { amountCents: true }, _count: { _all: true } }) : [];
+    const revMap = new Map(reversals.map(r => [r.paymentId ?? "", { reversedCents: r._sum.amountCents ?? 0, reversalCount: r._count._all }]));
+    const itemsWithReversal = items.map(i => { const r = revMap.get(i.paymentId); const reversedCents = r?.reversedCents ?? 0; return { ...i, reversedCents, reversalCount: r?.reversalCount ?? 0, reversalStatus: reversedCents <= 0 ? "NONE" : reversedCents >= i.netAmountCents ? "FULL" : "PARTIAL" }; });
     return {
-      items,
+      items: itemsWithReversal,
       totals: {
         count: totals._count,
         grossAmountCents: totals._sum.grossAmountCents ?? 0,
@@ -178,14 +311,141 @@ export class PaymentsService {
     };
   }
 
+  public async getSellerEarnings(user: Pick<User, "id" | "role">, page = 1, pageSize = 20) {
+    if (user.role !== UserRole.FREELANCER && user.role !== UserRole.ADMIN) throw new ForbiddenException("Seller access required");
+    const take = Math.min(100, Math.max(1, Math.floor(pageSize)));
+    const skip = (Math.max(1, Math.floor(page)) - 1) * take;
+    const where: Prisma.SellerEarningWhereInput = user.role === UserRole.ADMIN ? {} : { sellerId: user.id };
+    const [items, total, totals] = await Promise.all([
+      this.prisma.sellerEarning.findMany({ where, orderBy: { createdAt: "desc" }, skip, take, include: { productOrder: { select: { id: true, orderNumber: true, status: true } } } }),
+      this.prisma.sellerEarning.count({ where }),
+      this.prisma.sellerEarning.aggregate({ where, _sum: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true } }),
+    ]);
+    const paymentIds = items.map(i => i.paymentId);
+    const reversals = paymentIds.length ? await this.prisma.ledgerEntry.groupBy({ by: ["paymentId"], where: { paymentId: { in: paymentIds }, type: LedgerEntryType.ADJUSTMENT, referenceType: "EARNING_REVERSAL_SELLER" }, _sum: { amountCents: true }, _count: { _all: true } }) : [];
+    const revMap = new Map(reversals.map(r => [r.paymentId ?? "", { reversedCents: r._sum.amountCents ?? 0, reversalCount: r._count._all }]));
+    const itemsWithReversal = items.map(i => { const r = revMap.get(i.paymentId); const reversedCents = r?.reversedCents ?? 0; return { ...i, reversedCents, reversalCount: r?.reversalCount ?? 0, reversalStatus: reversedCents <= 0 ? "NONE" : reversedCents >= i.netAmountCents ? "FULL" : "PARTIAL" }; });
+    return { items: itemsWithReversal, total, page: Math.max(1, Math.floor(page)), pageSize: take, totals: { grossAmountCents: totals._sum.grossAmountCents ?? 0, platformFeeCents: totals._sum.platformFeeCents ?? 0, netAmountCents: totals._sum.netAmountCents ?? 0 } };
+  }
+
+  public async getProviderEarnings(user: Pick<User, "id" | "role">, page = 1, pageSize = 20) {
+    if (user.role !== UserRole.FREELANCER && user.role !== UserRole.ADMIN) throw new ForbiddenException("Provider access required");
+    const take = Math.min(100, Math.max(1, Math.floor(pageSize)));
+    const skip = (Math.max(1, Math.floor(page)) - 1) * take;
+    const where: Prisma.AppointmentProviderEarningWhereInput = user.role === UserRole.ADMIN ? {} : { providerUserId: user.id };
+    const [items, total, totals] = await Promise.all([
+      this.prisma.appointmentProviderEarning.findMany({ where, orderBy: { createdAt: "desc" }, skip, take, include: { appointmentBooking: { select: { id: true, bookingNumber: true, status: true } } } }),
+      this.prisma.appointmentProviderEarning.count({ where }),
+      this.prisma.appointmentProviderEarning.aggregate({ where, _sum: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true } }),
+    ]);
+    const paymentIds = items.map(i => i.paymentId);
+    const reversals = paymentIds.length ? await this.prisma.ledgerEntry.groupBy({ by: ["paymentId"], where: { paymentId: { in: paymentIds }, type: LedgerEntryType.ADJUSTMENT, referenceType: "EARNING_REVERSAL_APPOINTMENT_PROVIDER" }, _sum: { amountCents: true }, _count: { _all: true } }) : [];
+    const revMap = new Map(reversals.map(r => [r.paymentId ?? "", { reversedCents: r._sum.amountCents ?? 0, reversalCount: r._count._all }]));
+    const itemsWithReversal = items.map(i => { const r = revMap.get(i.paymentId); const reversedCents = r?.reversedCents ?? 0; return { ...i, reversedCents, reversalCount: r?.reversalCount ?? 0, reversalStatus: reversedCents <= 0 ? "NONE" : reversedCents >= i.netAmountCents ? "FULL" : "PARTIAL" }; });
+    return { items: itemsWithReversal, total, page: Math.max(1, Math.floor(page)), pageSize: take, totals: { grossAmountCents: totals._sum.grossAmountCents ?? 0, platformFeeCents: totals._sum.platformFeeCents ?? 0, netAmountCents: totals._sum.netAmountCents ?? 0 } };
+  }
+
+  public async adminListPayments(user: Pick<User, "id" | "role">, q: { status?: string; source?: string; provider?: string; search?: string; from?: string; to?: string; page?: number; pageSize?: number }) {
+    if (user.role !== UserRole.ADMIN) throw new ForbiddenException("Admin access required");
+    const take = Math.min(100, Math.max(1, Math.floor(q.pageSize ?? 20)));
+    const page = Math.max(1, Math.floor(q.page ?? 1));
+    const skip = (page - 1) * take;
+    const where: Prisma.PaymentWhereInput = {};
+    if (q.status && ["INITIATED","PROCESSING","SUCCEEDED","FAILED","CANCELLED","REFUNDED","PARTIALLY_REFUNDED"].includes(q.status)) where.status = q.status as PaymentStatus;
+    if (q.source === "ORDER") where.orderId = { not: null };
+    if (q.source === "PRODUCT_ORDER") where.productOrderId = { not: null };
+    if (q.source === "APPOINTMENT_BOOKING") where.appointmentBookingId = { not: null };
+    if (q.provider && /^[a-z0-9_-]{1,40}$/i.test(q.provider)) where.provider = q.provider;
+    if (q.from || q.to) {
+      const createdAt: Prisma.DateTimeFilter = {};
+      if (q.from) { const d = new Date(q.from); if (!Number.isNaN(d.getTime())) createdAt.gte = d; }
+      if (q.to) { const d = new Date(q.to); if (!Number.isNaN(d.getTime())) createdAt.lte = d; }
+      if (Object.keys(createdAt).length) where.createdAt = createdAt;
+    }
+    if (q.search && q.search.trim()) {
+      const s = q.search.trim().slice(0, 80);
+      where.OR = [
+        { id: s.match(/^[0-9a-f-]{36}$/i) ? s : undefined },
+        { providerReference: { contains: s, mode: "insensitive" } },
+        { order: { orderNumber: { contains: s, mode: "insensitive" } } },
+        { productOrder: { orderNumber: { contains: s, mode: "insensitive" } } },
+        { appointmentBooking: { bookingNumber: { contains: s, mode: "insensitive" } } },
+      ].filter((x) => Object.values(x)[0] !== undefined) as Prisma.PaymentWhereInput[];
+      if (!where.OR.length) delete where.OR;
+    }
+    const [items, total] = await Promise.all([
+      this.prisma.payment.findMany({ where, orderBy: { createdAt: "desc" }, skip, take, include: { order: { select: { id: true, orderNumber: true } }, productOrder: { select: { id: true, orderNumber: true } }, appointmentBooking: { select: { id: true, bookingNumber: true } }, refunds: { select: { id: true, amountCents: true, status: true } } } }),
+      this.prisma.payment.count({ where }),
+    ]);
+    return { items, total, page, pageSize: take };
+  }
+
   public async getAdminSummary(user: Pick<User, "id" | "role">) {
     if (user.role !== UserRole.ADMIN) throw new ForbiddenException("Admin access required");
-    const [payments, refunds, earnings] = await Promise.all([
+    const [payments, refunds, earnings, sellerEarnings, providerEarnings, payouts, reversals] = await Promise.all([
       this.prisma.payment.groupBy({ by: ["status"], _count: { _all: true }, _sum: { amountCents: true } }),
       this.prisma.refund.groupBy({ by: ["status"], _count: { _all: true }, _sum: { amountCents: true } }),
       this.prisma.freelancerEarning.aggregate({ _sum: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true }, _count: true }),
+      this.prisma.sellerEarning.aggregate({ _sum: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true }, _count: true }),
+      this.prisma.appointmentProviderEarning.aggregate({ _sum: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true }, _count: true }),
+      this.prisma.payout.groupBy({ by: ["status"], _count: { _all: true }, _sum: { amountCents: true } }),
+      this.prisma.ledgerEntry.groupBy({ by: ["referenceType"], where: { type: LedgerEntryType.ADJUSTMENT, referenceType: { in: ["EARNING_REVERSAL_FREELANCER","EARNING_REVERSAL_SELLER","EARNING_REVERSAL_APPOINTMENT_PROVIDER"] } }, _sum: { amountCents: true }, _count: { _all: true } }),
     ]);
-    return { provider: this.getProviderStatus(), payments, refunds, earnings };
+    const revMap = new Map(reversals.map(r => [r.referenceType, r._sum.amountCents ?? 0]));
+    const payoutSum = (statuses: PayoutStatus[]) => payouts.filter(p => statuses.includes(p.status as PayoutStatus)).reduce((s,p) => s + (p._sum.amountCents ?? 0), 0);
+    return {
+      provider: this.getProviderStatus(),
+      payments,
+      refunds,
+      earnings,
+      sellerEarnings,
+      providerEarnings,
+      payouts,
+      earningReversals: {
+        freelancerReversedCents: revMap.get("EARNING_REVERSAL_FREELANCER") ?? 0,
+        sellerReversedCents: revMap.get("EARNING_REVERSAL_SELLER") ?? 0,
+        appointmentProviderReversedCents: revMap.get("EARNING_REVERSAL_APPOINTMENT_PROVIDER") ?? 0,
+      },
+      payoutLiabilities: {
+        // Outstanding = money still potentially owed/blocked for payout processing (REQUESTED+APPROVED+PROCESSING). PAID reported separately. FAILED/REJECTED/CANCELLED excluded.
+        outstandingCents: payoutSum([PayoutStatus.REQUESTED, PayoutStatus.APPROVED, PayoutStatus.PROCESSING]),
+        requestedCents: payoutSum([PayoutStatus.REQUESTED]),
+        approvedCents: payoutSum([PayoutStatus.APPROVED]),
+        processingCents: payoutSum([PayoutStatus.PROCESSING]),
+        paidCents: payoutSum([PayoutStatus.PAID]),
+      },
+    };
+  }
+
+  public async handleBrowserCallback(providerName: string, outcome: "success" | "fail" | "cancel", payload: unknown) {
+    // Browser redirect is not authoritative. Never trust browser-supplied status/amount/currency as authoritative.
+    const provider = this.provider.name === providerName ? this.provider : (providerName === "sslcommerz" ? createPaymentProvider({ ...process.env, PAYMENT_PROVIDER: "sslcommerz" }) : null);
+    if (!provider) throw new BadRequestException("Unsupported payment provider");
+    const body = (payload ?? {}) as Record<string, unknown>;
+    const tranId = typeof body["tran_id"] === "string" ? body["tran_id"].trim() : "";
+    const valId = typeof body["val_id"] === "string" ? body["val_id"].trim() : "";
+
+    try {
+      if (!tranId) return { ok: true, authoritative: false, outcome, paymentId: null, status: null };
+      const payment = await this.prisma.payment.findFirst({ where: { providerReference: tranId, provider: provider.name }, select: { id: true, status: true } });
+      if (!payment) return { ok: true, authoritative: false, outcome, paymentId: null, status: null };
+
+      // Fail/cancel callbacks must not mark payment as paid or overwrite an already successful payment.
+      if (outcome !== "success") {
+        return { ok: true, authoritative: false, outcome, paymentId: payment.id, status: payment.status };
+      }
+
+      if (!valId) return { ok: false, authoritative: false, outcome, paymentId: payment.id, status: payment.status, error: "Missing val_id" };
+
+      // Resolve persisted payment and validate server-to-server against trusted DB values.
+      const validation = await provider.validateTransaction({ valId, tranId });
+      if (!validation.valid || !validation.eventId) {
+        return { ok: false, authoritative: false, outcome, paymentId: payment.id, status: payment.status, error: "Invalid validation" };
+      }
+      return await this.applyVerifiedPaymentTransition(provider.name, validation, payload);
+    } catch {
+      return { ok: false, authoritative: false, outcome };
+    }
   }
 
   public async handleWebhook(providerName: string, rawBody: string, headers: Record<string, string | string[] | undefined>, payload: unknown) {
@@ -198,21 +458,25 @@ export class PaymentsService {
       throw new BadRequestException("Invalid webhook signature or payload");
     }
 
+    return this.applyVerifiedPaymentTransition(provider.name, verification, payload);
+  }
+
+  private async applyVerifiedPaymentTransition(providerName: string, verification: { valid: boolean; eventId: string; eventType: string; providerReference?: string; status?: "SUCCEEDED" | "FAILED" | "CANCELLED"; amountCents?: number; currency?: string; riskLevel?: string; riskTitle?: string; verifySignValid?: boolean; }, payload: unknown) {
     try {
     return await this.prisma.$transaction(async (tx) => {
       const payment = verification.providerReference
-        ? await tx.payment.findFirst({ where: { providerReference: verification.providerReference, provider: provider.name }, include: paymentInclude })
+        ? await tx.payment.findFirst({ where: { providerReference: verification.providerReference, provider: providerName }, include: paymentInclude })
         : null;
 
       const event = await tx.webhookEvent.upsert({
-        where: { provider_eventId: { provider: provider.name, eventId: verification.eventId } },
+        where: { provider_eventId: { provider: providerName, eventId: verification.eventId } },
         create: {
-          provider: provider.name,
+          provider: providerName,
           eventId: verification.eventId,
           paymentId: payment?.id ?? null,
           eventType: verification.eventType,
           payload: (payload as Prisma.InputJsonValue) ?? {},
-          signatureValid: true,
+          signatureValid: verification.verifySignValid !== false,
         },
         update: {},
       });
@@ -225,14 +489,25 @@ export class PaymentsService {
         return { ok: true, ignored: true };
       }
 
-      // Amount/currency sanity check when provided
-      if (typeof verification.amountCents === "number" && verification.amountCents !== payment.amountCents) {
-        await tx.webhookEvent.update({ where: { id: event.id }, data: { paymentId: payment.id, processingError: "Amount mismatch" } });
-        throw new ConflictException("Webhook amount mismatch");
-      }
-      if (verification.currency && verification.currency !== payment.currency) {
-        await tx.webhookEvent.update({ where: { id: event.id }, data: { paymentId: payment.id, processingError: "Currency mismatch" } });
-        throw new ConflictException("Webhook currency mismatch");
+      // Amount/currency must match trusted DB values when validation reports success.
+      if (verification.status === "SUCCEEDED") {
+        if (typeof verification.amountCents !== "number" || verification.amountCents !== payment.amountCents) {
+          await tx.webhookEvent.update({ where: { id: event.id }, data: { paymentId: payment.id, processingError: "Amount mismatch" } });
+          throw new ConflictException("Webhook amount mismatch");
+        }
+        if (!verification.currency || verification.currency !== payment.currency) {
+          await tx.webhookEvent.update({ where: { id: event.id }, data: { paymentId: payment.id, processingError: "Currency mismatch" } });
+          throw new ConflictException("Webhook currency mismatch");
+        }
+      } else {
+        if (typeof verification.amountCents === "number" && verification.amountCents !== payment.amountCents) {
+          await tx.webhookEvent.update({ where: { id: event.id }, data: { paymentId: payment.id, processingError: "Amount mismatch" } });
+          throw new ConflictException("Webhook amount mismatch");
+        }
+        if (verification.currency && verification.currency !== payment.currency) {
+          await tx.webhookEvent.update({ where: { id: event.id }, data: { paymentId: payment.id, processingError: "Currency mismatch" } });
+          throw new ConflictException("Webhook currency mismatch");
+        }
       }
 
       await tx.$queryRaw`SELECT id FROM "payments" WHERE id = ${payment.id} FOR UPDATE`;
@@ -246,35 +521,147 @@ export class PaymentsService {
       }
 
       if (verification.status === "SUCCEEDED") {
+        // Durable hold: a previously risk-held payment cannot be auto-finalized by later callbacks.
+        // Explicit authorized review flow is required (not implemented in this slice).
+        if (locked.status === PaymentStatus.PROCESSING && (locked.failureReason ?? "").startsWith("Risk hold:")) {
+          await tx.webhookEvent.update({ where: { id: event.id }, data: { paymentId: locked.id, processedAt: new Date(), processingError: "Blocked: payment is on risk hold pending manual review" } });
+          return { ok: true, status: "PROCESSING", riskHold: true, blocked: true };
+        }
+        // Official SSLCOMMERZ guidance: risk_level=1 requires holding/verifying customer. Do not finalize as paid.
+        if (verification.riskLevel === "1") {
+          await tx.payment.update({ where: { id: locked.id }, data: { status: PaymentStatus.PROCESSING, failureReason: `Risk hold: ${verification.riskTitle ?? "high risk"}` } });
+          await tx.webhookEvent.update({ where: { id: event.id }, data: { paymentId: locked.id, processedAt: new Date(), processingError: "Held for risk review" } });
+          return { ok: true, status: "PROCESSING", riskHold: true };
+        }
         if (locked.status === PaymentStatus.FAILED || locked.status === PaymentStatus.CANCELLED) {
           await tx.webhookEvent.update({ where: { id: event.id }, data: { paymentId: locked.id, processingError: `Cannot transition from ${locked.status} to SUCCEEDED` } });
           throw new ConflictException(`Cannot transition payment from ${locked.status} to SUCCEEDED`);
         }
+
         const fee = calculatePlatformFee(locked.amountCents, getPlatformFeeBps());
-        await tx.payment.update({ where: { id: locked.id }, data: { status: PaymentStatus.SUCCEEDED, paidAt: new Date(), failureReason: null } });
-        await tx.ledgerEntry.createMany({
-          data: [
-            { paymentId: locked.id, orderId: locked.orderId, customerId: locked.customerId, freelancerId: locked.freelancerId, type: LedgerEntryType.PAYMENT_CAPTURED, amountCents: locked.amountCents, currency: locked.currency, referenceType: "PAYMENT", referenceId: locked.id },
-            { paymentId: locked.id, orderId: locked.orderId, customerId: locked.customerId, freelancerId: locked.freelancerId, type: LedgerEntryType.PLATFORM_FEE, amountCents: fee.platformFeeCents, currency: locked.currency, referenceType: "PAYMENT", referenceId: locked.id, metadata: { platformFeeBps: fee.platformFeeBps } as Prisma.InputJsonValue },
-            { paymentId: locked.id, orderId: locked.orderId, customerId: locked.customerId, freelancerId: locked.freelancerId, type: LedgerEntryType.FREELANCER_EARNING, amountCents: fee.netAmountCents, currency: locked.currency, referenceType: "PAYMENT", referenceId: locked.id },
-          ],
-        });
-        await tx.freelancerEarning.upsert({
-          where: { paymentId: locked.id },
-          create: {
-            paymentId: locked.id,
-            orderId: locked.orderId,
-            freelancerId: locked.freelancerId,
-            grossAmountCents: fee.grossAmountCents,
-            platformFeeCents: fee.platformFeeCents,
-            netAmountCents: fee.netAmountCents,
-            currency: locked.currency,
-            platformFeeBps: fee.platformFeeBps,
-          },
-          update: {}, // immutable snapshot; no double-counting
-        });
-        await tx.webhookEvent.update({ where: { id: event.id }, data: { paymentId: locked.id, processedAt: new Date(), processingError: null } });
-        return { ok: true, status: "SUCCEEDED" };
+        const now = new Date();
+
+        if (locked.orderId) {
+          // Existing contract/service Order settlement (preserved).
+          await tx.payment.update({ where: { id: locked.id }, data: { status: PaymentStatus.SUCCEEDED, paidAt: now, failureReason: null } });
+          await tx.ledgerEntry.createMany({
+            data: [
+              { paymentId: locked.id, orderId: locked.orderId, customerId: locked.customerId, freelancerId: locked.freelancerId, type: LedgerEntryType.PAYMENT_CAPTURED, amountCents: locked.amountCents, currency: locked.currency, referenceType: "PAYMENT", referenceId: locked.id },
+              { paymentId: locked.id, orderId: locked.orderId, customerId: locked.customerId, freelancerId: locked.freelancerId, type: LedgerEntryType.PLATFORM_FEE, amountCents: fee.platformFeeCents, currency: locked.currency, referenceType: "PAYMENT", referenceId: locked.id, metadata: { platformFeeBps: fee.platformFeeBps } as Prisma.InputJsonValue },
+              { paymentId: locked.id, orderId: locked.orderId, customerId: locked.customerId, freelancerId: locked.freelancerId, type: LedgerEntryType.FREELANCER_EARNING, amountCents: fee.netAmountCents, currency: locked.currency, referenceType: "PAYMENT", referenceId: locked.id },
+            ],
+          });
+          await tx.freelancerEarning.upsert({
+            where: { paymentId: locked.id },
+            create: {
+              paymentId: locked.id,
+              orderId: locked.orderId,
+              freelancerId: locked.freelancerId,
+              grossAmountCents: fee.grossAmountCents,
+              platformFeeCents: fee.platformFeeCents,
+              netAmountCents: fee.netAmountCents,
+              currency: locked.currency,
+              platformFeeBps: fee.platformFeeBps,
+            },
+            update: {}, // immutable snapshot; no double-counting
+          });
+          await tx.webhookEvent.update({ where: { id: event.id }, data: { paymentId: locked.id, processedAt: now, processingError: null } });
+          return { ok: true, status: "SUCCEEDED" };
+        }
+
+        if (locked.productOrderId) {
+          // ProductOrder settlement (no manual paid transition).
+          await tx.$queryRaw`SELECT id FROM "product_orders" WHERE id = ${locked.productOrderId} FOR UPDATE`;
+          const po = await tx.productOrder.findUnique({ where: { id: locked.productOrderId } });
+          if (!po) throw new NotFoundException("Product order not found");
+          if (po.customerId !== locked.customerId || po.sellerId !== locked.freelancerId) throw new ConflictException("Payment/product order party mismatch");
+          if (po.totalCents !== locked.amountCents || po.currency !== locked.currency) throw new ConflictException("Product order amount mismatch");
+          if (po.status === ProductOrderStatus.CANCELLED || po.status === ProductOrderStatus.REFUNDED) {
+            await tx.webhookEvent.update({ where: { id: event.id }, data: { paymentId: locked.id, processingError: `Cannot settle cancelled/refunded product order (${po.status})` } });
+            throw new ConflictException("Cannot settle a cancelled or refunded product order");
+          }
+          if (po.status === ProductOrderStatus.PENDING_PAYMENT) {
+            await tx.productOrder.update({ where: { id: po.id }, data: { status: ProductOrderStatus.PAID, paidAt: po.paidAt ?? now } });
+          } else if (po.status !== ProductOrderStatus.PAID && po.status !== ProductOrderStatus.PROCESSING && po.status !== ProductOrderStatus.SHIPPED && po.status !== ProductOrderStatus.DELIVERED) {
+            throw new ConflictException(`Cannot settle product order in status ${po.status}`);
+          }
+
+          await tx.payment.update({ where: { id: locked.id }, data: { status: PaymentStatus.SUCCEEDED, paidAt: locked.paidAt ?? now, failureReason: null } });
+          await tx.ledgerEntry.createMany({
+            data: [
+              { paymentId: locked.id, productOrderId: locked.productOrderId, customerId: locked.customerId, freelancerId: locked.freelancerId, type: LedgerEntryType.PAYMENT_CAPTURED, amountCents: locked.amountCents, currency: locked.currency, referenceType: "PAYMENT", referenceId: locked.id },
+              { paymentId: locked.id, productOrderId: locked.productOrderId, customerId: locked.customerId, freelancerId: locked.freelancerId, type: LedgerEntryType.PLATFORM_FEE, amountCents: fee.platformFeeCents, currency: locked.currency, referenceType: "PAYMENT", referenceId: locked.id, metadata: { platformFeeBps: fee.platformFeeBps } as Prisma.InputJsonValue },
+              { paymentId: locked.id, productOrderId: locked.productOrderId, customerId: locked.customerId, freelancerId: locked.freelancerId, type: LedgerEntryType.SELLER_EARNING, amountCents: fee.netAmountCents, currency: locked.currency, referenceType: "PAYMENT", referenceId: locked.id },
+            ],
+          });
+          await tx.sellerEarning.upsert({
+            where: { paymentId: locked.id },
+            create: {
+              paymentId: locked.id,
+              productOrderId: locked.productOrderId,
+              sellerId: locked.freelancerId,
+              grossAmountCents: fee.grossAmountCents,
+              platformFeeCents: fee.platformFeeCents,
+              netAmountCents: fee.netAmountCents,
+              currency: locked.currency,
+              platformFeeBps: fee.platformFeeBps,
+            },
+            update: {}, // immutable snapshot; no double-counting
+          });
+          await tx.webhookEvent.update({ where: { id: event.id }, data: { paymentId: locked.id, processedAt: now, processingError: null } });
+          return { ok: true, status: "SUCCEEDED" };
+        }
+
+        if (locked.appointmentBookingId) {
+          // AppointmentBooking settlement.
+          await tx.$queryRaw`SELECT id FROM "appointment_bookings" WHERE id = ${locked.appointmentBookingId} FOR UPDATE`;
+          const appt = await tx.appointmentBooking.findUnique({ where: { id: locked.appointmentBookingId } });
+          if (!appt) throw new NotFoundException("Appointment booking not found");
+          if (appt.customerId !== locked.customerId || appt.providerUserId !== locked.freelancerId) throw new ConflictException("Payment/appointment party mismatch");
+          if (appt.priceMinorSnapshot !== locked.amountCents || appt.currencySnapshot !== locked.currency) throw new ConflictException("Appointment amount mismatch");
+
+          const ineligible: AppointmentBookingStatus[] = [AppointmentBookingStatus.CANCELLED, AppointmentBookingStatus.REJECTED, AppointmentBookingStatus.NO_SHOW, AppointmentBookingStatus.COMPLETED];
+          if (ineligible.includes(appt.status)) {
+            // Captured/verified payment but appointment no longer eligible: preserve financial record and route to manual review.
+            await tx.payment.update({ where: { id: locked.id }, data: { status: PaymentStatus.PROCESSING, failureReason: `Manual review required: verified payment but appointment is ${appt.status}` } });
+            await tx.webhookEvent.update({ where: { id: event.id }, data: { paymentId: locked.id, processedAt: now, processingError: `Manual review: appointment ${appt.status}` } });
+            return { ok: true, status: "PROCESSING", manualReview: true };
+          }
+
+          // Eligible settlement statuses: PENDING or CONFIRMED (explicit).
+          if (appt.status !== AppointmentBookingStatus.PENDING && appt.status !== AppointmentBookingStatus.CONFIRMED) {
+            await tx.webhookEvent.update({ where: { id: event.id }, data: { paymentId: locked.id, processingError: `Cannot settle appointment in status ${appt.status}` } });
+            throw new ConflictException(`Cannot settle appointment in status ${appt.status}`);
+          }
+
+          await tx.payment.update({ where: { id: locked.id }, data: { status: PaymentStatus.SUCCEEDED, paidAt: locked.paidAt ?? now, failureReason: null } });
+          await tx.ledgerEntry.createMany({
+            data: [
+              { paymentId: locked.id, appointmentBookingId: locked.appointmentBookingId, customerId: locked.customerId, freelancerId: locked.freelancerId, type: LedgerEntryType.PAYMENT_CAPTURED, amountCents: locked.amountCents, currency: locked.currency, referenceType: "PAYMENT", referenceId: locked.id },
+              { paymentId: locked.id, appointmentBookingId: locked.appointmentBookingId, customerId: locked.customerId, freelancerId: locked.freelancerId, type: LedgerEntryType.PLATFORM_FEE, amountCents: fee.platformFeeCents, currency: locked.currency, referenceType: "PAYMENT", referenceId: locked.id, metadata: { platformFeeBps: fee.platformFeeBps } as Prisma.InputJsonValue },
+              { paymentId: locked.id, appointmentBookingId: locked.appointmentBookingId, customerId: locked.customerId, freelancerId: locked.freelancerId, type: LedgerEntryType.APPOINTMENT_PROVIDER_EARNING, amountCents: fee.netAmountCents, currency: locked.currency, referenceType: "PAYMENT", referenceId: locked.id },
+            ],
+          });
+          await tx.appointmentProviderEarning.upsert({
+            where: { paymentId: locked.id },
+            create: {
+              paymentId: locked.id,
+              appointmentBookingId: locked.appointmentBookingId,
+              providerUserId: locked.freelancerId,
+              grossAmountCents: fee.grossAmountCents,
+              platformFeeCents: fee.platformFeeCents,
+              netAmountCents: fee.netAmountCents,
+              currency: locked.currency,
+              platformFeeBps: fee.platformFeeBps,
+            },
+            update: {}, // immutable snapshot; no double-counting
+          });
+          await tx.webhookEvent.update({ where: { id: event.id }, data: { paymentId: locked.id, processedAt: now, processingError: null } });
+          return { ok: true, status: "SUCCEEDED" };
+        }
+
+        await tx.webhookEvent.update({ where: { id: event.id }, data: { paymentId: locked.id, processingError: "Unsupported payment source for settlement" } });
+        throw new ConflictException("Unsupported payment source for settlement");
       }
 
       if (verification.status === "FAILED" || verification.status === "CANCELLED") {
@@ -289,7 +676,7 @@ export class PaymentsService {
     });
     } catch (error: unknown) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-        const existing = await this.prisma.webhookEvent.findUnique({ where: { provider_eventId: { provider: provider.name, eventId: verification.eventId } } });
+        const existing = await this.prisma.webhookEvent.findUnique({ where: { provider_eventId: { provider: providerName, eventId: verification.eventId } } });
         if (existing) return { ok: true, duplicate: true, processed: Boolean(existing.processedAt) };
       }
       throw error;
@@ -299,18 +686,25 @@ export class PaymentsService {
   public async requestRefund(user: Pick<User, "id" | "role">, paymentId: string, amountCents: number, reason?: string) {
     if (!Number.isInteger(amountCents) || amountCents <= 0) throw new BadRequestException("Invalid refund amount");
     return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"refund:" + paymentId}))`;
       await tx.$queryRaw`SELECT id FROM "payments" WHERE id = ${paymentId} FOR UPDATE`;
       const payment = await tx.payment.findUnique({ where: { id: paymentId }, include: { refunds: true, order: { select: { id: true, orderNumber: true } } } });
       if (!payment) throw new NotFoundException("Payment not found");
       if (payment.customerId !== user.id && user.role !== UserRole.ADMIN) throw new ForbiddenException("You do not have access to this payment");
       if (payment.status !== PaymentStatus.SUCCEEDED) throw new ConflictException("Only successful payments can be refunded");
 
+      const idempotencyKey = createHash("sha256").update(`refund:${payment.id}:${amountCents}:${(reason ?? "").trim().toLowerCase()}`).digest("hex");
+      const existingByKey = await tx.refund.findUnique({ where: { idempotencyKey } });
+      if (existingByKey) {
+        if (existingByKey.paymentId !== payment.id) throw new ConflictException("Idempotency key conflict");
+        return existingByKey;
+      }
+
       const refundedSoFar = payment.refunds.filter((r) => r.status === RefundStatus.SUCCEEDED || r.status === RefundStatus.REQUESTED || r.status === RefundStatus.PROCESSING).reduce((s, r) => s + r.amountCents, 0);
       if (amountCents > payment.amountCents - refundedSoFar) throw new ConflictException("Refund amount exceeds refundable balance");
 
-      const idempotencyKey = createHash("sha256").update(`refund:${payment.id}:${amountCents}:${(reason ?? "").trim().toLowerCase()}`).digest("hex");
       try {
-        return await tx.refund.create({
+        const created = await tx.refund.create({
           data: {
             paymentId: payment.id,
             requestedById: user.id,
@@ -321,6 +715,9 @@ export class PaymentsService {
             idempotencyKey,
           },
         });
+        const resourceType = payment.orderId ? "ORDER" : payment.productOrderId ? "PRODUCT_ORDER" : payment.appointmentBookingId ? "APPOINTMENT_BOOKING" : "UNKNOWN";
+        await this.requireAdminAudit().log(tx, { actorId: user.id, action: "REFUND_REQUESTED", entityType: "REFUND", entityId: created.id, summary: `Refund requested ${created.id} for payment ${payment.id}`, metadata: { refundId: created.id, paymentId: payment.id, resourceType, amountCents, currency: payment.currency, from: null, to: RefundStatus.REQUESTED } });
+        return created;
       } catch (error: unknown) {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
           const existing = await tx.refund.findUnique({ where: { idempotencyKey } });
@@ -328,6 +725,161 @@ export class PaymentsService {
         }
         throw error;
       }
+    });
+  }
+
+  public async listMyRefunds(user: Pick<User, "id" | "role">) {
+    const where: Prisma.RefundWhereInput = user.role === UserRole.ADMIN ? {} : { OR: [{ requestedById: user.id }, { payment: { customerId: user.id } }] };
+    return this.prisma.refund.findMany({ where, orderBy: { createdAt: "desc" }, include: { payment: { select: { id: true, amountCents: true, currency: true, status: true, orderId: true, productOrderId: true, appointmentBookingId: true } } } });
+  }
+
+  public async adminListRefunds(user: Pick<User, "id" | "role">, status?: string) {
+    if (user.role !== UserRole.ADMIN) throw new ForbiddenException("Admin access required");
+    const where: Prisma.RefundWhereInput = {};
+    if (status && ["REQUESTED","PROCESSING","SUCCEEDED","FAILED","CANCELLED"].includes(status)) where.status = status as RefundStatus;
+    return this.prisma.refund.findMany({ where, orderBy: { createdAt: "desc" }, include: { payment: { select: { id: true, amountCents: true, currency: true, status: true, orderId: true, productOrderId: true, appointmentBookingId: true, customerId: true, freelancerId: true } }, requestedBy: { select: { id: true, name: true, email: true } } } });
+  }
+
+  public async adminGetRefund(user: Pick<User, "id" | "role">, id: string) {
+    if (user.role !== UserRole.ADMIN) throw new ForbiddenException("Admin access required");
+    const refund = await this.prisma.refund.findUnique({ where: { id }, include: { payment: { select: { id: true, amountCents: true, currency: true, status: true, orderId: true, productOrderId: true, appointmentBookingId: true, customerId: true, freelancerId: true } }, requestedBy: { select: { id: true, name: true, email: true } } } });
+    if (!refund) throw new NotFoundException("Refund not found");
+    return refund;
+  }
+
+  public async adminRejectRefund(user: Pick<User, "id" | "role">, id: string, reason?: string) {
+    if (user.role !== UserRole.ADMIN) throw new ForbiddenException("Admin access required");
+    return this.prisma.$transaction(async (tx) => {
+      const refund = await tx.refund.findUnique({ where: { id }, include: { payment: { select: { id: true, orderId: true, productOrderId: true, appointmentBookingId: true } } } });
+      if (!refund) throw new NotFoundException("Refund not found");
+      if (refund.status !== RefundStatus.REQUESTED && refund.status !== RefundStatus.PROCESSING) throw new ConflictException(`Cannot reject refund in status ${refund.status}`);
+      const next = RefundStatus.FAILED;
+      const updated = await tx.refund.update({ where: { id }, data: { status: next, failureReason: (reason ?? "Rejected by admin").trim().slice(0,500), reviewedById: user.id, reviewedAt: new Date(), processedAt: new Date() } });
+      const resourceType = refund.payment.orderId ? "ORDER" : refund.payment.productOrderId ? "PRODUCT_ORDER" : refund.payment.appointmentBookingId ? "APPOINTMENT_BOOKING" : "UNKNOWN";
+      await this.requireAdminAudit().log(tx, { actorId: user.id, action: "REFUND_REJECTED", entityType: "REFUND", entityId: refund.id, summary: `Refund ${refund.id} ${refund.status} -> ${next}`, metadata: { refundId: refund.id, paymentId: refund.paymentId, resourceType, from: refund.status, to: next, amountCents: refund.amountCents, currency: refund.currency, reason: (reason ?? "Rejected by admin").trim().slice(0,200), hasEvidence: false } });
+      return updated;
+    });
+  }
+
+  public async adminCompleteManualRefund(user: Pick<User, "id" | "role">, id: string, dto: { evidenceNote?: string; manualReference?: string; reason?: string }) {
+    if (user.role !== UserRole.ADMIN) throw new ForbiddenException("Admin access required");
+    const evidenceNote = (dto.evidenceNote ?? "").trim();
+    const manualReference = (dto.manualReference ?? "").trim();
+    if (!evidenceNote || !manualReference) throw new BadRequestException("Manual refund completion requires evidenceNote and manualReference");
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"refund-complete:" + id}))`;
+      const refund = await tx.refund.findUnique({ where: { id } });
+      if (!refund) throw new NotFoundException("Refund not found");
+      if (refund.status === RefundStatus.SUCCEEDED) return refund; // idempotent
+      if (refund.status !== RefundStatus.REQUESTED && refund.status !== RefundStatus.PROCESSING) throw new ConflictException(`Cannot complete refund in status ${refund.status}`);
+
+      await tx.$queryRaw`SELECT id FROM "payments" WHERE id = ${refund.paymentId} FOR UPDATE`;
+      const payment = await tx.payment.findUnique({ where: { id: refund.paymentId }, include: { refunds: true } });
+      if (!payment) throw new NotFoundException("Payment not found");
+      if (payment.status !== PaymentStatus.SUCCEEDED) throw new ConflictException("Only successful payments can be refunded");
+      if (payment.currency !== refund.currency) throw new ConflictException("Refund currency mismatch");
+
+      // Lock payout balance for this payee/source to prevent concurrent overspend.
+      const recipientType: PayoutRecipientType | null = payment.orderId ? PayoutRecipientType.FREELANCER : payment.productOrderId ? PayoutRecipientType.SELLER : payment.appointmentBookingId ? PayoutRecipientType.APPOINTMENT_PROVIDER : null;
+      if (!recipientType) throw new ConflictException("Unsupported payment source for refund");
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"payout:" + payment.freelancerId + ":" + recipientType + ":" + payment.currency}))`;
+
+      const otherRefunded = payment.refunds.filter((r) => r.id !== refund.id && (r.status === RefundStatus.SUCCEEDED || r.status === RefundStatus.PROCESSING)).reduce((s, r) => s + r.amountCents, 0);
+      const remainingRefundable = payment.amountCents - otherRefunded;
+      if (refund.amountCents > remainingRefundable) throw new ConflictException("Refund amount exceeds remaining refundable balance");
+
+      // Determine earning snapshot and prior reversals.
+      let originalNet = 0;
+      let originalGross = 0;
+      if (payment.orderId) {
+        const e = await tx.freelancerEarning.findUnique({ where: { paymentId: payment.id } });
+        if (!e) throw new ConflictException("Earning snapshot not found for refund");
+        originalNet = e.netAmountCents; originalGross = e.grossAmountCents;
+      } else if (payment.productOrderId) {
+        const e = await tx.sellerEarning.findUnique({ where: { paymentId: payment.id } });
+        if (!e) throw new ConflictException("Earning snapshot not found for refund");
+        originalNet = e.netAmountCents; originalGross = e.grossAmountCents;
+      } else if (payment.appointmentBookingId) {
+        const e = await tx.appointmentProviderEarning.findUnique({ where: { paymentId: payment.id } });
+        if (!e) throw new ConflictException("Earning snapshot not found for refund");
+        originalNet = e.netAmountCents; originalGross = e.grossAmountCents;
+      }
+      if (originalGross !== payment.amountCents) throw new ConflictException("Earning/payment amount mismatch");
+
+      const reversalRefType = `EARNING_REVERSAL_${recipientType}`;
+      const prior = await tx.ledgerEntry.aggregate({ where: { paymentId: payment.id, type: LedgerEntryType.ADJUSTMENT, referenceType: reversalRefType }, _sum: { amountCents: true } });
+      const reversedSoFar = prior._sum.amountCents ?? 0;
+      const remainingNet = originalNet - reversedSoFar;
+      if (remainingNet < 0) throw new ConflictException("Earning reversal state is inconsistent");
+
+      const isFullRemainingRefund = refund.amountCents === remainingRefundable;
+      let reversalCents = isFullRemainingRefund ? remainingNet : Math.floor((refund.amountCents * originalNet) / originalGross);
+      if (reversalCents < 0) reversalCents = 0;
+      if (reversalCents > remainingNet) reversalCents = remainingNet;
+      // If this completes the full refund of gross, ensure net is fully reversed.
+      if (isFullRemainingRefund && otherRefunded + refund.amountCents === payment.amountCents) {
+        reversalCents = remainingNet;
+      }
+
+      // Ensure outstanding payout reservations would not go negative.
+      const reserveStatuses = [PayoutStatus.REQUESTED, PayoutStatus.APPROVED, PayoutStatus.PROCESSING, PayoutStatus.PAID] as const;
+      // compute total earned from all earnings for this payee/type
+      let allEarned = 0;
+      if (recipientType === "FREELANCER") { const a = await tx.freelancerEarning.aggregate({ where: { freelancerId: payment.freelancerId, currency: payment.currency }, _sum: { netAmountCents: true } }); allEarned = a._sum.netAmountCents ?? 0; }
+      else if (recipientType === "SELLER") { const a = await tx.sellerEarning.aggregate({ where: { sellerId: payment.freelancerId, currency: payment.currency }, _sum: { netAmountCents: true } }); allEarned = a._sum.netAmountCents ?? 0; }
+      else { const a = await tx.appointmentProviderEarning.aggregate({ where: { providerUserId: payment.freelancerId, currency: payment.currency }, _sum: { netAmountCents: true } }); allEarned = a._sum.netAmountCents ?? 0; }
+      const allReversals = await tx.ledgerEntry.aggregate({ where: { freelancerId: payment.freelancerId, currency: payment.currency, type: LedgerEntryType.ADJUSTMENT, referenceType: reversalRefType }, _sum: { amountCents: true } });
+      const allReserved = await tx.payout.aggregate({ where: { freelancerId: payment.freelancerId, recipientType: recipientType as PayoutRecipientType, currency: payment.currency, status: { in: [...reserveStatuses] } }, _sum: { amountCents: true } });
+      const availableBefore = allEarned - (allReversals._sum.amountCents ?? 0) - (allReserved._sum.amountCents ?? 0);
+      if (availableBefore - reversalCents < 0) {
+        throw new ConflictException("Refund would make payout-reserved balance negative. Resolve outstanding payouts before completing this refund.");
+      }
+
+      const updated = await tx.refund.update({ where: { id: refund.id }, data: { status: RefundStatus.SUCCEEDED, reviewedById: user.id, reviewedAt: new Date(), processedAt: new Date(), evidenceNote, manualReference, failureReason: null } });
+
+      // Immutable ledger entries
+      await tx.ledgerEntry.create({
+        data: {
+          paymentId: payment.id,
+          orderId: payment.orderId,
+          productOrderId: payment.productOrderId,
+          appointmentBookingId: payment.appointmentBookingId,
+          customerId: payment.customerId,
+          freelancerId: payment.freelancerId,
+          type: LedgerEntryType.REFUND_DEBIT,
+          amountCents: refund.amountCents,
+          currency: refund.currency,
+          referenceType: "REFUND",
+          referenceId: refund.id,
+          metadata: { manualReference, evidenceNote, recipientType } as Prisma.InputJsonValue,
+        },
+      });
+      if (reversalCents > 0) {
+        const existingRev = await tx.ledgerEntry.findFirst({ where: { referenceType: reversalRefType, referenceId: refund.id, type: LedgerEntryType.ADJUSTMENT } });
+        if (!existingRev) {
+          await tx.ledgerEntry.create({
+            data: {
+              paymentId: payment.id,
+              orderId: payment.orderId,
+              productOrderId: payment.productOrderId,
+              appointmentBookingId: payment.appointmentBookingId,
+              customerId: payment.customerId,
+              freelancerId: payment.freelancerId,
+              type: LedgerEntryType.ADJUSTMENT,
+              amountCents: reversalCents,
+              currency: refund.currency,
+              referenceType: reversalRefType,
+              referenceId: refund.id,
+              metadata: { kind: "EARNING_REVERSAL", refundAmountCents: refund.amountCents, originalNetCents: originalNet, originalGrossCents: originalGross, recipientType } as Prisma.InputJsonValue,
+            },
+          });
+        }
+      }
+
+      const resourceType = payment.orderId ? "ORDER" : payment.productOrderId ? "PRODUCT_ORDER" : "APPOINTMENT_BOOKING";
+      await this.requireAdminAudit().log(tx, { actorId: user.id, action: "REFUND_COMPLETED_MANUAL", entityType: "REFUND", entityId: refund.id, summary: `Refund ${refund.id} ${refund.status} -> ${RefundStatus.SUCCEEDED}`, metadata: { refundId: refund.id, paymentId: payment.id, resourceType, from: refund.status, to: RefundStatus.SUCCEEDED, amountCents: refund.amountCents, currency: refund.currency, reversalCents, recipientType, reason: (dto.reason ?? "").trim().slice(0,200) || null, hasEvidence: true, hasManualReference: true } });
+      return updated;
     });
   }
 }

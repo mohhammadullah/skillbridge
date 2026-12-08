@@ -76,6 +76,34 @@ export class LocalMarketplaceController {
   public async updateInquiry(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Body() body: { status: LocalBusinessInquiryStatus; ownerNote?: string }) { const u = await this.auth.getAuthenticatedUser(user.id); return this.svc.updateInquiryStatus(u, id, body.status, body.ownerNote); }
 
   @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard)
+  @Get("local-businesses/:id/members")
+  public async members(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string) { const u = await this.auth.getAuthenticatedUser(user.id); return this.svc.listMembers(u, id); }
+
+  @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard)
+  @Get("local-businesses/:id/invitations")
+  public async invitations(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string) { const u = await this.auth.getAuthenticatedUser(user.id); return this.svc.listInvitations(u, id); }
+
+  @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard)
+  @Post("local-businesses/:id/invitations")
+  public async invite(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Body() body: { email: string; role: "MANAGER" | "STAFF"; canManageInquiries?: boolean }) { const u = await this.auth.getAuthenticatedUser(user.id); return this.svc.inviteMember(u, id, body); }
+
+  @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard)
+  @Delete("local-businesses/:id/invitations/:invitationId")
+  public async revokeInvitation(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Param("invitationId", new ParseUUIDPipe()) invitationId: string) { const u = await this.auth.getAuthenticatedUser(user.id); return this.svc.revokeInvitation(u, id, invitationId); }
+
+  @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard)
+  @Patch("local-businesses/:id/members/:memberId/role")
+  public async changeRole(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Param("memberId", new ParseUUIDPipe()) memberId: string, @Body() body: { role: "MANAGER" | "STAFF"; canManageInquiries?: boolean }) { const u = await this.auth.getAuthenticatedUser(user.id); return this.svc.changeMemberRole(u, id, memberId, body.role, body.canManageInquiries); }
+
+  @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard)
+  @Delete("local-businesses/:id/members/:memberId")
+  public async removeMember(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Param("memberId", new ParseUUIDPipe()) memberId: string) { const u = await this.auth.getAuthenticatedUser(user.id); return this.svc.removeMember(u, id, memberId); }
+
+  @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard)
+  @Post("business-invitations/accept")
+  public async acceptInvitation(@CurrentUser() user: AuthenticatedUser, @Body() body: { token: string }) { const u = await this.auth.getAuthenticatedUser(user.id); return this.svc.acceptInvitation(u, body.token); }
+
+  @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard)
   @Get("admin/local-businesses")
   @Roles(UserRole.ADMIN)
   public async adminList(@CurrentUser() user: AuthenticatedUser, @Query("status") status?: LocalBusinessStatus) { const u = await this.auth.getAuthenticatedUser(user.id); return this.svc.adminList(u, status); }

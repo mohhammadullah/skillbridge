@@ -31,6 +31,9 @@ export interface WebhookVerificationResult {
   status?: "SUCCEEDED" | "FAILED" | "CANCELLED";
   amountCents?: number;
   currency?: string;
+  riskLevel?: string;
+  riskTitle?: string;
+  verifySignValid?: boolean;
 }
 
 export interface RefundInput {
@@ -47,10 +50,16 @@ export interface RefundResult {
   raw?: unknown;
 }
 
+export interface ValidationInput {
+  valId: string;
+  tranId: string;
+}
+
 export interface PaymentProvider {
   readonly name: string;
   isConfigured(): boolean;
   initiatePayment(input: PaymentInitiationInput): Promise<PaymentInitiationResult>;
   verifyWebhook(input: WebhookVerificationInput): Promise<WebhookVerificationResult>;
+  validateTransaction(input: ValidationInput): Promise<WebhookVerificationResult>;
   refund(input: RefundInput): Promise<RefundResult>;
 }

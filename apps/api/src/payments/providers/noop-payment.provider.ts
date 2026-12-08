@@ -13,10 +13,14 @@ export class NoopPaymentProvider implements PaymentProvider {
   }
 
   public async verifyWebhook(_input: WebhookVerificationInput): Promise<WebhookVerificationResult> {
-    return { valid: false, eventId: "unconfigured", eventType: "unconfigured" };
+    return { valid: false, eventId: "", eventType: "disabled" };
+  }
+
+  public async validateTransaction(_input: { valId: string; tranId: string }): Promise<WebhookVerificationResult> {
+    return { valid: false, eventId: "", eventType: "disabled" };
   }
 
   public async refund(_input: RefundInput): Promise<RefundResult> {
-    throw new ServiceUnavailableException("Payment provider is not configured.");
+    throw new ServiceUnavailableException("Refund provider is not configured.");
   }
 }

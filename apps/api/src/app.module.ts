@@ -8,6 +8,8 @@ import { NotificationsModule } from "./notifications/notifications.module";
 import { ChatModule } from "./chat/chat.module";
 import { RealtimeModule } from "./realtime/realtime.module";
 import { PaymentsModule } from "./payments/payments.module";
+import { PayoutsModule } from "./payouts/payouts.module";
+import { ReconciliationModule } from "./reconciliation/reconciliation.module";
 import { ReviewsModule } from "./reviews/reviews.module";
 import { ReportsModule } from "./reports/reports.module";
 import { DisputesModule } from "./disputes/disputes.module";
@@ -40,6 +42,8 @@ import { PrismaModule } from "./prisma/prisma.module";
     ChatModule,
     RealtimeModule,
     PaymentsModule,
+    PayoutsModule,
+    ReconciliationModule,
     ReviewsModule,
     ReportsModule,
     DisputesModule,

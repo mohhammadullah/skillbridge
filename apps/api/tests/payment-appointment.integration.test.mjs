@@ -1,0 +1,111 @@
+/* eslint-env node */
+/* global process, console */
+import { strict as assert } from "node:assert";
+import test from "node:test";
+import fs from "node:fs";
+import path from "node:path";
+import { execSync } from "node:child_process";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+function loadEnv(file) { try { const txt = fs.readFileSync(file, "utf8"); for (const line of txt.split(/\r?\n/)) { const m = line.match(/^([A-Z_][A-Z0-9_]*)=(.*)$/); if (m && !process.env[m[1]]) { let v = m[2].trim(); if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1); process.env[m[1]] = v; } } } catch { /* ignore */ } }
+loadEnv(path.resolve("prisma/.env"));
+const baseUrl = process.env.DATABASE_URL;
+if (!baseUrl) throw new Error("DATABASE_URL is required for integration test");
+const schema = `phase1453b_itest_${Date.now()}`;
+const testUrl = baseUrl.includes("?") ? `${baseUrl}&schema=${schema}` : `${baseUrl}?schema=${schema}`;
+const { PrismaClient } = require(require.resolve("@prisma/client", { paths: [path.resolve("prisma")] }));
+function prisma() { return new PrismaClient({ datasources: { db: { url: testUrl } } }); }
+
+async function bootstrap() {
+  const admin = new PrismaClient({ datasources: { db: { url: baseUrl } } });
+  await admin.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);
+  await admin.$disconnect();
+  execSync("pnpm --filter @skillbridge/prisma exec prisma migrate deploy", { cwd: path.resolve("."), env: { ...process.env, DATABASE_URL: testUrl }, stdio: "pipe" });
+  const p = prisma();
+  const customer = await p.user.create({ data: { email: `apc_${Date.now()}@test.local`, name: "C", passwordHash: "hash", role: "CUSTOMER" } });
+  const other = await p.user.create({ data: { email: `apo_${Date.now()}@test.local`, name: "O", passwordHash: "hash", role: "CUSTOMER" } });
+  const provider = await p.user.create({ data: { email: `app_${Date.now()}@test.local`, name: "P", passwordHash: "hash", role: "FREELANCER" } });
+  const profile = await p.appointmentProviderProfile.create({ data: { userId: provider.id, displayName: "Prov", slug: `prov-${Date.now()}`, timezone: "Asia/Dhaka" } });
+  const svc = await p.appointmentService.create({ data: { providerUserId: provider.id, providerProfileId: profile.id, title: "Consult", slug: `consult-${Date.now()}`, description: "d", durationMin: 30, priceMinor: 5000, currency: "BDT", mode: "ONLINE", status: "ACTIVE" } });
+  async function makeBooking(label, status = "PENDING") {
+    const hour = 8 + label; // spaced 1 hour apart, duration 30min => no overlap
+    const start = new Date(Date.UTC(2026, 11, 20, hour, 0, 0));
+    const end = new Date(start.getTime() + 30 * 60000);
+    return p.appointmentBooking.create({ data: { bookingNumber: `AB-${label}-${Date.now()}`, customerId: customer.id, providerUserId: provider.id, providerProfileId: profile.id, serviceId: svc.id, startAt: start, endAt: end, timezoneSnapshot: "Asia/Dhaka", mode: "ONLINE", priceMinorSnapshot: 5000, currencySnapshot: "BDT", durationMinSnapshot: 30, status } });
+  }
+  return { p, customer, other, provider, makeBooking };
+}
+
+function loadService() { const mod = require(path.resolve("apps/api/dist/payments/payments.service.js")); return mod.PaymentsService; }
+function makeSvc(PaymentsService, prismaClient, verification) { const svc = new PaymentsService(prismaClient); svc.provider = { name: "sslcommerz", isConfigured: () => true, initiatePayment: async () => { throw new Error("not used"); }, refund: async () => { throw new Error("not used"); }, verifyWebhook: async () => verification, validateTransaction: async () => verification }; return svc; }
+
+async function main() {
+  const { p, customer, other, provider, makeBooking } = await bootstrap();
+  const PaymentsService = loadService();
+
+  await test("appointment initiation enforces ownership and eligible status (PENDING/CONFIRMED only)", async () => {
+    const appt = await makeBooking(1, "PENDING");
+    const svc = new PaymentsService(p);
+    svc.provider = { name: "sslcommerz", isConfigured: () => false, initiatePayment: async () => { throw new Error("not used"); }, refund: async () => { throw new Error("not used"); }, verifyWebhook: async () => ({ valid:false,eventId:"",eventType:"x" }), validateTransaction: async () => ({ valid:false,eventId:"",eventType:"x" }) };
+    await assert.rejects(() => svc.initiateAppointmentPayment({ id: other.id, role: "CUSTOMER", email: "o@t.local", name: "O" }, appt.id), /access/);
+    const cancelled = await makeBooking(2, "CANCELLED");
+    await assert.rejects(() => svc.initiateAppointmentPayment({ id: customer.id, role: "CUSTOMER", email: "c@t.local", name: "C" }, cancelled.id), /pending or confirmed/i);
+    const confirmed = await makeBooking(3, "CONFIRMED");
+    await assert.rejects(() => svc.initiateAppointmentPayment({ id: customer.id, role: "CUSTOMER", email: "c@t.local", name: "C" }, confirmed.id), /not configured/i); // eligible, reaches provider config check
+  });
+
+  await test("verified appointment settlement creates provider earning/ledger once (mocked)", async () => {
+    const appt = await makeBooking(4, "PENDING");
+    const payment = await p.payment.create({ data: { appointmentBookingId: appt.id, customerId: customer.id, freelancerId: provider.id, amountCents: 5000, currency: "BDT", status: "PROCESSING", provider: "sslcommerz", providerReference: `tran_ap_4_${Date.now()}`, idempotencyKey: `idem_ap_4_${Date.now()}` } });
+    const svc = makeSvc(PaymentsService, p, { valid: true, eventId: "val_ap_4", eventType: "VALID", providerReference: payment.providerReference, status: "SUCCEEDED", amountCents: 5000, currency: "BDT", riskLevel: "0", verifySignValid: true });
+    const res = await svc.handleWebhook("sslcommerz", "{}", {}, {});
+    assert.equal(res.ok, true);
+    assert.equal((await p.payment.findUnique({ where: { id: payment.id } })).status, "SUCCEEDED");
+    assert.equal(await p.appointmentProviderEarning.count({ where: { paymentId: payment.id } }), 1);
+    assert.equal(await p.ledgerEntry.count({ where: { paymentId: payment.id } }), 3);
+    assert.equal(await p.sellerEarning.count({ where: { paymentId: payment.id } }), 0);
+  });
+
+  await test("duplicate callback is idempotent for appointment payment", async () => {
+    const appt = await makeBooking(5, "CONFIRMED");
+    const payment = await p.payment.create({ data: { appointmentBookingId: appt.id, customerId: customer.id, freelancerId: provider.id, amountCents: 5000, currency: "BDT", status: "PROCESSING", provider: "sslcommerz", providerReference: `tran_ap_5_${Date.now()}`, idempotencyKey: `idem_ap_5_${Date.now()}` } });
+    const svc = makeSvc(PaymentsService, p, { valid: true, eventId: "val_ap_5", eventType: "VALID", providerReference: payment.providerReference, status: "SUCCEEDED", amountCents: 5000, currency: "BDT", riskLevel: "0", verifySignValid: true });
+    await svc.handleWebhook("sslcommerz", "{}", {}, {});
+    const dup = await svc.handleWebhook("sslcommerz", "{}", {}, {});
+    assert.equal(dup.duplicate, true);
+    assert.equal(await p.appointmentProviderEarning.count({ where: { paymentId: payment.id } }), 1);
+    assert.equal(await p.ledgerEntry.count({ where: { paymentId: payment.id } }), 3);
+  });
+
+  await test("stale verified callback after cancellation routes to manual review (no settlement/earning)", async () => {
+    const appt = await makeBooking(6, "CANCELLED");
+    const payment = await p.payment.create({ data: { appointmentBookingId: appt.id, customerId: customer.id, freelancerId: provider.id, amountCents: 5000, currency: "BDT", status: "PROCESSING", provider: "sslcommerz", providerReference: `tran_ap_6_${Date.now()}`, idempotencyKey: `idem_ap_6_${Date.now()}` } });
+    const svc = makeSvc(PaymentsService, p, { valid: true, eventId: "val_ap_6", eventType: "VALID", providerReference: payment.providerReference, status: "SUCCEEDED", amountCents: 5000, currency: "BDT", riskLevel: "0", verifySignValid: true });
+    const res = await svc.handleWebhook("sslcommerz", "{}", {}, {});
+    assert.equal(res.manualReview, true);
+    const updated = await p.payment.findUnique({ where: { id: payment.id } });
+    assert.equal(updated.status, "PROCESSING");
+    assert.match(updated.failureReason ?? "", /Manual review/);
+    assert.equal(await p.appointmentProviderEarning.count({ where: { paymentId: payment.id } }), 0);
+    assert.equal(await p.ledgerEntry.count({ where: { paymentId: payment.id } }), 0);
+  });
+
+  await test("risk-held appointment payment does not settle or create earning", async () => {
+    const appt = await makeBooking(7, "PENDING");
+    const payment = await p.payment.create({ data: { appointmentBookingId: appt.id, customerId: customer.id, freelancerId: provider.id, amountCents: 5000, currency: "BDT", status: "PROCESSING", provider: "sslcommerz", providerReference: `tran_ap_7_${Date.now()}`, idempotencyKey: `idem_ap_7_${Date.now()}` } });
+    const svc = makeSvc(PaymentsService, p, { valid: true, eventId: "val_ap_7", eventType: "VALIDATED", providerReference: payment.providerReference, status: "SUCCEEDED", amountCents: 5000, currency: "BDT", riskLevel: "1", riskTitle: "High risk", verifySignValid: true });
+    const res = await svc.handleWebhook("sslcommerz", "{}", {}, {});
+    assert.equal(res.riskHold, true);
+    assert.equal((await p.payment.findUnique({ where: { id: payment.id } })).status, "PROCESSING");
+    assert.equal(await p.appointmentProviderEarning.count({ where: { paymentId: payment.id } }), 0);
+  });
+
+  await p.$disconnect();
+  const cleanup = new PrismaClient({ datasources: { db: { url: baseUrl } } });
+  await cleanup.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+  await cleanup.$disconnect();
+  console.log(`Cleaned up isolated schema ${schema}`);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

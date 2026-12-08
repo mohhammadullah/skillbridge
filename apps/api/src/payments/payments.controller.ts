@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Param, ParseUUIDPipe, Post, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Headers, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { UserRole } from "@skillbridge/prisma";
 import type { Request } from "express";
@@ -11,6 +11,8 @@ import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { RolesGuard } from "../auth/guards/roles.guard";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { CreateRefundDto } from "./dto/create-refund.dto";
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { CompleteRefundDto } from "./dto/complete-refund.dto";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { InitiatePaymentDto } from "./dto/initiate-payment.dto";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
@@ -50,6 +52,34 @@ export class PaymentsController {
 
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
+  @Post("product-orders/:productOrderId/initiate")
+  @Roles(UserRole.CUSTOMER, UserRole.ADMIN)
+  @ApiOperation({ summary: "Initiate payment for an eligible product order (customer)" })
+  public async initiateProductOrder(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("productOrderId", new ParseUUIDPipe()) productOrderId: string,
+    @Body() dto: InitiatePaymentDto,
+  ) {
+    const u = await this.authService.getAuthenticatedUser(user.id);
+    return this.paymentsService.initiateProductOrderPayment(u, productOrderId, dto.description);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Post("appointments/:appointmentBookingId/initiate")
+  @Roles(UserRole.CUSTOMER, UserRole.ADMIN)
+  @ApiOperation({ summary: "Initiate payment for an eligible appointment booking (customer)" })
+  public async initiateAppointment(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("appointmentBookingId", new ParseUUIDPipe()) appointmentBookingId: string,
+    @Body() dto: InitiatePaymentDto,
+  ) {
+    const u = await this.authService.getAuthenticatedUser(user.id);
+    return this.paymentsService.initiateAppointmentPayment(u, appointmentBookingId, dto.description);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Get("me")
   @ApiOperation({ summary: "List my payments" })
   public async listMine(@CurrentUser() user: AuthenticatedUser) {
@@ -65,6 +95,34 @@ export class PaymentsController {
   public async earnings(@CurrentUser() user: AuthenticatedUser) {
     const u = await this.authService.getAuthenticatedUser(user.id);
     return this.paymentsService.getEarningsSummary(u);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Get("seller-earnings/me")
+  @ApiOperation({ summary: "Get seller earnings history" })
+  public async sellerEarnings(@CurrentUser() user: AuthenticatedUser, @Query("page") page = "1", @Query("pageSize") pageSize = "20") {
+    const u = await this.authService.getAuthenticatedUser(user.id);
+    return this.paymentsService.getSellerEarnings(u, Number(page), Number(pageSize));
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Get("provider-earnings/me")
+  @ApiOperation({ summary: "Get appointment provider earnings history" })
+  public async providerEarnings(@CurrentUser() user: AuthenticatedUser, @Query("page") page = "1", @Query("pageSize") pageSize = "20") {
+    const u = await this.authService.getAuthenticatedUser(user.id);
+    return this.paymentsService.getProviderEarnings(u, Number(page), Number(pageSize));
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Get("admin/payments")
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: "Admin: list payments" })
+  public async adminPayments(@CurrentUser() user: AuthenticatedUser, @Query("status") status?: string, @Query("source") source?: string, @Query("provider") provider?: string, @Query("search") search?: string, @Query("from") from?: string, @Query("to") to?: string, @Query("page") page = "1", @Query("pageSize") pageSize = "20") {
+    const u = await this.authService.getAuthenticatedUser(user.id);
+    return this.paymentsService.adminListPayments(u, { status, source, provider, search, from, to, page: Number(page), pageSize: Number(pageSize) });
   }
 
   @ApiBearerAuth()
@@ -100,6 +158,53 @@ export class PaymentsController {
     return this.paymentsService.requestRefund(u, id, dto.amountCents, dto.reason);
   }
 
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Get("refunds/me")
+  @ApiOperation({ summary: "List my refunds" })
+  public async myRefunds(@CurrentUser() user: AuthenticatedUser) {
+    const u = await this.authService.getAuthenticatedUser(user.id);
+    return this.paymentsService.listMyRefunds(u);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Get("admin/refunds")
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: "Admin: list refunds" })
+  public async adminRefunds(@CurrentUser() user: AuthenticatedUser, @Query("status") status?: string) {
+    const u = await this.authService.getAuthenticatedUser(user.id);
+    return this.paymentsService.adminListRefunds(u, status);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Get("admin/refunds/:id")
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: "Admin: refund detail" })
+  public async adminRefund(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string) {
+    const u = await this.authService.getAuthenticatedUser(user.id);
+    return this.paymentsService.adminGetRefund(u, id);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Post("admin/refunds/:id/reject")
+  @Roles(UserRole.ADMIN)
+  public async rejectRefund(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Body() dto: CompleteRefundDto) {
+    const u = await this.authService.getAuthenticatedUser(user.id);
+    return this.paymentsService.adminRejectRefund(u, id, dto.reason);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Post("admin/refunds/:id/complete-manual")
+  @Roles(UserRole.ADMIN)
+  public async completeRefund(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Body() dto: CompleteRefundDto) {
+    const u = await this.authService.getAuthenticatedUser(user.id);
+    return this.paymentsService.adminCompleteManualRefund(u, id, dto);
+  }
+
   @Post("webhooks/:provider")
   @ApiOperation({ summary: "Payment provider webhook (signature verified, idempotent)" })
   public async webhook(
@@ -110,5 +215,24 @@ export class PaymentsController {
   ) {
     const rawBody = req.rawBody ? req.rawBody.toString("utf8") : JSON.stringify(body ?? {});
     return this.paymentsService.handleWebhook(provider, rawBody, headers, body);
+  }
+
+  @Post("sslcommerz/success")
+  @ApiOperation({ summary: "SSLCommerz browser success callback (NOT authoritative). Payment is finalized only after server-side validation/IPN." })
+  public async sslSuccess(@Body() body: unknown) {
+    // Do NOT mark paid here. Browser redirect is untrusted.
+    return this.paymentsService.handleBrowserCallback("sslcommerz", "success", body);
+  }
+
+  @Post("sslcommerz/fail")
+  @ApiOperation({ summary: "SSLCommerz browser fail callback (NOT authoritative)." })
+  public async sslFail(@Body() body: unknown) {
+    return this.paymentsService.handleBrowserCallback("sslcommerz", "fail", body);
+  }
+
+  @Post("sslcommerz/cancel")
+  @ApiOperation({ summary: "SSLCommerz browser cancel callback (NOT authoritative)." })
+  public async sslCancel(@Body() body: unknown) {
+    return this.paymentsService.handleBrowserCallback("sslcommerz", "cancel", body);
   }
 }
