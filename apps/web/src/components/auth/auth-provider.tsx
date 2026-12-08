@@ -65,12 +65,9 @@ export function AuthProvider({ children }: { children: ReactNode }): React.JSX.E
   }, []);
 
   const logout = useCallback(async (): Promise<void> => {
-    try {
-      await logoutRequest();
-    } finally {
-      setUser(null);
-      setStatus("unauthenticated");
-    }
+    await logoutRequest();
+    setUser(null);
+    setStatus("unauthenticated");
   }, []);
 
   const value = useMemo<AuthContextValue>(
