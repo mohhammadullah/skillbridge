@@ -1,3 +1,22 @@
-import { NextResponse } from "next/server";
-const API = process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
-export async function GET(request: Request): Promise<NextResponse> { const qs=new URL(request.url).searchParams.toString(); const res=await fetch(`${API}/api/appointment-services${qs?`?${qs}`:''}`,{cache:'no-store'}); const text=await res.text(); return new NextResponse(text,{status:res.status, headers:{'content-type':res.headers.get('content-type') ?? 'application/json'}}); }
+﻿import { NextResponse } from "next/server";
+import { backendFetch, readBackendJson } from "@/lib/auth/server";
+
+export async function GET(request: Request): Promise<NextResponse> {
+  const url = new URL(request.url);
+  const response = await backendFetch(`/api/appointment-services${url.search}`, { method: "GET", cache: "no-store" });
+  const payload = await readBackendJson<unknown>(response);
+
+  if (!response.ok) {
+    return NextResponse.json(
+      (payload && typeof payload === "object" ? payload : { message: "Failed to load appointment services", error: "Bad Gateway", statusCode: response.status }),
+      { status: response.status },
+    );
+  }
+
+  // Backend returns { items, meta } (or similar). Pass through safely.
+  if (payload === null) {
+    return NextResponse.json({ items: [], meta: { total: 0, page: 1, limit: 20, totalPages: 1 } }, { status: 200 });
+  }
+
+  return NextResponse.json(payload, { status: response.status });
+}

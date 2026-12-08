@@ -1,4 +1,16 @@
 import { NextResponse } from "next/server";
-const API = process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
-type Ctx={params:Promise<{id:string}>};
-export async function GET(_r:Request,ctx:Ctx): Promise<NextResponse>{ const {id}=await ctx.params; const res=await fetch(`${API}/api/appointment-services/${encodeURIComponent(id)}`,{cache:'no-store'}); const text=await res.text(); return new NextResponse(text,{status:res.status, headers:{'content-type':res.headers.get('content-type') ?? 'application/json'}}); }
+import { backendFetch, readBackendJson } from "@/lib/auth/server";
+type Ctx = { params: Promise<{ id: string }> };
+
+export async function GET(_request: Request, ctx: Ctx): Promise<NextResponse> {
+  const { id } = await ctx.params;
+  const response = await backendFetch(`/api/appointment-services/${encodeURIComponent(id)}`, { method: "GET", cache: "no-store" });
+  const payload = await readBackendJson<unknown>(response);
+  if (!response.ok) {
+    return NextResponse.json(
+      (payload && typeof payload === "object" ? payload : { message: "Failed to load appointment service", error: "Bad Gateway", statusCode: response.status }),
+      { status: response.status },
+    );
+  }
+  return NextResponse.json(payload ?? { message: "Appointment service not found" }, { status: payload === null ? 404 : response.status });
+}
