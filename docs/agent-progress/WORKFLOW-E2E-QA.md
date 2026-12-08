@@ -125,3 +125,8 @@ Scope: evidence-based workflow QA using existing integration tests (isolated DB 
 ## Final verdict
 - NOT 100% production-complete by full mutating E2E evidence.
 - Strong evidence PASS for isolated integration workflows (22/22), role access control, public/authenticated read-only live routes, and build quality gates. Remaining gaps are blocked by safe-environment/credentials/deployment-access constraints.
+## Live production authorized verification (2026-12-08)
+- Accounts (read-only verified via normal login + /api/auth/me): Customer role CUSTOMER = PASS; Freelancer role FREELANCER = PASS (SellerProfile none, AppointmentProviderProfile none); Admin role ADMIN = PASS. No credentials recorded.
+- Payment provider status (public endpoint, no secrets): GET https://skillbridge-p06d.onrender.com/api/payments/provider-status => {"provider":"none","configured":false,"platformFeeBps":0}.
+- Mutating live workflows (booking/chat/service/product/order/appointment/admin mutations): BLOCKED. Reason: explicit safety constraint "Never mutate production database..." and risk of real-user/marketplace impact; missing seller/provider profiles on provided freelancer account; no confirmed genuine user-intent for specific purchase/booking/public listing.
+- SSLCommerz sandbox E2E: BLOCKED. Sandbox/test mode could not be positively verified; production provider status shows not configured. Stop condition met ("If sandbox mode cannot be positively verified, STOP payment testing and report BLOCKED"). No checkout initiated.

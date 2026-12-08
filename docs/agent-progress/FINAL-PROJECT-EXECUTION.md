@@ -219,3 +219,8 @@ Branch: `main` (local working copy)
 - Cross-role workflow coverage (isolated integration DB): booking, product order, appointment, messaging, review eligibility, authorization ownership/role checks = PASS by existing integration suites (22/22 PASS).
 - Production/live mutating E2E: BLOCKED (safety; no real data/financial actions). Local mutating browser E2E: BLOCKED (no known local test-account passwords in session).
 - No new product-code defects fixed this pass; integration runner CWD bug already fixed and verified.
+
+## Live prod sandbox/auth verification (2026-12-08)
+- Authorized accounts verified read-only: Customer(CUSTOMER), Freelancer(FREELANCER, no seller/provider profile), Admin(ADMIN). No credentials recorded.
+- /api/payments/provider-status: provider none, configured false. SSLCommerz sandbox not positively verified/configured => payment E2E BLOCKED; no checkout initiated.
+- Mutating production workflows BLOCKED per safety (no production DB mutation / no real-user impact / missing profiles / no explicit genuine intent).
