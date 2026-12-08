@@ -1,0 +1,8 @@
+# Blockers
+
+Updated: 2026-12-08 (local)
+
+- **SSLCommerz sandbox/live end-to-end verification BLOCKED (external).** Missing real merchant credentials and deployed public HTTPS callback/IPN URLs. Do not invent credentials. No real payment/refund/payout transaction performed. Required externally: real store credentials, deployed API public HTTPS URLs, configured SSLCOMMERZ_SUCCESS_URL/FAIL_URL/CANCEL_URL/IPN_URL to /api/payments/sslcommerz/success|fail|cancel and /api/payments/webhooks/sslcommerz, then controlled sandbox transaction + evidence.
+- **Browser visual QA NOT PERFORMED (environment limitation).** No browser automation/tooling available; validation was code-level + typecheck/lint/build + API integration tests. Manual browser checklist documented in docs/agent-reports/phase16-release-readiness-2026-12-08.md.
+- **Rate limiting not observed in API (ops hardening).** No Throttler/rate-limit middleware found in apps/api/src/main.ts; recommend edge/app rate limits for auth/payment/webhook endpoints before production.
+- **Dirty worktree contains pre-existing uncommitted changes** (Phase 14.5/15 UI + docs + one test lint fix + modified booking.service.unit.spec.ts). Preserve; review/commit in approved small batches (no git add .).
