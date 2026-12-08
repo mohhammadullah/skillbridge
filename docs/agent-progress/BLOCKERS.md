@@ -1,13 +1,18 @@
-# Blockers
+﻿# Blockers
 
-Updated: 2026-12-08 (local)
+Updated: 2026-12-08 (production recovery)
 
-- **SSLCommerz sandbox/live end-to-end verification BLOCKED (external).** Missing real merchant credentials and deployed public HTTPS callback/IPN URLs. Do not invent credentials. No real payment/refund/payout transaction performed. Required externally: real store credentials, deployed API public HTTPS URLs, configured SSLCOMMERZ_SUCCESS_URL/FAIL_URL/CANCEL_URL/IPN_URL to /api/payments/sslcommerz/success|fail|cancel and /api/payments/webhooks/sslcommerz, then controlled sandbox transaction + evidence.
-- **Browser visual QA NOT PERFORMED (environment limitation).** No browser automation/tooling available; validation was code-level + typecheck/lint/build + API integration tests. Manual browser checklist documented in docs/agent-reports/phase16-release-readiness-2026-12-08.md.
-- **Rate limiting not observed in API (ops hardening).** No Throttler/rate-limit middleware found in apps/api/src/main.ts; recommend edge/app rate limits for auth/payment/webhook endpoints before production.
-- **Dirty worktree contains pre-existing uncommitted changes** (Phase 14.5/15 UI + docs + one test lint fix + modified booking.service.unit.spec.ts). Preserve; review/commit in approved small batches (no git add .).
+## Active
 
-- **Render backend deployment/health unverified (2026-12-08).** `GET https://skillbridge-p06d.onrender.com/api/health` timed out (60s). No Render CLI/dashboard access from this environment. Backend pushed (83470f8 + prior commits) but deploy status not confirmed. Frontend Vercel deploy blocked by backend health gate.
-- **Vercel production deploy not executed (2026-12-08).** Vercel CLI present/authenticated but deployment not triggered because backend health/readiness unverified. Manual steps in docs/agent-reports/production-deployment-2026-12-08.md.
+- **SSLCommerz sandbox/live end-to-end verification BLOCKED (external).** Missing real merchant credentials and deployed public HTTPS callback/IPN URLs for a controlled end-to-end test. Do not invent credentials. No real payment/refund/payout transaction performed. Required externally: real sandbox/live store credentials, configured `SSLCOMMERZ_SUCCESS_URL`/`FAIL_URL`/`CANCEL_URL`/`IPN_URL` to public HTTPS API routes, then controlled sandbox transaction + evidence.
+- **Full browser visual QA NOT COMPLETED.** Production was verified via BFF/API checks (health/readiness up, register/login/refresh/me/logout flow). No full manual browser checklist across all redesigned routes/roles was performed in this session. Checklist remains in `docs/agent-reports/phase16-release-readiness-2026-12-08.md`.
+- **Render pre-deploy migration command not configured (ops hardening).** Migrations were applied manually once to the new Neon production DB (`prisma migrate deploy`, all 27 applied). Render settings still have no pre-deploy command; future schema migrations may not apply automatically on deploy. Recommended safe command: `pnpm --filter @skillbridge/prisma exec prisma migrate deploy` (add in Render Build/Pre-Deploy settings with care).
+- **Rate limiting not observed in API (ops hardening).** No Throttler/rate-limit middleware found in `apps/api/src/main.ts`; recommend edge/app rate limits for auth/payment/webhook endpoints before production.
+- **Dirty worktree contains pre-existing uncommitted/untracked items (preserve).** `apps/api/src/booking/booking.service.unit.spec.ts` (modified, pre-existing) and `docs/deployment/` (untracked). Do not commit without review.
 
-- **Render startup root cause fixed locally (uncommitted):** `apps/api/package.json` lacked `start:prod`; added it and bound API to `0.0.0.0`. Render still needs redeploy with correct build/start commands and env vars; health unverified from this environment.
+## Resolved (2026-12-08)
+
+- **Render production DB misconfiguration (resolved).** Root cause: Render `DATABASE_URL` pointed to `localhost:5432` (no SSL), making `/api/health/ready` report DB down and registration fail. With explicit user approval, a free Neon PostgreSQL project was created (no paid resource). Render `DATABASE_URL` was updated to the Neon connection string (secret not exposed). Prisma migrations were applied safely (`prisma migrate deploy`, 27 migrations). Render redeploy succeeded.
+- **Production registration/auth verified after fix.** `GET /health` 200, `GET /api/health/ready` 200 DB up. BFF register 201, login 200, me 200, refresh 200, me-after-refresh 200, logout 200, me-after-logout 401 (Vercel frontend -> Render API).
+- **Render startup failure (resolved earlier).** Fixed by `c91e04a` (`start:prod`, bind `0.0.0.0`, TS ignoreDeprecations).
+- **Homepage local-businesses route link 404 (resolved).** Header/footer/home links pointed to `/local-businesses` but route is `/local`; fixed in `872826c`.

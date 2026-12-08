@@ -102,3 +102,10 @@
 - Reproduced: pnpm --filter @skillbridge/api start:prod => ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL (missing start:prod script in apps/api/package.json).
 - Minimal fix (uncommitted): added start:prod script (node dist/main.js) in apps/api/package.json; made listen explicit: app.listen(port, "0.0.0.0") in apps/api/src/main.ts. Also adjusted pre-existing dirty apps/api/tsconfig.json ignoreDeprecations 6.0->5.0 (invalid for TS 5.9.3) to unblock build.
 - Validation: api typecheck/lint/build PASS. Exact start:prod command started locally and GET /health returned 200 ok. No commit/push/deploy.
+
+## 2026-12-08 - Production recovery (DB + auth + link fix)
+- Evidence: Render `/health` 200 but `/api/health/ready` DB down; direct valid register returned 500. Local parse (secret not exposed) showed Render `DATABASE_URL` pointed to `localhost:5432` (no SSL).
+- Action (user-approved): created free Neon PostgreSQL project (no paid resource). Updated only Render `DATABASE_URL` env var (value not exposed). Applied `pnpm --filter @skillbridge/prisma exec prisma migrate deploy` against Neon (27 migrations applied). Render redeployed (env update triggered deploy; deploy succeeded/live).
+- Verification: `GET https://skillbridge-p06d.onrender.com/health` 200; `GET /api/health/ready` 200 `{"status":"ok","database":"up"...}`. Vercel BFF auth flow verified with non-personal test account: register 201, login 200, me 200, refresh 200, me-after-refresh 200, logout 200, me-after-logout 401.
+- Fix: homepage/header/footer linked to `/local-businesses` but route is `/local` (404). Corrected links in `apps/web/src/app/page.tsx`, `apps/web/src/components/site-header.tsx`, `apps/web/src/components/site-footer.tsx`. Web typecheck/lint/build PASS. Committed `872826c` and pushed to `main`.
+- Notes: No secrets printed/logged. Pre-existing dirty files preserved (`apps/api/src/booking/booking.service.unit.spec.ts`, `docs/deployment/`). Render pre-deploy migration command not configured (manual migrate used once).
