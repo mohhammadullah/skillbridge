@@ -187,3 +187,29 @@ Branch: `main` (local working copy)
 
 ### Final verdict
 - NOT 100% complete. Public smoke, builds/lint/typecheck, and API integration 22/22 PASS. Deployment commit-SHA confirmation, responsive multi-viewport automation, authenticated role QA, and sandbox payment E2E remain BLOCKED/NOT TESTED.
+
+## Live authenticated production QA (2026-12-08, user-provided private sessions)
+- Credentials were provided by user in chat; not recorded in docs.
+- Method: real browser navigation on production, read-only page checks only. No create/update/delete submissions, no payments, no bookings/orders/messages/reviews/reports/disputes/financial actions.
+
+### Customer (live, PASS)
+- Login: PASS (dashboard loaded, Customer workspace).
+- Routes PASS (rendered, no 500, no overflow): /dashboard, /dashboard/customer, /dashboard/customer/payments, /dashboard/customer/orders, /dashboard/customer/product-orders, /dashboard/customer/appointments, /dashboard/customer/cart, /dashboard/messages, /dashboard/notifications, /dashboard/profile, /dashboard/customer/reviews, /dashboard/customer/reports, /dashboard/customer/disputes, /services, /products, /projects, /appointments.
+- Access control PASS: /dashboard/admin, /dashboard/seller, /dashboard/provider/appointment-services, /dashboard/freelancer showed Access denied for customer.
+- Console errors during sweep: 0.
+
+### Freelancer (live, PASS)
+- Login: PASS (Freelancer workspace).
+- Routes PASS (rendered, no 500, no overflow): /dashboard, /dashboard/freelancer, /dashboard/freelancer/proposals, /dashboard/freelancer/services, /dashboard/freelancer/bookings, /dashboard/freelancer/earnings, /dashboard/seller, /dashboard/provider/appointment-services, /dashboard/messages, /dashboard/notifications, /dashboard/profile.
+- Seller/provider state: onboarding/setup forms shown (no existing profiles) - PASS.
+
+### Admin (live, PASS)
+- Login: PASS (Admin workspace).
+- Routes PASS (rendered, no 500, no overflow): /dashboard, /dashboard/admin, /dashboard/admin/services, /dashboard/admin/categories, /dashboard/admin/reports, /dashboard/admin/reviews, /dashboard/admin/payments, /dashboard/admin/disputes, /dashboard/admin/verifications, /dashboard/admin/local-businesses, /dashboard/seller, /dashboard/provider/appointment-services.
+
+### Not tested (still)
+- Mutating workflows (create/edit/delete/submit) across roles.
+- Real booking/cart/checkout/order/payment/message send flows.
+- Mobile/tablet viewport automation.
+- Vercel/Render deployed commit SHA confirmation.
+- SSLCommerz sandbox E2E.
