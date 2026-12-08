@@ -9,3 +9,5 @@ Updated: 2026-12-08 (local)
 
 - **Render backend deployment/health unverified (2026-12-08).** `GET https://skillbridge-p06d.onrender.com/api/health` timed out (60s). No Render CLI/dashboard access from this environment. Backend pushed (83470f8 + prior commits) but deploy status not confirmed. Frontend Vercel deploy blocked by backend health gate.
 - **Vercel production deploy not executed (2026-12-08).** Vercel CLI present/authenticated but deployment not triggered because backend health/readiness unverified. Manual steps in docs/agent-reports/production-deployment-2026-12-08.md.
+
+- **Render startup root cause fixed locally (uncommitted):** `apps/api/package.json` lacked `start:prod`; added it and bound API to `0.0.0.0`. Render still needs redeploy with correct build/start commands and env vars; health unverified from this environment.

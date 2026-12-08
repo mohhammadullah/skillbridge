@@ -97,3 +97,8 @@
 - Render health check https://skillbridge-p06d.onrender.com/api/health => TIMEOUT (60s). No Render CLI/dashboard access. Backend deployment not verified.
 - Vercel CLI installed/authenticated but frontend deploy NOT triggered because backend health/readiness not confirmed. Production smoke tests not run.
 - Report: docs/agent-reports/production-deployment-2026-12-08.md
+
+## 2026-12-08 - Render startup failure diagnosis/fix (local)
+- Reproduced: pnpm --filter @skillbridge/api start:prod => ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL (missing start:prod script in apps/api/package.json).
+- Minimal fix (uncommitted): added start:prod script (node dist/main.js) in apps/api/package.json; made listen explicit: app.listen(port, "0.0.0.0") in apps/api/src/main.ts. Also adjusted pre-existing dirty apps/api/tsconfig.json ignoreDeprecations 6.0->5.0 (invalid for TS 5.9.3) to unblock build.
+- Validation: api typecheck/lint/build PASS. Exact start:prod command started locally and GET /health returned 200 ok. No commit/push/deploy.
