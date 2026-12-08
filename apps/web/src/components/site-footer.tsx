@@ -1,4 +1,4 @@
-import Link from "next/link";
+﻿import Link from "next/link";
 import { APP } from "@skillbridge/constants";
 
 const groups = [
@@ -42,9 +42,13 @@ export function SiteFooter(): React.JSX.Element {
         ))}
       </div>
       <div className="border-t border-border">
-        <div className="container-page flex flex-col gap-2 py-5 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+        <div className="container-page flex flex-col gap-3 py-5 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           <p>© {new Date().getFullYear()} {APP.name}. All rights reserved.</p>
-          <p>Built for trusted local and global work.</p>
+          <div className="flex items-center gap-4">
+            <Link href="/terms" className="transition-colors hover:text-navy">Terms</Link>
+            <Link href="/privacy" className="transition-colors hover:text-navy">Privacy</Link>
+            <span className="hidden sm:inline">Built for trusted local and global work.</span>
+          </div>
         </div>
       </div>
     </footer>
