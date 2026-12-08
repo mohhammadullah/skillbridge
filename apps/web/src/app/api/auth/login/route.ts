@@ -10,8 +10,11 @@ import {
   toSessionResponse,
 } from "@/lib/auth/server";
 import type { AuthSessionResponse } from "@/lib/auth/types";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
 export async function POST(request: Request): Promise<NextResponse<AuthSessionResponse | { message: string; error: string; statusCode: number }>> {
+  const rl = checkRateLimit(request, { key: "auth-login", limit: 10, windowMs: 10 * 60 * 1000 });
+  if (!rl.allowed) return rateLimitResponse(rl.resetAt) as NextResponse<AuthSessionResponse | { message: string; error: string; statusCode: number }>;
   let body: unknown;
   try {
     body = await request.json();

@@ -10,8 +10,11 @@ import {
   readBackendJson,
   setAuthCookies,
 } from "@/lib/auth/server";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
-export async function POST(): Promise<NextResponse<{ ok: true } | { message: string; error: string; statusCode: number }>> {
+export async function POST(request: Request): Promise<NextResponse<{ ok: true } | { message: string; error: string; statusCode: number }>> {
+  const rl = checkRateLimit(request, { key: "auth-refresh", limit: 30, windowMs: 10 * 60 * 1000 });
+  if (!rl.allowed) return rateLimitResponse(rl.resetAt) as NextResponse<{ ok: true } | { message: string; error: string; statusCode: number }>;
   const cookieStore = await cookies();
   const refreshToken = cookieStore.get(REFRESH_TOKEN_COOKIE)?.value;
 
