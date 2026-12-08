@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -6,11 +6,14 @@ import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { APP } from "@skillbridge/constants";
 import { useAuth } from "@/components/auth/auth-provider";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { UserRole } from "@/lib/auth/types";
+import { DashboardCapabilitiesProvider, useDashboardCapabilities } from "./capabilities";
 
-const NAV_ITEMS: ReadonlyArray<{ href: string; label: string; roles: readonly UserRole[] }> = [
+type Capability = "seller" | "provider";
+type NavItem = { href: string; label: string; roles: readonly UserRole[]; capability?: Capability; onboarding?: boolean };
+
+const NAV_ITEMS: ReadonlyArray<NavItem> = [
   { href: "/dashboard", label: "Overview", roles: ["CUSTOMER", "FREELANCER", "ADMIN"] },
   { href: "/dashboard/customer", label: "Customer", roles: ["CUSTOMER", "ADMIN"] },
   { href: "/dashboard/customer/payments", label: "Payments", roles: ["CUSTOMER", "ADMIN"] },
@@ -21,18 +24,20 @@ const NAV_ITEMS: ReadonlyArray<{ href: string; label: string; roles: readonly Us
   { href: "/dashboard/customer/product-orders", label: "Product Orders", roles: ["CUSTOMER", "ADMIN"] },
   { href: "/dashboard/customer/appointments", label: "Appointments", roles: ["CUSTOMER", "ADMIN"] },
   { href: "/dashboard/freelancer/proposals", label: "Proposals", roles: ["FREELANCER", "ADMIN"] },
-  { href: "/dashboard/seller/products", label: "My Products", roles: ["FREELANCER", "ADMIN"] },
-  { href: "/dashboard/seller/orders", label: "Seller Orders", roles: ["FREELANCER", "ADMIN"] },
-  { href: "/dashboard/provider/appointment-services", label: "Appointment Services", roles: ["FREELANCER", "ADMIN"] },
-  { href: "/dashboard/provider/availability", label: "Availability", roles: ["FREELANCER", "ADMIN"] },
-  { href: "/dashboard/provider/appointments", label: "Provider Appts", roles: ["FREELANCER", "ADMIN"] },
+  { href: "/dashboard/seller", label: "Become a Seller", roles: ["FREELANCER"], capability: "seller", onboarding: true },
+  { href: "/dashboard/seller/products", label: "My Products", roles: ["FREELANCER", "ADMIN"], capability: "seller" },
+  { href: "/dashboard/seller/orders", label: "Seller Orders", roles: ["FREELANCER", "ADMIN"], capability: "seller" },
+  { href: "/dashboard/seller/earnings", label: "Seller Earnings", roles: ["FREELANCER", "ADMIN"], capability: "seller" },
+  { href: "/dashboard/provider/appointment-services", label: "Provider setup", roles: ["FREELANCER"], capability: "provider", onboarding: true },
+  { href: "/dashboard/provider/appointment-services", label: "Appointment Services", roles: ["FREELANCER", "ADMIN"], capability: "provider" },
+  { href: "/dashboard/provider/availability", label: "Availability", roles: ["FREELANCER", "ADMIN"], capability: "provider" },
+  { href: "/dashboard/provider/appointments", label: "Provider Appts", roles: ["FREELANCER", "ADMIN"], capability: "provider" },
+  { href: "/dashboard/provider/earnings", label: "Provider Earnings", roles: ["FREELANCER", "ADMIN"], capability: "provider" },
   { href: "/dashboard/business/profile", label: "My Business", roles: ["FREELANCER", "ADMIN"] },
   { href: "/dashboard/business/team", label: "Business Team", roles: ["FREELANCER", "ADMIN"] },
   { href: "/dashboard/customer/disputes", label: "Disputes", roles: ["CUSTOMER", "FREELANCER", "ADMIN"] },
   { href: "/dashboard/freelancer", label: "Freelancer", roles: ["FREELANCER", "ADMIN"] },
   { href: "/dashboard/freelancer/earnings", label: "Earnings", roles: ["FREELANCER", "ADMIN"] },
-  { href: "/dashboard/seller/earnings", label: "Seller Earnings", roles: ["FREELANCER", "ADMIN"] },
-  { href: "/dashboard/provider/earnings", label: "Provider Earnings", roles: ["FREELANCER", "ADMIN"] },
   { href: "/dashboard/provider/verification", label: "Verification", roles: ["FREELANCER", "ADMIN"] },
   { href: "/dashboard/messages", label: "Messages", roles: ["CUSTOMER", "FREELANCER", "ADMIN"] },
   { href: "/dashboard/notifications", label: "Notifications", roles: ["CUSTOMER", "FREELANCER", "ADMIN"] },
@@ -61,10 +66,11 @@ function initials(name: string | null | undefined, email: string | undefined): s
   return source.slice(0, 2).toUpperCase();
 }
 
-export function DashboardShell({ children }: { children: ReactNode }): React.JSX.Element {
+function DashboardShellInner({ children }: { children: ReactNode }): React.JSX.Element {
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useAuth();
+  const { seller, provider } = useDashboardCapabilities();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -98,89 +104,97 @@ export function DashboardShell({ children }: { children: ReactNode }): React.JSX
     }
   };
 
-  const visibleItems = NAV_ITEMS.filter((item) => (user ? item.roles.includes(user.role) : false));
+  const visibleItems = NAV_ITEMS.filter((item) => {
+    if (!user || !item.roles.includes(user.role)) return false;
+    if (!item.capability) return true;
+    if (user.role === "ADMIN") return !item.onboarding; // admin keeps management links
+    // FREELANCER: show management only when profile is known-present.
+    // Show onboarding when profile is missing or unknown (safe: backend enforces policy).
+    const cap = item.capability === "seller" ? seller : provider;
+    if (item.onboarding) return cap.status !== "present";
+    return cap.status === "present";
+  });
 
   return (
-    <div className="min-h-screen bg-[linear-gradient(180deg,#f8fafc_0%,#f1f5f9_100%)]">
-      <header className="border-border/80 bg-card/90 sticky top-0 z-20 border-b backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <Link href="/" className="flex items-center gap-3" aria-label="Go to SkillBridge homepage">
-              <span className="bg-navy text-primary-foreground flex h-9 w-9 items-center justify-center rounded-xl text-xs font-bold">SB</span>
-              <span className="text-navy font-semibold tracking-tight">{APP.name}</span>
+    <div className="min-h-screen bg-[#f6f8fb]">
+      <header className="sticky top-0 z-30 border-b border-border/70 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/85">
+        <div className="mx-auto flex h-16 max-w-[1400px] items-center justify-between gap-4 px-4 sm:px-6">
+          <div className="flex items-center gap-4">
+            <Link href="/" className="flex items-center gap-2.5" aria-label="Go to SkillBridge homepage">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-navy text-sm font-bold text-white shadow-sm">SB</span>
+              <span className="text-navy text-lg font-bold tracking-tight">{APP.name}</span>
             </Link>
-            <Link href="/" className="text-muted-foreground hover:text-navy hidden rounded-md px-2 py-2 text-sm font-medium transition-colors sm:inline-flex">
-              Home
-            </Link>
+            <span className="hidden h-6 w-px bg-border sm:block" />
+            <div className="hidden sm:block">
+              <p className="text-sm font-medium text-navy">Dashboard</p>
+              <p className="text-xs text-muted-foreground">{user?.role ? roleLabel(user.role) : "Account"} workspace</p>
+            </div>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
+            <Link href="/" className="hidden rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-navy md:inline-flex">Visit site</Link>
             <button
               type="button"
-              className="text-muted-foreground hover:bg-muted hover:text-navy inline-flex rounded-md px-3 py-2 text-sm font-medium md:hidden"
+              className="inline-flex rounded-lg border border-border px-3 py-2 text-sm font-medium text-navy hover:bg-muted md:hidden"
               onClick={() => setMobileNavOpen((v) => !v)}
               aria-expanded={mobileNavOpen}
               aria-controls="mobile-dashboard-nav"
             >
-              Menu
+              {mobileNavOpen ? "Close" : "Menu"}
             </button>
 
             <div className="relative" ref={menuRef}>
               <button
                 type="button"
                 onClick={() => setMenuOpen((v) => !v)}
-                className="hover:bg-muted flex items-center gap-2 rounded-lg border border-border/70 bg-background px-2 py-1.5 text-left transition-colors"
+                className="flex items-center gap-2 rounded-xl border border-border bg-white px-2 py-1.5 text-left transition-colors hover:bg-muted/50"
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
               >
-                <span className="bg-electric-blue/10 text-navy flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-xs font-bold text-navy">
                   {initials(user?.name ?? null, user?.email)}
                 </span>
                 <span className="hidden sm:block">
-                  <span className="text-navy block max-w-[160px] truncate text-sm font-medium">{user?.name ?? user?.email ?? "Account"}</span>
-                  <span className="text-muted-foreground block text-[11px]">{user?.role ? roleLabel(user.role) : ""}</span>
+                  <span className="block max-w-[170px] truncate text-sm font-medium text-navy">{user?.name ?? user?.email ?? "Account"}</span>
+                  <span className="block text-[11px] text-muted-foreground">{user?.role ? roleLabel(user.role) : ""}</span>
                 </span>
               </button>
 
               {menuOpen ? (
-                <div role="menu" className="absolute right-0 z-30 mt-2 w-56 rounded-xl border bg-card p-1.5 shadow-lg">
-                  <div className="border-b px-3 py-2 sm:hidden">
-                    <p className="text-navy truncate text-sm font-medium">{user?.name ?? user?.email ?? "Account"}</p>
-                    <p className="text-muted-foreground text-xs">{user?.role ? roleLabel(user.role) : ""}</p>
+                <div role="menu" className="absolute right-0 z-30 mt-2 w-60 rounded-2xl border border-border bg-white p-1.5 shadow-lg">
+                  <div className="border-b border-border px-3 py-2.5">
+                    <p className="truncate text-sm font-medium text-navy">{user?.name ?? user?.email ?? "Account"}</p>
+                    <p className="truncate text-xs text-muted-foreground">{user?.email ?? ""}</p>
                   </div>
-                  <Link role="menuitem" href="/dashboard/profile" className="text-foreground hover:bg-muted block rounded-md px-3 py-2 text-sm">Profile</Link>
-                  <Link role="menuitem" href="/dashboard" className="text-foreground hover:bg-muted block rounded-md px-3 py-2 text-sm">Dashboard overview</Link>
-                  <Link role="menuitem" href="/" className="text-foreground hover:bg-muted block rounded-md px-3 py-2 text-sm">Visit homepage</Link>
-                  <div className="my-1 border-t" />
+                  <Link role="menuitem" href="/dashboard/profile" className="block rounded-lg px-3 py-2 text-sm text-foreground hover:bg-muted">Profile</Link>
+                  <Link role="menuitem" href="/dashboard" className="block rounded-lg px-3 py-2 text-sm text-foreground hover:bg-muted">Dashboard overview</Link>
+                  <Link role="menuitem" href="/" className="block rounded-lg px-3 py-2 text-sm text-foreground hover:bg-muted">Visit homepage</Link>
+                  <div className="my-1 border-t border-border" />
                   <button
                     role="menuitem"
                     type="button"
                     onClick={() => void handleLogout()}
                     disabled={isLoggingOut}
-                    className="text-foreground hover:bg-muted block w-full rounded-md px-3 py-2 text-left text-sm disabled:opacity-60"
+                    className="block w-full rounded-lg px-3 py-2 text-left text-sm text-foreground hover:bg-muted disabled:opacity-60"
                   >
                     {isLoggingOut ? "Signing out..." : "Logout"}
                   </button>
                 </div>
               ) : null}
             </div>
-
-            <Button variant="outline" size="sm" onClick={() => void handleLogout()} disabled={isLoggingOut} className="hidden sm:inline-flex">
-              {isLoggingOut ? "Signing out..." : "Logout"}
-            </Button>
           </div>
         </div>
 
-        <nav className="mx-auto hidden max-w-7xl items-center gap-1 overflow-x-auto px-4 pb-3 sm:px-6 md:flex" aria-label="Dashboard navigation">
+        <nav className="mx-auto hidden max-w-[1400px] items-center gap-1 overflow-x-auto px-4 pb-3 sm:px-6 md:flex" aria-label="Dashboard navigation">
           {visibleItems.map((item) => {
             const active = pathname === item.href;
             return (
               <Link
-                key={item.href}
+                key={`${item.href}-${item.label}`}
                 href={item.href}
                 className={cn(
-                  "whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                  active ? "bg-muted text-navy" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                  "whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                  active ? "bg-navy text-white shadow-sm" : "text-muted-foreground hover:bg-muted hover:text-navy",
                 )}
               >
                 {item.label}
@@ -190,46 +204,46 @@ export function DashboardShell({ children }: { children: ReactNode }): React.JSX
         </nav>
 
         {mobileNavOpen ? (
-          <nav id="mobile-dashboard-nav" className="border-t px-4 py-3 md:hidden" aria-label="Mobile dashboard navigation">
+          <nav id="mobile-dashboard-nav" className="border-t border-border bg-white px-4 py-3 md:hidden" aria-label="Mobile dashboard navigation">
             <div className="grid gap-1">
-              <Link href="/" className="text-muted-foreground hover:bg-muted hover:text-navy rounded-md px-3 py-2 text-sm font-medium">Home</Link>
+              <Link href="/" className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-navy">Visit site</Link>
               {visibleItems.map((item) => {
                 const active = pathname === item.href;
                 return (
                   <Link
-                    key={item.href}
+                    key={`${item.href}-${item.label}`}
                     href={item.href}
                     className={cn(
-                      "rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                      active ? "bg-muted text-navy" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                      "rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                      active ? "bg-navy text-white" : "text-muted-foreground hover:bg-muted hover:text-navy",
                     )}
                   >
                     {item.label}
                   </Link>
                 );
               })}
-              <button
-                type="button"
-                onClick={() => void handleLogout()}
-                disabled={isLoggingOut}
-                className="text-muted-foreground hover:bg-muted hover:text-navy rounded-md px-3 py-2 text-left text-sm font-medium disabled:opacity-60"
-              >
-                {isLoggingOut ? "Signing out..." : "Logout"}
-              </button>
             </div>
           </nav>
         ) : null}
       </header>
 
       {logoutError ? (
-        <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6">
-          <div className="rounded-lg border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive" role="alert">
+        <div className="mx-auto max-w-[1400px] px-4 pt-4 sm:px-6">
+          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
             {logoutError}
           </div>
         </div>
       ) : null}
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">{children}</main>
+      <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 sm:py-8">{children}</main>
     </div>
+  );
+}
+
+export function DashboardShell({ children }: { children: ReactNode }): React.JSX.Element {
+  return (
+    <DashboardCapabilitiesProvider>
+      <DashboardShellInner>{children}</DashboardShellInner>
+    </DashboardCapabilitiesProvider>
   );
 }

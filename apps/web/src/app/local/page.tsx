@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Alert } from "@/components/ui/alert";
@@ -9,37 +9,42 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 
 type B={id:string;name:string;slug:string;description:string;district:string|null;area:string|null;category:{name:string}|null;isVerified:boolean};
+async function readJsonSafe<T>(res: Response): Promise<T | null> { const t = await res.text(); if (!t) return null; try { return JSON.parse(t) as T; } catch { return null; } }
 
 export default function LocalMarketplacePage(){
   const [items,setItems]=useState<B[]>([]); const [q,setQ]=useState(""); const [district,setDistrict]=useState(""); const [err,setErr]=useState<string|null>(null); const [loading,setLoading]=useState(true);
-  const load=async()=>{ setLoading(true); setErr(null); try{ const params=new URLSearchParams(); if(q) params.set('q',q); if(district) params.set('district',district); const r=await fetch(`/api/local-businesses?${params.toString()}`,{cache:'no-store'}); const d=await r.json(); if(!r.ok) throw new Error((d as {message?:string})?.message ?? 'Failed'); setItems(((d as {items?:B[]}).items) ?? []);}catch(e){setErr(e instanceof Error?e.message:'Failed');} finally{ setLoading(false);} };
+  const load=async()=>{ setLoading(true); setErr(null); try{ const params=new URLSearchParams(); if(q.trim()) params.set('q',q.trim()); if(district.trim()) params.set('district',district.trim()); const r=await fetch(`/api/local-businesses?${params.toString()}`,{cache:'no-store'}); const d=await readJsonSafe<{items?:B[]; message?:string}>(r); if(!r.ok) throw new Error(d?.message ?? 'Could not load businesses.'); setItems(Array.isArray(d?.items)?d.items:[]);}catch(e){setErr(e instanceof Error?e.message:'Could not load businesses.'); setItems([]);} finally{ setLoading(false);} };
   useEffect(()=>{void load();},[]);
 
   return <main className="min-h-screen bg-background"><SiteHeader />
-    <div className="container-page py-8 space-y-6">
+    <div className="container-page py-8 sm:py-10 space-y-6">
       <div>
-        <p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Local Marketplace</p>
+        <p className="section-kicker">Local Marketplace</p>
         <h1 className="mt-2 text-4xl font-bold tracking-tight text-navy">Find local businesses</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Discover businesses, services, and local providers in your area.</p>
+        <p className="section-desc">Discover businesses, services, and local providers in your area.</p>
       </div>
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+      <Card><CardContent className="p-4 sm:p-5"><div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
         <Input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search business" className="sm:max-w-xs" />
         <Input value={district} onChange={e=>setDistrict(e.target.value)} placeholder="District" className="sm:max-w-xs" />
-        <Button onClick={()=>void load()} disabled={loading}>Search</Button>
-      </div>
+        <Button onClick={()=>void load()} disabled={loading}>{loading?"Searching...":"Search"}</Button>
+      </div></CardContent></Card>
       {err?<Alert variant="destructive">{err}</Alert>:null}
-      {loading ? <p className="text-sm text-muted-foreground">Loading businesses...</p> : null}
-      {!loading ? <div className="space-y-3">{items.map(b=><Card key={b.id} className="transition-shadow hover:shadow-md"><CardContent className="p-5 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="font-semibold text-navy">{b.name}</p>
-            {b.isVerified ? <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700">Verified</span> : null}
+      {loading ? <div className="space-y-3">{Array.from({length:4}).map((_,i)=><div key={i} className="animate-pulse rounded-2xl border bg-card p-5"><div className="h-5 w-1/3 rounded bg-muted"/><div className="mt-3 h-4 w-2/3 rounded bg-muted"/></div>)}</div> : null}
+      {!loading && !err ? <>
+        <p className="text-sm text-muted-foreground">{items.length} business{items.length===1?"":"es"}</p>
+        <div className="space-y-3">{items.map(b=><Card key={b.id} className="transition-all hover:shadow-md"><CardContent className="p-5 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-semibold text-navy">{b.name}</p>
+              {b.isVerified ? <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700">Verified</span> : null}
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">{b.category?.name ?? 'Business'} · {[b.area,b.district].filter(Boolean).join(', ') || 'Location not specified'}</p>
+            <p className="mt-3 line-clamp-2 text-sm leading-6 text-muted-foreground">{b.description}</p>
           </div>
-          <p className="mt-1 text-xs text-muted-foreground">{b.category?.name ?? 'Business'} · {[b.area,b.district].filter(Boolean).join(', ') || 'Location not specified'}</p>
-          <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">{b.description}</p>
-        </div>
-        <Button variant="outline" size="sm" asChild className="shrink-0"><Link href={`/local/${b.slug}`}>View business</Link></Button>
-      </CardContent></Card>)}{items.length===0?<Card><CardContent className="py-12 text-center text-sm text-muted-foreground">No active businesses found.</CardContent></Card>:null}</div> : null}
+          <Button variant="outline" size="sm" asChild className="shrink-0"><Link href={`/local/${b.slug}`}>View business</Link></Button>
+        </CardContent></Card>)}</div>
+        {items.length===0?<Card><CardContent className="py-14 text-center"><p className="text-lg font-semibold text-navy">No active businesses found</p><p className="mt-2 text-sm text-muted-foreground">Try a different search or district.</p></CardContent></Card>:null}
+      </> : null}
     </div>
     <SiteFooter />
   </main>;

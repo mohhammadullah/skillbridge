@@ -1,0 +1,64 @@
+# Final Project Execution (Phase log)
+
+Updated: 2026-12-08 (local agent run)
+Branch: `main` (local working copy)
+
+## Safety / constraints followed
+- Preserved unrelated dirty/untracked work: `apps/api/src/booking/booking.service.unit.spec.ts`, `docs/deployment/`, `tmp-routes.txt`.
+- No destructive git commands (no reset/clean/force-push/amend). No migrations. No production DB mutation. No secret values printed.
+- No real payments/refunds/payouts/bookings/orders/messages/reviews/reports/disputes/financial actions.
+- Local QA DB test profiles created earlier (Phase 13B, approved) were NOT cleaned up (requires separate approval).
+
+## Phase 1 — Recover state / cleanup
+- Git inspected. Branch `main` at `b8ac9e3` before this run.
+- Removed confirmed disposable temp artifact: `apps/api/_tmp_phase13c_pwreset.cjs` (one-off local password reset helper; no references found). 
+- Did NOT remove `tmp-routes.txt` or `docs/deployment/` (untracked/preserved; not confirmed disposable).
+
+## Phase 2 — Inventory / execution tracking
+- Reviewed existing progress docs (`COMPLETE-REDESIGN-STATUS.md`, `EXECUTION-LOG.md`, `ROADMAP-STATUS.md`).
+- Existing redesign work already present in working tree (web UI redesign + dashboard capability/role UX + 2 API policy fixes).
+
+## Implemented / fixed (actual, in working tree)
+- Full web UI/UX redesign across public/auth/dashboard pages (shared tokens/primitives/shells, responsive layouts, loading/empty/error states) — pre-existing uncommitted work.
+- Role/capability dashboard UX: `DashboardCapabilitiesProvider` (`apps/web/src/app/dashboard/capabilities.tsx`) dedupes seller/provider profile checks; dashboard nav + shortcuts are role+capability aware; missing-profile onboarding shown; provider services fetch gated when no profile.
+- Phase 11 fix: removed improper CUSTOMER seller/provider management shortcuts from `apps/web/src/app/dashboard/page.tsx`.
+- Backend policy fix: `POST /sellers/register` and `POST /appointment-providers/register` require `FREELANCER|ADMIN` (`JwtAuthGuard + RolesGuard + @Roles`) in:
+  - `apps/api/src/commerce/commerce.controller.ts`
+  - `apps/api/src/appointments/appointments.controller.ts`
+- Added `apps/web/src/app/error.tsx`, `apps/web/src/app/not-found.tsx`, dashboard UI primitives.
+
+## Checks actually executed (this run)
+- `pnpm --filter @skillbridge/web typecheck` — PASS
+- `pnpm --filter @skillbridge/api typecheck` — PASS
+- `pnpm --filter @skillbridge/web lint` — PASS
+- `pnpm --filter @skillbridge/api lint` — PASS (pre-existing ESLintEnv warnings in integration `.mjs` tests only)
+- `pnpm --filter @skillbridge/web build` — PASS
+- `pnpm --filter @skillbridge/api build` — PASS
+- API unit/integration tests — NOT EXECUTED (no configured test runner script in `apps/api/package.json`; test files exist)
+
+## QA evidence (from prior phases, factual)
+- Public responsive QA: 40/40 PASS @ 360/390/768/1280/1440 (earlier).
+- Authenticated dashboard/seller/provider missing-profile responsive: 15/15 PASS (Phase 8).
+- Customer shortcut fix responsive recheck: 5/5 PASS (Phase 11).
+- Browser role QA: CUSTOMER PASS (nav/shortcuts/access denied). FREELANCER PASS for missing-profile state. ADMIN PASS for inspected routes. Simultaneous all-role session QA BLOCKED.
+- Capability lifecycle existing-profile QA BLOCKED (no accessible target login during Phase 13C; test profiles exist on target user but credentials unavailable).
+
+## Security/authorization notes (factual)
+- Server-side role guards present for admin and role-specific endpoints (JwtAuthGuard/RolesGuard/@Roles). Frontend hiding is not sole boundary.
+- Seller/provider registration endpoints now role-gated (FREELANCER|ADMIN).
+- Unauthenticated GET `/api/sellers/me` and `/api/appointment-providers/me` returned 401 (local runtime evidence).
+- No auth bypass/test backdoor added. No secrets exposed.
+
+## Deployment / live verification
+- NOT EXECUTED by agent (no safe platform credential/log access in this session; no secrets printed).
+- User-authorized deployment path: commit intended files only, push to `main`, then verify Vercel/Render deployment status and live URLs.
+- Existing production URLs (from user): frontend `https://skillbridge-eight-umber.vercel.app`, backend `https://skillbridge-p06d.onrender.com`.
+
+## Genuine blockers / remaining limitations
+- No accessible credentials for target FREELANCER test-profile account; existing-profile lifecycle browser QA blocked.
+- No full authenticated E2E across all roles/sessions.
+- API automated tests have no configured runner script.
+- SSLCommerz/payment end-to-end requires real configured credentials/public callback/IPN and safe test mode; not executed.
+- Production deploy verification requires platform access/logs and must not expose secrets.
+- Local QA test profiles remain in local DB (approved creation); cleanup needs separate explicit approval after dependency check.
+- `docs/deployment/` and `tmp-routes.txt` remain untracked (preserved).

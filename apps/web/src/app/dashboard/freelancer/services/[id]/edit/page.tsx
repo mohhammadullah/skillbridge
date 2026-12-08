@@ -35,20 +35,20 @@ export default function EditServicePage(): React.JSX.Element {
   return (
     <RequireAuth roles={["FREELANCER", "ADMIN"]}>
       <div className="space-y-6">
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Freelancer</p>
-            <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy">Edit service</h1>
-            <p className="text-muted-foreground mt-2 text-sm leading-6">Changes will send the listing back for admin approval.</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Freelancer</p>
+            <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Edit service</h1>
+            <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Saving changes will resubmit the listing for admin review before it becomes public.</p>
           </div>
-          <Button variant="outline" asChild><Link href="/dashboard/freelancer/services">Back</Link></Button>
+          <Button variant="outline" asChild><Link href="/dashboard/freelancer/services">Back to services</Link></Button>
         </div>
         {error ? <Alert variant="destructive">{error}</Alert> : null}
-        {loading ? <p className="text-sm text-muted-foreground">Loading service...</p> : null}
+        {loading ? <div className="h-40 animate-pulse rounded-2xl border bg-card" /> : null}
         {!loading && service ? (
           <ServiceForm
+            submitLabel="Save and resubmit"
             initial={service}
-            submitLabel="Save changes"
             onSubmit={async (payload) => {
               await updateService(service.id, payload);
               router.push("/dashboard/freelancer/services");

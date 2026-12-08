@@ -45,7 +45,7 @@ export default function AppointmentsMarketplacePage(){
   return <main className="min-h-screen bg-background"><SiteHeader />
     <div className="container-page py-8 space-y-6">
       <div>
-        <p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Marketplace</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Marketplace</p>
         <h1 className="mt-2 text-4xl font-bold tracking-tight text-navy">Appointment services</h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Book sessions with providers based on real availability.</p>
       </div>

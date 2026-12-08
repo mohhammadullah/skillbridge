@@ -30,9 +30,9 @@ export default function LocalBusinessDetail(){
       {!loading && b ? <>
         {err ? <Alert variant="destructive">{err}</Alert> : null}
         <Card><CardContent className="p-6 space-y-3">
-          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Local Business</p>
-          <div className="flex flex-wrap items-center gap-2"><h1 className="text-3xl font-bold tracking-tight text-navy">{b.name}</h1>{b.isVerified?<span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">Verified</span>:null}</div>
-          <p className="text-sm text-muted-foreground">{b.category?.name ?? 'Business'} A� {[b.area,b.district].filter(Boolean).join(', ') || 'Location not specified'}</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Local Business</p>
+          <div className="flex flex-wrap items-center gap-2"><h1 className="text-3xl font-bold tracking-tight text-navy sm:text-4xl">{b.name}</h1>{b.isVerified?<span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">Verified</span>:null}</div>
+          <p className="text-sm text-muted-foreground">{b.category?.name ?? 'Business'} · {[b.area,b.district].filter(Boolean).join(', ') || 'Location not specified'}</p>
           <p className="text-sm leading-7 text-muted-foreground whitespace-pre-line">{b.description}</p>
           <div className="grid gap-2 text-sm text-foreground sm:grid-cols-2">
             <p><span className="text-muted-foreground">Address:</span> {b.addressLine1}</p>
@@ -43,7 +43,7 @@ export default function LocalBusinessDetail(){
         </CardContent></Card>
 
         {b.sellerProfile?.products?.length ? <Card><CardContent className="p-6 space-y-3"><h2 className="text-lg font-semibold text-navy">Products</h2><div className="grid gap-3 sm:grid-cols-2">{b.sellerProfile.products.map(p=><div key={p.id} className="rounded-xl border p-4"><p className="font-medium text-navy">{p.title}</p><p className="mt-1 text-sm text-muted-foreground">{money(p.priceCents,p.currency)}</p></div>)}</div></CardContent></Card> : null}
-        {b.appointmentProviderProfile?.services?.length ? <Card><CardContent className="p-6 space-y-3"><h2 className="text-lg font-semibold text-navy">Appointment services</h2><div className="grid gap-3 sm:grid-cols-2">{b.appointmentProviderProfile.services.map(s=><div key={s.id} className="rounded-xl border p-4"><p className="font-medium text-navy">{s.title}</p><p className="mt-1 text-sm text-muted-foreground">{s.durationMin} min A� {money(s.priceMinor,s.currency)}</p></div>)}</div></CardContent></Card> : null}
+        {b.appointmentProviderProfile?.services?.length ? <Card><CardContent className="p-6 space-y-3"><h2 className="text-lg font-semibold text-navy">Appointment services</h2><div className="grid gap-3 sm:grid-cols-2">{b.appointmentProviderProfile.services.map(s=><div key={s.id} className="rounded-xl border p-4"><p className="font-medium text-navy">{s.title}</p><p className="mt-1 text-sm text-muted-foreground">{s.durationMin} min · {money(s.priceMinor,s.currency)}</p></div>)}</div></CardContent></Card> : null}
 
         <Card><CardContent className="p-6 space-y-4"><div><h2 className="text-lg font-semibold text-navy">Send inquiry</h2><p className="mt-1 text-sm text-muted-foreground">Contact this business directly through the platform.</p></div><div className="space-y-2"><label className="text-sm font-medium text-navy">Subject</label><Input placeholder="How can they help?" value={subject} onChange={e=>setSubject(e.target.value)} /></div><div className="space-y-2"><label className="text-sm font-medium text-navy">Message</label><Input placeholder="Write your message" value={message} onChange={e=>setMessage(e.target.value)} /></div><Button onClick={()=>void inquire()} disabled={!subject||!message}>Send inquiry</Button></CardContent></Card>
       </> : null}

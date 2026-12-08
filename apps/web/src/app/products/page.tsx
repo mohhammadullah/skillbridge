@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Alert } from "@/components/ui/alert";
@@ -13,6 +13,7 @@ type Product = { id:string; title:string; description:string; priceCents:number;
 function formatMoney(cents: number, currency: string) {
   try { return new Intl.NumberFormat("en-BD", { style: "currency", currency, maximumFractionDigits: 2 }).format(cents / 100); } catch { return `${currency} ${(cents/100).toFixed(2)}`; }
 }
+async function readJsonSafe<T>(res: Response): Promise<T | null> { const t = await res.text(); if (!t) return null; try { return JSON.parse(t) as T; } catch { return null; } }
 
 export default function ProductsPage() {
   const [items,setItems]=useState<Product[]>([]);
@@ -22,43 +23,52 @@ export default function ProductsPage() {
 
   const load=async()=>{ 
     setLoading(true); setError(null);
-    try{ const res=await fetch(`/api/products?q=${encodeURIComponent(q)}`,{cache:"no-store"}); const d=await res.json(); if(!res.ok) throw new Error((d as {message?:string})?.message ?? "Failed"); setItems(((d as {items?:Product[]}).items) ?? []);}catch(e){setError(e instanceof Error?e.message:"Failed");}
+    try{
+      const res=await fetch(`/api/products?q=${encodeURIComponent(q.trim())}`,{cache:"no-store"});
+      const d=await readJsonSafe<{items?:Product[]; message?:string}>(res);
+      if(!res.ok) throw new Error(d?.message ?? "Could not load products.");
+      setItems(Array.isArray(d?.items) ? d.items : []);
+    }catch(e){ setError(e instanceof Error?e.message:"Could not load products."); setItems([]); }
     finally{ setLoading(false); }
   };
   useEffect(()=>{void load();},[]);
 
   return <main className="min-h-screen bg-background"><SiteHeader />
-    <div className="container-page py-8 space-y-6">
+    <div className="container-page py-8 sm:py-10 space-y-6">
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
-          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Marketplace</p>
+          <p className="section-kicker">Marketplace</p>
           <h1 className="mt-2 text-4xl font-bold tracking-tight text-navy">Products</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Browse products from marketplace sellers.</p>
+          <p className="section-desc">Browse products from marketplace sellers.</p>
         </div>
       </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <Input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search products" className="sm:max-w-sm" />
-        <Button onClick={()=>void load()} disabled={loading}>Search</Button>
-      </div>
+      <Card><CardContent className="p-4 sm:p-5"><div className="flex flex-col gap-3 sm:flex-row">
+        <Input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search products" className="sm:max-w-sm" onKeyDown={(e)=>{ if(e.key==='Enter') void load(); }} />
+        <Button onClick={()=>void load()} disabled={loading}>{loading ? "Searching..." : "Search"}</Button>
+      </div></CardContent></Card>
 
       {error?<Alert variant="destructive">{error}</Alert>:null}
+      {loading ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{Array.from({length:6}).map((_,i)=><div key={i} className="animate-pulse rounded-2xl border bg-card p-5"><div className="h-4 w-2/3 rounded bg-muted"/><div className="mt-3 h-4 w-1/3 rounded bg-muted"/><div className="mt-4 h-16 rounded bg-muted"/></div>)}</div> : null}
 
-      {loading ? <p className="text-sm text-muted-foreground">Loading products...</p> : null}
-
-      {!loading ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{items.map(p=>(
-        <Card key={p.id} className="h-full transition-shadow hover:shadow-md"><CardContent className="flex h-full flex-col p-5">
-          <div className="flex items-start justify-between gap-3">
-            <p className="font-semibold text-navy leading-snug">{p.title}</p>
-            {p.category ? <span className="rounded-full bg-muted px-2.5 py-1 text-[11px] font-medium text-muted-foreground">{p.category}</span> : null}
-          </div>
-          <p className="mt-2 text-sm font-medium text-navy">{formatMoney(p.priceCents, p.currency)}</p>
-          <p className="mt-1 text-xs text-muted-foreground">Stock {p.stockQuantity} · {p.sellerProfile.displayName}</p>
-          <p className="mt-3 line-clamp-3 flex-1 text-sm leading-6 text-muted-foreground">{p.description}</p>
-          <div className="mt-4"><Button size="sm" variant="outline" asChild><Link href={`/products/${p.id}`}>View product</Link></Button></div>
-        </CardContent></Card>
-      ))}{items.length===0 ? <Card className="sm:col-span-2 xl:col-span-3"><CardContent className="py-12 text-center text-sm text-muted-foreground">No products found.</CardContent></Card> : null}</div> : null}
+      {!loading && !error ? <>
+        <p className="text-sm text-muted-foreground">{items.length} product{items.length===1?"":"s"}</p>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{items.map(p=>(
+          <Card key={p.id} className="h-full transition-all hover:-translate-y-0.5 hover:shadow-md"><CardContent className="flex h-full flex-col p-5">
+            <div className="flex items-start justify-between gap-3">
+              <p className="font-semibold text-navy leading-snug">{p.title}</p>
+              {p.category ? <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">{p.category}</span> : null}
+            </div>
+            <p className="mt-3 text-lg font-semibold text-navy">{formatMoney(p.priceCents, p.currency)}</p>
+            <p className="mt-1 text-xs text-muted-foreground">Stock {p.stockQuantity} · {p.sellerProfile.displayName}</p>
+            <p className="mt-3 line-clamp-3 flex-1 text-sm leading-6 text-muted-foreground">{p.description}</p>
+            <div className="mt-4 pt-4 border-t border-border/70"><Button size="sm" variant="outline" asChild><Link href={`/products/${p.id}`}>View product</Link></Button></div>
+          </CardContent></Card>
+        ))}</div>
+        {items.length===0 ? <Card><CardContent className="py-14 text-center"><p className="text-lg font-semibold text-navy">No products found</p><p className="mt-2 text-sm text-muted-foreground">Try a different search or check back later.</p></CardContent></Card> : null}
+      </> : null}
     </div>
     <SiteFooter />
   </main>;
 }
+

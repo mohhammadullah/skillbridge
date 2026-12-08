@@ -2,28 +2,36 @@
 import { useEffect, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 
 type Summary = { provider: { provider: string; configured: boolean; platformFeeBps: number }; payments: Array<{ status: string; _count: { _all: number }; _sum: { amountCents: number | null } }>; refunds: Array<{ status: string; _count: { _all: number }; _sum: { amountCents: number | null } }>; earnings: { _count: number; _sum: { grossAmountCents: number | null; platformFeeCents: number | null; netAmountCents: number | null } }; sellerEarnings?: { _sum: { netAmountCents: number | null } }; providerEarnings?: { _sum: { netAmountCents: number | null } }; earningReversals?: { freelancerReversedCents: number; sellerReversedCents: number; appointmentProviderReversedCents: number }; payoutLiabilities?: { outstandingCents: number; requestedCents: number; approvedCents: number; processingCents: number; paidCents: number } };
 type Refund = { id: string; paymentId: string; amountCents: number; currency: string; status: string; reason: string | null; createdAt: string; requestedBy?: { name: string | null; email: string } };
 type Payout = { id: string; freelancerId: string; recipientType: string; amountCents: number; currency: string; status: string; createdAt: string; reference: string | null; evidenceNote: string | null; failureReason: string | null; freelancer?: { name: string | null; email: string } };
 type AdminPayment = { id: string; status: string; amountCents: number; currency: string; createdAt: string; provider: string; order?: {orderNumber:string}|null; productOrder?: {orderNumber:string}|null; appointmentBooking?: {bookingNumber:string}|null; refunds: Array<{id:string;amountCents:number;status:string}> };
+type RefundDetail = { id:string; paymentId:string; amountCents:number; currency:string; status:string; reason:string|null; manualReference:string|null; evidenceNote:string|null; createdAt:string; reviewedAt:string|null; processedAt:string|null };
 const money=(c:number|null|undefined,cur="BDT")=>`${cur} ${(((c ?? 0))/100).toFixed(2)}`;
+
+function StatusPill({status}:{status:string}) {
+  const tone = status.includes("SUCCEEDED") || status==="PAID" || status==="COMPLETED" ? "bg-emerald-50 text-emerald-700 border-emerald-100"
+    : status.includes("FAILED") || status==="REJECTED" || status==="CANCELLED" ? "bg-red-50 text-red-700 border-red-100"
+    : status.includes("REFUND") || status==="PROCESSING" || status==="REQUESTED" ? "bg-amber-50 text-amber-700 border-amber-100"
+    : "bg-slate-100 text-slate-600 border-slate-200";
+  return <span className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-semibold ${tone}`}>{status.replaceAll("_"," ")}</span>;
+}
 
 export default function AdminPaymentsPage() {
   const [data,setData]=useState<Summary|null>(null); const [refunds,setRefunds]=useState<Refund[]>([]); const [payouts,setPayouts]=useState<Payout[]>([]); const [payments,setPayments]=useState<AdminPayment[]>([]); const [payTotal,setPayTotal]=useState(0); const [payPage,setPayPage]=useState(1); const [payStatusFilter,setPayStatusFilter]=useState(""); const [paySourceFilter,setPaySourceFilter]=useState(""); const [paySearch,setPaySearch]=useState(""); const [payProvider,setPayProvider]=useState(""); const [payFrom,setPayFrom]=useState(""); const [payTo,setPayTo]=useState(""); const [paymentDetail,setPaymentDetail]=useState<AdminPayment|null>(null);
   const [error,setError]=useState<string|null>(null); const [busy,setBusy]=useState<string|null>(null);
   const [reason,setReason]=useState<Record<string,string>>({}); const [ref,setRef]=useState<Record<string,string>>({}); const [evidence,setEvidence]=useState<Record<string,string>>({});
-  type RefundDetail = { id:string; paymentId:string; amountCents:number; currency:string; status:string; reason:string|null; manualReference:string|null; evidenceNote:string|null; createdAt:string; reviewedAt:string|null; processedAt:string|null };
   const [refundDetail,setRefundDetail]=useState<RefundDetail|null>(null);
 
   async function load(){ try{
     const qs = new URLSearchParams({ page: String(payPage), pageSize: "10" });
     if(payStatusFilter) qs.set("status", payStatusFilter); if(paySourceFilter) qs.set("source", paySourceFilter); if(paySearch.trim()) qs.set("search", paySearch.trim()); if(payProvider.trim()) qs.set("provider", payProvider.trim()); if(payFrom) qs.set("from", payFrom); if(payTo) qs.set("to", payTo);
     const [sRes,rRes,pRes,payRes]=await Promise.all([fetch("/api/payments/admin/summary",{cache:"no-store"}),fetch("/api/payments/admin/refunds",{cache:"no-store"}),fetch("/api/payouts/admin",{cache:"no-store"}),fetch(`/api/payments/admin/payments?${qs.toString()}`,{cache:"no-store"})]);
-    const s=await sRes.json(); const r=await rRes.json(); const p=await pRes.json(); const pay=await payRes.json().catch(()=>null);
-    if(!sRes.ok) throw new Error((s as {message?:string}).message||"Failed to load finance summary");
+    const s=await sRes.json().catch(()=>null); const r=await rRes.json().catch(()=>null); const p=await pRes.json().catch(()=>null); const pay=await payRes.json().catch(()=>null);
+    if(!sRes.ok) throw new Error((s as {message?:string}|null)?.message||"Failed to load finance summary");
     setData(s as Summary);
     setRefunds(Array.isArray(r)?r as Refund[]:[]);
     setPayouts(Array.isArray(p)?p as Payout[]:[]);
@@ -38,63 +46,120 @@ export default function AdminPaymentsPage() {
 
   return (
     <div className="space-y-6">
-      <div><p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Admin finance</p><h1 className="mt-2 text-3xl font-bold tracking-tight text-navy">Finance overview</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">Backend records only. Manual payout/refund actions require evidence/reference. No fake provider/bank success.</p></div>
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Admin finance</p>
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Payments & finance</h1>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Backend records only. Manual payout/refund actions require evidence/reference. No fake provider/bank success.</p>
+        </div>
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 max-w-md">
+          <p className="font-medium">Sensitive actions</p>
+          <p className="mt-1 text-xs leading-5">Manual completions are irreversible. Confirm evidence and references before submitting.</p>
+        </div>
+      </div>
+
       {error ? <Alert variant="destructive">{error}</Alert> : null}
+
       {data ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <Card><CardContent className="p-5"><p className="text-xs text-muted-foreground">Provider</p><p className="mt-1 font-semibold text-navy">{data.provider.provider}</p><p className="mt-1 text-xs text-muted-foreground">{data.provider.configured ? "Configured" : "Not configured"} · fee {data.provider.platformFeeBps} bps</p></CardContent></Card>
-          <Card><CardContent className="p-5"><p className="text-xs text-muted-foreground">Gross captured</p><p className="mt-1 text-2xl font-bold text-navy">{money(data.earnings._sum.grossAmountCents)}</p></CardContent></Card>
-          <Card><CardContent className="p-5"><p className="text-xs text-muted-foreground">Platform fees</p><p className="mt-1 text-2xl font-bold text-navy">{money(data.earnings._sum.platformFeeCents)}</p></CardContent></Card>
-          <Card><CardContent className="p-5"><p className="text-xs text-muted-foreground">Net earnings (freelancer)</p><p className="mt-1 text-2xl font-bold text-navy">{money(data.earnings._sum.netAmountCents)}</p></CardContent></Card>
-          <Card><CardContent className="p-5"><p className="text-xs text-muted-foreground">Seller / Provider net</p><p className="mt-1 text-lg font-bold text-navy">{money(data.sellerEarnings?._sum.netAmountCents)} / {money(data.providerEarnings?._sum.netAmountCents)}</p></CardContent></Card>
-          <Card><CardContent className="p-5"><p className="text-xs text-muted-foreground">Earning reversals (F/S/P)</p><p className="mt-1 text-sm font-bold text-navy">{money(data.earningReversals?.freelancerReversedCents)} / {money(data.earningReversals?.sellerReversedCents)} / {money(data.earningReversals?.appointmentProviderReversedCents)}</p></CardContent></Card>
-          <Card className="sm:col-span-2 xl:col-span-2"><CardContent className="p-5"><p className="text-xs text-muted-foreground">Payout liability (outstanding)</p><p className="mt-1 text-2xl font-bold text-navy">{money(data.payoutLiabilities?.outstandingCents)}</p><p className="mt-1 text-xs text-muted-foreground">Paid: {money(data.payoutLiabilities?.paidCents)} · Requested/Approved/Processing: {money(data.payoutLiabilities?.requestedCents)} / {money(data.payoutLiabilities?.approvedCents)} / {money(data.payoutLiabilities?.processingCents)}</p></CardContent></Card>
+          <Card><CardContent className="p-5"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Provider</p><p className="mt-2 font-semibold text-navy">{data.provider.provider}</p><p className="mt-1 text-xs text-muted-foreground">{data.provider.configured ? "Configured" : "Not configured"} · fee {data.provider.platformFeeBps} bps</p></CardContent></Card>
+          <Card><CardContent className="p-5"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Gross captured</p><p className="mt-2 text-2xl font-bold text-navy">{money(data.earnings._sum.grossAmountCents)}</p></CardContent></Card>
+          <Card><CardContent className="p-5"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Platform fees</p><p className="mt-2 text-2xl font-bold text-navy">{money(data.earnings._sum.platformFeeCents)}</p></CardContent></Card>
+          <Card><CardContent className="p-5"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Net earnings (freelancer)</p><p className="mt-2 text-2xl font-bold text-navy">{money(data.earnings._sum.netAmountCents)}</p></CardContent></Card>
+          <Card><CardContent className="p-5"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Seller / provider net</p><p className="mt-2 text-lg font-bold text-navy">{money(data.sellerEarnings?._sum.netAmountCents)} / {money(data.providerEarnings?._sum.netAmountCents)}</p></CardContent></Card>
+          <Card><CardContent className="p-5"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Earning reversals (F/S/P)</p><p className="mt-2 text-sm font-bold text-navy">{money(data.earningReversals?.freelancerReversedCents)} / {money(data.earningReversals?.sellerReversedCents)} / {money(data.earningReversals?.appointmentProviderReversedCents)}</p></CardContent></Card>
+          <Card className="sm:col-span-2"><CardContent className="p-5"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Payout liability (outstanding)</p><p className="mt-2 text-2xl font-bold text-navy">{money(data.payoutLiabilities?.outstandingCents)}</p><p className="mt-1 text-xs text-muted-foreground">Paid: {money(data.payoutLiabilities?.paidCents)} · Requested/Approved/Processing: {money(data.payoutLiabilities?.requestedCents)} / {money(data.payoutLiabilities?.approvedCents)} / {money(data.payoutLiabilities?.processingCents)}</p></CardContent></Card>
         </div>
-      ) : <p className="text-sm text-muted-foreground">Loading finance summary...</p>}
+      ) : <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{Array.from({length:4}).map((_,i)=><div key={i} className="h-28 animate-pulse rounded-2xl border bg-card" />)}</div>}
 
-      <div className="space-y-3"><div><h2 className="text-xl font-semibold text-navy">Refund queue</h2><p className="mt-1 text-sm text-muted-foreground">Manual completion is irreversible and requires reference + evidence.</p></div>
-        {refunds.length===0?<Card><CardContent className="py-8 text-sm text-muted-foreground">No refunds.</CardContent></Card>:refunds.map(r=>(
-          <Card key={r.id}><CardContent className="p-5 space-y-3"><div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><div><p className="text-sm font-medium text-navy">{money(r.amountCents,r.currency)} · <span className="inline-flex rounded-full bg-muted px-2 py-0.5 text-xs">{r.status}</span></p><p className="mt-1 text-xs text-muted-foreground">Refund {r.id.slice(0,8)} · Payment {r.paymentId.slice(0,8)} · {r.reason ?? "No reason"}</p></div><Button size="sm" variant="outline" disabled={busy==="view-"+r.id} onClick={()=>void viewRefund(r.id)}>View</Button></div>
-            {(r.status==="REQUESTED"||r.status==="PROCESSING") ? <div className="grid gap-2 lg:grid-cols-[1fr_1fr_1fr_auto_auto] lg:items-end border-t border-border pt-3"><div className="space-y-1"><label className="text-xs text-muted-foreground">Reason / note</label><Input placeholder="Reason / note" value={reason[r.id]??""} onChange={e=>setReason(s=>({...s,[r.id]:e.target.value}))} /></div><div className="space-y-1"><label className="text-xs text-muted-foreground">Manual reference</label><Input placeholder="Manual reference" value={ref[r.id]??""} onChange={e=>setRef(s=>({...s,[r.id]:e.target.value}))} /></div><div className="space-y-1"><label className="text-xs text-muted-foreground">Evidence note</label><Input placeholder="Evidence note" value={evidence[r.id]??""} onChange={e=>setEvidence(s=>({...s,[r.id]:e.target.value}))} /></div>
-              <Button size="sm" variant="outline" disabled={busy===r.id+"rej"} onClick={()=>void act(r.id+"rej",`/api/payments/admin/refunds/${encodeURIComponent(r.id)}/reject`,{reason:reason[r.id]||"Rejected"},"Reject this refund?")}>Reject</Button>
-              <Button size="sm" disabled={busy===r.id+"ok"} onClick={()=>void act(r.id+"ok",`/api/payments/admin/refunds/${encodeURIComponent(r.id)}/complete-manual`,{manualReference:ref[r.id]||"",evidenceNote:evidence[r.id]||"",reason:reason[r.id]||undefined},"Mark this refund as manually completed? This is irreversible.")}>Mark manual complete</Button>
-            </div> : null}
-          </CardContent></Card>
-        ))}
-      </div>
-
-      {refundDetail ? <Card><CardContent className="p-5 space-y-2"><div className="flex items-center justify-between gap-3"><h2 className="text-lg font-semibold text-navy">Refund detail</h2><Button size="sm" variant="outline" onClick={()=>setRefundDetail(null)}>Close</Button></div>
-        <p className="text-sm text-muted-foreground">ID: <span className="font-mono text-xs text-foreground">{refundDetail.id}</span> · Status: <span className="font-medium text-foreground">{refundDetail.status}</span></p>
-        <p className="text-sm text-muted-foreground">Payment: <span className="font-mono text-xs text-foreground">{refundDetail.paymentId}</span> · Amount: <span className="font-medium text-foreground">{money(refundDetail.amountCents, refundDetail.currency)}</span></p>
-        <p className="text-xs text-muted-foreground">Requested: {new Date(refundDetail.createdAt).toLocaleString()} {refundDetail.reviewedAt ? `· Reviewed: ${new Date(refundDetail.reviewedAt).toLocaleString()}` : ""} {refundDetail.processedAt ? `· Processed: ${new Date(refundDetail.processedAt).toLocaleString()}` : ""}</p>
-        <p className="text-xs text-muted-foreground">Evidence/reference: {refundDetail.manualReference ? "reference present" : "no reference"} · {refundDetail.evidenceNote ? "evidence present" : "no evidence"}</p>
-      </CardContent></Card> : null}
-
-      <div className="space-y-3"><div><h2 className="text-xl font-semibold text-navy">Payout queue</h2><p className="mt-1 text-sm text-muted-foreground">Approve/processing/paid/failed actions are audited. Mark paid is irreversible and requires reference + evidence.</p></div>
-        {payouts.length===0?<Card><CardContent className="py-8 text-sm text-muted-foreground">No payouts.</CardContent></Card>:payouts.map(p=>(
-          <Card key={p.id}><CardContent className="p-5 space-y-3"><div><p className="text-sm font-medium text-navy">{money(p.amountCents,p.currency)} · <span className="inline-flex rounded-full bg-muted px-2 py-0.5 text-xs">{p.status}</span> · {p.recipientType}</p><p className="mt-1 text-xs text-muted-foreground">Payout {p.id.slice(0,8)} · Payee {p.freelancer?.name ?? p.freelancerId.slice(0,8)} {p.failureReason?`· ${p.failureReason}`:""}</p></div>
-            <div className="grid gap-2 lg:grid-cols-3 border-t border-border pt-3">
-              <div className="space-y-1"><label className="text-xs text-muted-foreground">Reason / note</label><Input placeholder="Reason / note" value={reason[p.id]??""} onChange={e=>setReason(s=>({...s,[p.id]:e.target.value}))} /></div>
-              <div className="space-y-1"><label className="text-xs text-muted-foreground">Reference</label><Input placeholder="Reference" value={ref[p.id]??""} onChange={e=>setRef(s=>({...s,[p.id]:e.target.value}))} /></div>
-              <div className="space-y-1"><label className="text-xs text-muted-foreground">Evidence note (for paid)</label><Input placeholder="Evidence note" value={evidence[p.id]??""} onChange={e=>setEvidence(s=>({...s,[p.id]:e.target.value}))} /></div>
+      <Card>
+        <CardHeader><CardTitle className="text-lg">Refund queue</CardTitle><CardDescription>Manual completion is irreversible and requires reference + evidence.</CardDescription></CardHeader>
+        <CardContent className="space-y-3">
+          {refunds.length===0?<div className="rounded-xl border border-dashed border-border bg-slate-50 p-8 text-center text-sm text-muted-foreground">No refunds.</div>:refunds.map(r=>(
+            <div key={r.id} className="rounded-xl border border-border p-4 space-y-3">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div><div className="flex flex-wrap items-center gap-2"><p className="text-sm font-semibold text-navy">{money(r.amountCents,r.currency)}</p><StatusPill status={r.status} /></div><p className="mt-1 text-xs text-muted-foreground">Refund {r.id.slice(0,8)} · Payment {r.paymentId.slice(0,8)} · {r.reason ?? "No reason"}</p></div>
+                <Button size="sm" variant="outline" disabled={busy==="view-"+r.id} onClick={()=>void viewRefund(r.id)}>View</Button>
+              </div>
+              {(r.status==="REQUESTED"||r.status==="PROCESSING") ? <div className="grid gap-3 border-t border-border pt-3 lg:grid-cols-[1fr_1fr_1fr_auto_auto] lg:items-end">
+                <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Reason / note</label><Input placeholder="Reason / note" value={reason[r.id]??""} onChange={e=>setReason(s=>({...s,[r.id]:e.target.value}))} /></div>
+                <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Manual reference</label><Input placeholder="Manual reference" value={ref[r.id]??""} onChange={e=>setRef(s=>({...s,[r.id]:e.target.value}))} /></div>
+                <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Evidence note</label><Input placeholder="Evidence note" value={evidence[r.id]??""} onChange={e=>setEvidence(s=>({...s,[r.id]:e.target.value}))} /></div>
+                <Button size="sm" variant="outline" disabled={busy===r.id+"rej"} onClick={()=>void act(r.id+"rej",`/api/payments/admin/refunds/${encodeURIComponent(r.id)}/reject`,{reason:reason[r.id]||"Rejected"},"Reject this refund?")}>Reject</Button>
+                <Button size="sm" disabled={busy===r.id+"ok"} onClick={()=>void act(r.id+"ok",`/api/payments/admin/refunds/${encodeURIComponent(r.id)}/complete-manual`,{manualReference:ref[r.id]||"",evidenceNote:evidence[r.id]||"",reason:reason[r.id]||undefined},"Mark this refund as manually completed? This is irreversible.")}>Mark manual complete</Button>
+              </div> : null}
             </div>
-            <div className="flex flex-wrap gap-2">
-              {p.status==="REQUESTED" ? <><Button size="sm" variant="outline" disabled={busy===p.id+"a"} onClick={()=>void act(p.id+"a",`/api/payouts/admin/${encodeURIComponent(p.id)}/approve`,{reason:reason[p.id]},"Approve this payout?")}>Approve</Button><Button size="sm" variant="outline" disabled={busy===p.id+"r"} onClick={()=>void act(p.id+"r",`/api/payouts/admin/${encodeURIComponent(p.id)}/reject`,{reason:reason[p.id]||"Rejected"},"Reject this payout?")}>Reject</Button></> : null}
-              {p.status==="APPROVED" ? <Button size="sm" variant="outline" disabled={busy===p.id+"p"} onClick={()=>void act(p.id+"p",`/api/payouts/admin/${encodeURIComponent(p.id)}/processing`,{reference:ref[p.id]},"Mark payout as processing?")}>Mark processing</Button> : null}
-              {(p.status==="APPROVED"||p.status==="PROCESSING") ? <><Button size="sm" disabled={busy===p.id+"paid"} onClick={()=>void act(p.id+"paid",`/api/payouts/admin/${encodeURIComponent(p.id)}/paid`,{reference:ref[p.id]||"",evidenceNote:evidence[p.id]||"",reason:reason[p.id]},"Mark payout as PAID? Evidence/reference required. This is irreversible.")}>Mark paid (manual)</Button><Button size="sm" variant="outline" disabled={busy===p.id+"f"} onClick={()=>void act(p.id+"f",`/api/payouts/admin/${encodeURIComponent(p.id)}/failed`,{reason:reason[p.id]||"Failed"},"Mark payout as failed?")}>Mark failed</Button></> : null}
-            </div>
-          </CardContent></Card>
-        ))}
-      </div>
+          ))}
+          {refundDetail ? <div className="rounded-xl border border-border bg-slate-50 p-4 space-y-2"><div className="flex items-center justify-between gap-3"><h3 className="font-semibold text-navy">Refund detail</h3><Button size="sm" variant="outline" onClick={()=>setRefundDetail(null)}>Close</Button></div>
+            <p className="text-sm text-muted-foreground">ID: <span className="font-mono text-xs text-foreground">{refundDetail.id}</span> · Status: <span className="font-medium text-foreground">{refundDetail.status}</span></p>
+            <p className="text-sm text-muted-foreground">Payment: <span className="font-mono text-xs text-foreground">{refundDetail.paymentId}</span> · Amount: <span className="font-medium text-foreground">{money(refundDetail.amountCents, refundDetail.currency)}</span></p>
+            <p className="text-xs text-muted-foreground">Requested: {new Date(refundDetail.createdAt).toLocaleString()}{refundDetail.reviewedAt ? ` · Reviewed: ${new Date(refundDetail.reviewedAt).toLocaleString()}` : ""}{refundDetail.processedAt ? ` · Processed: ${new Date(refundDetail.processedAt).toLocaleString()}` : ""}</p>
+            <p className="text-xs text-muted-foreground">Evidence/reference: {refundDetail.manualReference ? "reference present" : "no reference"} · {refundDetail.evidenceNote ? "evidence present" : "no evidence"}</p>
+          </div> : null}
+        </CardContent>
+      </Card>
 
-      <div className="space-y-3"><h2 className="text-xl font-semibold text-navy">Payments</h2>
-        <Card><CardContent className="p-4"><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4 items-end"><div className="space-y-1"><label className="text-xs text-muted-foreground">Search</label><Input placeholder="Ref/order/booking" value={paySearch} onChange={e=>setPaySearch(e.target.value)} /></div><div className="space-y-1"><label className="text-xs text-muted-foreground">Provider</label><Input placeholder="e.g. sslcommerz" value={payProvider} onChange={e=>setPayProvider(e.target.value)} /></div><div className="space-y-1"><label className="text-xs text-muted-foreground">From</label><Input type="date" value={payFrom} onChange={e=>setPayFrom(e.target.value)} /></div><div className="space-y-1"><label className="text-xs text-muted-foreground">To</label><Input type="date" value={payTo} onChange={e=>setPayTo(e.target.value)} /></div><div className="space-y-1"><label className="text-xs text-muted-foreground">Status</label><select className="h-10 w-full rounded-lg border border-border bg-card px-3 text-sm" value={payStatusFilter} onChange={e=>setPayStatusFilter(e.target.value)}><option value="">All statuses</option>{["INITIATED","PROCESSING","SUCCEEDED","FAILED","CANCELLED","REFUNDED","PARTIALLY_REFUNDED"].map(v=><option key={v} value={v}>{v}</option>)}</select></div><div className="space-y-1"><label className="text-xs text-muted-foreground">Source</label><select className="h-10 w-full rounded-lg border border-border bg-card px-3 text-sm" value={paySourceFilter} onChange={e=>setPaySourceFilter(e.target.value)}><option value="">All sources</option><option value="ORDER">ORDER</option><option value="PRODUCT_ORDER">PRODUCT_ORDER</option><option value="APPOINTMENT_BOOKING">APPOINTMENT_BOOKING</option></select></div><div className="sm:col-span-2 xl:col-span-2"><Button variant="outline" onClick={()=>{setPayPage(1); void load();}}>Apply filters</Button></div></div></CardContent></Card>
-        {paymentDetail ? <Card><CardContent className="p-5 space-y-2"><div className="flex items-center justify-between gap-3"><h3 className="font-semibold text-navy">Payment detail</h3><Button size="sm" variant="outline" onClick={()=>setPaymentDetail(null)}>Close</Button></div><p className="text-sm font-medium text-navy">{money(paymentDetail.amountCents,paymentDetail.currency)} · {paymentDetail.status}</p><p className="text-xs text-muted-foreground">ID: <span className="font-mono text-foreground">{paymentDetail.id}</span></p><p className="text-xs text-muted-foreground">Source: {paymentDetail.order?.orderNumber ?? paymentDetail.productOrder?.orderNumber ?? paymentDetail.appointmentBooking?.bookingNumber ?? "Unknown"} · Provider: {paymentDetail.provider}</p><p className="text-xs text-muted-foreground">Created: {new Date(paymentDetail.createdAt).toLocaleString()}</p><p className="text-xs text-muted-foreground">Refunds: {paymentDetail.refunds?.length ? paymentDetail.refunds.map(r=>`${money(r.amountCents,paymentDetail.currency)} (${r.status})`).join(", ") : "None"}</p></CardContent></Card> : null}
-        {payments.length===0?<Card><CardContent className="py-8 text-sm text-muted-foreground">No payments.</CardContent></Card>:payments.map(p=>(
-          <Card key={p.id}><CardContent className="p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-medium text-navy">{money(p.amountCents,p.currency)} · {p.status}</p><p className="mt-1 text-xs text-muted-foreground">{p.order?.orderNumber ?? p.productOrder?.orderNumber ?? p.appointmentBooking?.bookingNumber ?? p.id.slice(0,8)} · {p.provider} · {new Date(p.createdAt).toLocaleString()}</p>{p.refunds?.length ? <p className="mt-1 text-xs text-amber-700">Refunds: {p.refunds.map(r=>r.status).join(", ")}</p> : null}</div><Button size="sm" variant="outline" onClick={()=>setPaymentDetail(p)}>View</Button></CardContent></Card>
-        ))}
-        <div className="flex flex-wrap items-center gap-2"><Button size="sm" variant="outline" disabled={payPage<=1} onClick={()=>setPayPage(p=>Math.max(1,p-1))}>Prev</Button><span className="text-xs text-muted-foreground">Page {payPage} / {Math.max(1, Math.ceil(payTotal/10))} ({payTotal} total)</span><Button size="sm" variant="outline" disabled={payPage>=Math.max(1,Math.ceil(payTotal/10))} onClick={()=>setPayPage(p=>p+1)}>Next</Button></div>
-      </div>
+      <Card>
+        <CardHeader><CardTitle className="text-lg">Payout queue</CardTitle><CardDescription>Approve/processing/paid/failed actions are audited. Mark paid is irreversible and requires reference + evidence.</CardDescription></CardHeader>
+        <CardContent className="space-y-3">
+          {payouts.length===0?<div className="rounded-xl border border-dashed border-border bg-slate-50 p-8 text-center text-sm text-muted-foreground">No payouts.</div>:payouts.map(p=>(
+            <div key={p.id} className="rounded-xl border border-border p-4 space-y-3">
+              <div><div className="flex flex-wrap items-center gap-2"><p className="text-sm font-semibold text-navy">{money(p.amountCents,p.currency)}</p><StatusPill status={p.status} /><span className="text-xs text-muted-foreground">{p.recipientType}</span></div><p className="mt-1 text-xs text-muted-foreground">Payout {p.id.slice(0,8)} · Payee {p.freelancer?.name ?? p.freelancerId.slice(0,8)}{p.failureReason?` · ${p.failureReason}`:""}</p></div>
+              <div className="grid gap-3 border-t border-border pt-3 lg:grid-cols-3">
+                <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Reason / note</label><Input placeholder="Reason / note" value={reason[p.id]??""} onChange={e=>setReason(s=>({...s,[p.id]:e.target.value}))} /></div>
+                <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Reference</label><Input placeholder="Reference" value={ref[p.id]??""} onChange={e=>setRef(s=>({...s,[p.id]:e.target.value}))} /></div>
+                <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Evidence note (for paid)</label><Input placeholder="Evidence note" value={evidence[p.id]??""} onChange={e=>setEvidence(s=>({...s,[p.id]:e.target.value}))} /></div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {p.status==="REQUESTED" ? <><Button size="sm" variant="outline" disabled={busy===p.id+"a"} onClick={()=>void act(p.id+"a",`/api/payouts/admin/${encodeURIComponent(p.id)}/approve`,{reason:reason[p.id]},"Approve this payout?")}>Approve</Button><Button size="sm" variant="outline" disabled={busy===p.id+"r"} onClick={()=>void act(p.id+"r",`/api/payouts/admin/${encodeURIComponent(p.id)}/reject`,{reason:reason[p.id]||"Rejected"},"Reject this payout?")}>Reject</Button></> : null}
+                {p.status==="APPROVED" ? <Button size="sm" variant="outline" disabled={busy===p.id+"p"} onClick={()=>void act(p.id+"p",`/api/payouts/admin/${encodeURIComponent(p.id)}/processing`,{reference:ref[p.id]},"Mark payout as processing?")}>Mark processing</Button> : null}
+                {(p.status==="APPROVED"||p.status==="PROCESSING") ? <><Button size="sm" disabled={busy===p.id+"paid"} onClick={()=>void act(p.id+"paid",`/api/payouts/admin/${encodeURIComponent(p.id)}/paid`,{reference:ref[p.id]||"",evidenceNote:evidence[p.id]||"",reason:reason[p.id]},"Mark payout as PAID? Evidence/reference required. This is irreversible.")}>Mark paid (manual)</Button><Button size="sm" variant="outline" disabled={busy===p.id+"f"} onClick={()=>void act(p.id+"f",`/api/payouts/admin/${encodeURIComponent(p.id)}/failed`,{reason:reason[p.id]||"Failed"},"Mark payout as failed?")}>Mark failed</Button></> : null}
+              </div>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle className="text-lg">Payments</CardTitle><CardDescription>Filter and inspect payment records.</CardDescription></CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4 items-end">
+            <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Search</label><Input placeholder="Ref/order/booking" value={paySearch} onChange={e=>setPaySearch(e.target.value)} /></div>
+            <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Provider</label><Input placeholder="e.g. sslcommerz" value={payProvider} onChange={e=>setPayProvider(e.target.value)} /></div>
+            <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">From</label><Input type="date" value={payFrom} onChange={e=>setPayFrom(e.target.value)} /></div>
+            <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">To</label><Input type="date" value={payTo} onChange={e=>setPayTo(e.target.value)} /></div>
+            <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Status</label><select className="h-10 w-full rounded-lg border border-border bg-white px-3 text-sm" value={payStatusFilter} onChange={e=>setPayStatusFilter(e.target.value)}><option value="">All statuses</option>{["INITIATED","PROCESSING","SUCCEEDED","FAILED","CANCELLED","REFUNDED","PARTIALLY_REFUNDED"].map(v=><option key={v} value={v}>{v}</option>)}</select></div>
+            <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Source</label><select className="h-10 w-full rounded-lg border border-border bg-white px-3 text-sm" value={paySourceFilter} onChange={e=>setPaySourceFilter(e.target.value)}><option value="">All sources</option><option value="ORDER">ORDER</option><option value="PRODUCT_ORDER">PRODUCT_ORDER</option><option value="APPOINTMENT_BOOKING">APPOINTMENT_BOOKING</option></select></div>
+            <div className="sm:col-span-2 xl:col-span-2"><Button variant="outline" onClick={()=>{setPayPage(1); void load();}}>Apply filters</Button></div>
+          </div>
+
+          {paymentDetail ? <div className="rounded-xl border border-border bg-slate-50 p-4 space-y-2"><div className="flex items-center justify-between gap-3"><h3 className="font-semibold text-navy">Payment detail</h3><Button size="sm" variant="outline" onClick={()=>setPaymentDetail(null)}>Close</Button></div><div className="flex flex-wrap items-center gap-2"><p className="text-sm font-medium text-navy">{money(paymentDetail.amountCents,paymentDetail.currency)}</p><StatusPill status={paymentDetail.status} /></div><p className="text-xs text-muted-foreground">ID: <span className="font-mono text-foreground">{paymentDetail.id}</span></p><p className="text-xs text-muted-foreground">Source: {paymentDetail.order?.orderNumber ?? paymentDetail.productOrder?.orderNumber ?? paymentDetail.appointmentBooking?.bookingNumber ?? "Unknown"} · Provider: {paymentDetail.provider}</p><p className="text-xs text-muted-foreground">Created: {new Date(paymentDetail.createdAt).toLocaleString()}</p><p className="text-xs text-muted-foreground">Refunds: {paymentDetail.refunds?.length ? paymentDetail.refunds.map(r=>`${money(r.amountCents,paymentDetail.currency)} (${r.status})`).join(", ") : "None"}</p></div> : null}
+
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] text-sm">
+              <thead><tr className="border-b border-border text-left text-xs uppercase tracking-[0.12em] text-muted-foreground"><th className="py-3 pr-4 font-semibold">Payment</th><th className="py-3 pr-4 font-semibold">Source</th><th className="py-3 pr-4 font-semibold">Provider</th><th className="py-3 pr-4 font-semibold">Created</th><th className="py-3 pr-4 font-semibold">Status</th><th className="py-3 text-right font-semibold">Action</th></tr></thead>
+              <tbody>
+                {payments.length===0 ? <tr><td colSpan={6} className="py-10 text-center text-sm text-muted-foreground">No payments found.</td></tr> : payments.map(p=>(
+                  <tr key={p.id} className="border-b border-border/70 align-top last:border-0">
+                    <td className="py-4 pr-4"><p className="font-medium text-navy">{money(p.amountCents,p.currency)}</p><p className="mt-1 text-xs text-muted-foreground font-mono">{p.id.slice(0,8)}</p>{p.refunds?.length ? <p className="mt-1 text-xs text-amber-700">Refunds: {p.refunds.map(r=>r.status).join(", ")}</p> : null}</td>
+                    <td className="py-4 pr-4 text-muted-foreground">{p.order?.orderNumber ?? p.productOrder?.orderNumber ?? p.appointmentBooking?.bookingNumber ?? "Unknown"}</td>
+                    <td className="py-4 pr-4 text-muted-foreground">{p.provider}</td>
+                    <td className="py-4 pr-4 text-muted-foreground">{new Date(p.createdAt).toLocaleString()}</td>
+                    <td className="py-4 pr-4"><StatusPill status={p.status} /></td>
+                    <td className="py-4 text-right"><Button size="sm" variant="outline" onClick={()=>setPaymentDetail(p)}>View</Button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
+            <Button size="sm" variant="outline" disabled={payPage<=1} onClick={()=>setPayPage(p=>Math.max(1,p-1))}>Previous</Button>
+            <span className="text-sm text-muted-foreground">Page {payPage} / {Math.max(1, Math.ceil(payTotal/10))} ({payTotal} total)</span>
+            <Button size="sm" variant="outline" disabled={payPage>=Math.max(1,Math.ceil(payTotal/10))} onClick={()=>setPayPage(p=>p+1)}>Next</Button>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

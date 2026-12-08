@@ -20,9 +20,9 @@ export default function FreelancerDashboardPage(): ReactNode {
       <div className="space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Freelancer</p>
-            <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy">Freelancer workspace</h1>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Manage services, bookings, proposals, contracts, orders, and earnings.</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Freelancer</p>
+            <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Freelancer workspace</h1>
+            <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Manage services, bookings, proposals, contracts, orders, and earnings.</p>
           </div>
           <Button asChild><Link href="/dashboard/freelancer/services/new">Create service</Link></Button>
         </div>
@@ -35,7 +35,7 @@ export default function FreelancerDashboardPage(): ReactNode {
             <Button variant="outline" asChild><Link href="/dashboard/freelancer/proposals">My proposals</Link></Button>
           </CardContent>
         </Card>
-        <div><h2 className="text-xl font-semibold text-navy">Your areas</h2><div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{links.map((item)=>(<Link key={item.href} href={item.href} className="group rounded-2xl border border-border bg-card p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md"><p className="font-semibold text-navy group-hover:text-electric-blue">{item.label}</p><p className="mt-1.5 text-sm leading-6 text-muted-foreground">{item.desc}</p></Link>))}</div></div>
+        <div><h2 className="text-xl font-semibold text-navy">Your areas</h2><p className="mt-1 text-sm text-muted-foreground">Open a workspace area to manage your work.</p><div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{links.map((item)=>(<Link key={item.href} href={item.href} className="group rounded-2xl border border-border bg-card p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md"><p className="font-semibold text-navy group-hover:text-electric-blue">{item.label}</p><p className="mt-1.5 text-sm leading-6 text-muted-foreground">{item.desc}</p></Link>))}</div></div>
       </div>
     </RequireAuth>
   );

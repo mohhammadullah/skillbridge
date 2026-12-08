@@ -27,15 +27,15 @@ export default function ProjectDetailPage() {
       {!loading && !error && project ? <>
       <Card><CardContent className="p-6 sm:p-8 space-y-4">
         <div>
-          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Project</p>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy">{project.title}</h1>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Project</p>
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">{project.title}</h1>
           <div className="mt-3 flex flex-wrap gap-2 text-xs">
             <span className="rounded-full bg-muted px-2.5 py-1 font-medium text-muted-foreground">{project.budgetType}</span>
             <span className="rounded-full bg-muted px-2.5 py-1 font-medium text-muted-foreground">{project.status}</span>
             <span className="rounded-full bg-muted px-2.5 py-1 font-medium text-muted-foreground">{project.experienceLevel}</span>
           </div>
         </div>
-        <p className="text-sm text-muted-foreground">{money(project.budgetMinCents, project.currency)} - {money(project.budgetMaxCents, project.currency)} {project.currency} A� by {project.owner.name ?? "Client"}</p>
+        <p className="text-sm text-muted-foreground">{money(project.budgetMinCents, project.currency)} - {money(project.budgetMaxCents, project.currency)} {project.currency} · by {project.owner.name ?? "Client"}</p>
         <p className="text-sm leading-7 text-muted-foreground whitespace-pre-line">{project.description}</p>
         {project.requiredSkills?.length ? <p className="text-sm text-muted-foreground"><span className="font-medium text-foreground">Skills:</span> {project.requiredSkills.join(", ")}</p> : null}
       </CardContent></Card>

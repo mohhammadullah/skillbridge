@@ -50,36 +50,47 @@ export default function CategoryPage(): React.JSX.Element {
   return (
     <main className="min-h-screen bg-background">
       <SiteHeader />
-      <div className="container-page py-8">
-        <div className="mb-8 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-          <div>
-            <p className="text-electric-blue text-sm font-semibold uppercase tracking-[0.18em]">Category</p>
-            <h1 className="text-navy mt-2 text-4xl font-bold tracking-tight">{category?.name ?? "Services"}</h1>
-            <p className="text-muted-foreground mt-2 max-w-2xl text-sm leading-6">{category?.description ?? "Browse approved services in this category."}</p>
+      <div className="container-page py-8 sm:py-10 space-y-6">
+        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          <Link href="/services" className="hover:text-navy">Services</Link><span>/</span><span className="text-foreground">{category?.name ?? "Category"}</span>
+        </div>
+
+        <div className="rounded-2xl border border-border bg-white p-6 sm:p-8">
+          <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+            <div>
+              <p className="section-kicker">Category</p>
+              <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">{category?.name ?? "Services"}</h1>
+              <p className="section-desc">{category?.description ?? "Browse approved services in this category."}</p>
+            </div>
+            <div className="flex gap-2">
+              <Button variant="outline" asChild><Link href="/services">All services</Link></Button>
+            </div>
           </div>
-          <Button variant="outline" asChild><Link href="/services">All services</Link></Button>
         </div>
 
         {error && !loading && !category ? (
-          <Card><CardContent className="space-y-4 py-10 text-center"><p className="text-lg font-semibold text-navy">Category unavailable</p><p className="text-sm text-muted-foreground">{error}</p><div><Button variant="outline" asChild><Link href="/services">Browse services</Link></Button></div></CardContent></Card>
+          <Card><CardContent className="space-y-4 py-12 text-center"><p className="text-lg font-semibold text-navy">Category unavailable</p><p className="text-sm text-muted-foreground">{error}</p><div><Button variant="outline" asChild><Link href="/services">Browse services</Link></Button></div></CardContent></Card>
         ) : null}
         {error && !loading && category ? <Alert variant="destructive">{error}</Alert> : null}
 
         {loading ? (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="bg-card animate-pulse rounded-xl border"><div className="bg-muted aspect-[16/9]" /><div className="space-y-3 p-5"><div className="bg-muted h-4 w-2/3 rounded" /><div className="bg-muted h-4 w-full rounded" /></div></div>
+              <div key={i} className="animate-pulse rounded-2xl border bg-card overflow-hidden"><div className="aspect-[16/10] bg-muted" /><div className="space-y-3 p-5"><div className="h-3 w-24 rounded bg-muted" /><div className="h-5 w-2/3 rounded bg-muted" /><div className="h-4 w-full rounded bg-muted" /></div></div>
             ))}
           </div>
         ) : null}
 
         {!loading && data && data.items.length === 0 ? (
-          <Card><CardContent className="py-14 text-center"><p className="text-navy text-lg font-semibold">No services in this category yet</p><p className="text-muted-foreground mt-2 text-sm">Approved services will appear here as freelancers publish them.</p></CardContent></Card>
+          <Card><CardContent className="py-14 text-center"><p className="text-lg font-semibold text-navy">No services in this category yet</p><p className="mt-2 text-sm text-muted-foreground">Approved services will appear here as freelancers publish them.</p><div className="mt-5"><Button variant="outline" asChild><Link href="/services">Browse all services</Link></Button></div></CardContent></Card>
         ) : null}
 
         {!loading && data && data.items.length > 0 ? (
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {data.items.map((service) => <ServiceCard key={service.id} service={service} />)}
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">{data.meta.total} service{data.meta.total === 1 ? "" : "s"} in this category</p>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {data.items.map((service) => <ServiceCard key={service.id} service={service} />)}
+            </div>
           </div>
         ) : null}
       </div>

@@ -22,8 +22,8 @@ export default function CustomerDashboardPage(): ReactNode {
     <RequireAuth roles={["CUSTOMER", "ADMIN"]}>
       <div className="space-y-6">
         <div>
-          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Customer</p>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy">Customer workspace</h1>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Customer</p>
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Customer workspace</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
             Manage bookings, orders, appointments, purchases, payments, and account activity from one place.
           </p>

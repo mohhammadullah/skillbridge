@@ -3,11 +3,14 @@ import { useEffect, useState } from "react";
 import { RequireAuth } from "@/components/auth/require-auth";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 type Rule = { dayOfWeek: number; startTime: string; endTime: string; isEnabled: boolean };
+type AvailabilityResponse = { availability?: { timezone?: string; slotDurationMinutes?: number; bufferMinutes?: number; weeklyRules?: Rule[] }; exceptions?: Array<{ id: string; date: string; reason?: string | null }> };
+type BookingItem = { id: string; status: string; startAt: string; service: { title: string }; customer: { name: string | null } };
+type BookingsResponse = { items?: BookingItem[] };
 const DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
 
 export default function AvailabilityPage() {
@@ -27,24 +30,25 @@ export default function AvailabilityPage() {
         fetch("/api/booking/availability/me", { cache: "no-store" }),
         fetch("/api/booking/bookings/me?limit=20", { cache: "no-store" }),
       ]);
-      const d = await r.json();
-      if (r.ok && d.availability) {
-        setTimezone(d.availability.timezone ?? "Asia/Dhaka");
-        setSlotDurationMinutes(d.availability.slotDurationMinutes ?? 60);
-        setBufferMinutes(d.availability.bufferMinutes ?? 0);
-        if (Array.isArray(d.availability.weeklyRules) && d.availability.weeklyRules.length > 0) {
-          const byDay = new Map(d.availability.weeklyRules.map((r: Rule) => [r.dayOfWeek, r]));
-          setRules(DAYS.map((_,i)=> (byDay.get(i) as Rule) ?? { dayOfWeek:i, startTime:"09:00", endTime:"17:00", isEnabled:false }));
+      const d = (await r.json().catch(()=>null)) as AvailabilityResponse | null;
+      if (r.ok && d?.availability) {
+        const av = d.availability;
+        setTimezone(av.timezone ?? "Asia/Dhaka");
+        setSlotDurationMinutes(av.slotDurationMinutes ?? 60);
+        setBufferMinutes(av.bufferMinutes ?? 0);
+        if (Array.isArray(av.weeklyRules) && av.weeklyRules.length > 0) {
+          const byDay = new Map(av.weeklyRules.map((rule) => [rule.dayOfWeek, rule]));
+          setRules(DAYS.map((_,i)=> byDay.get(i) ?? { dayOfWeek:i, startTime:"09:00", endTime:"17:00", isEnabled:false }));
         }
-        setExceptions((d.exceptions ?? []).map((e: { id: string; date: string; reason?: string | null }) => ({ id: e.id, date: String(e.date).slice(0, 10), reason: e.reason ?? null })));
+        setExceptions((d.exceptions ?? []).map((e) => ({ id: e.id, date: String(e.date).slice(0, 10), reason: e.reason ?? null })));
       }
-      const bd = await br.json().catch(() => ({}));
-      if (br.ok && Array.isArray(bd.items)) {
+      const bd = (await br.json().catch(() => null)) as BookingsResponse | null;
+      if (br.ok && Array.isArray(bd?.items)) {
         const now = Date.now();
-        setUpcoming(bd.items.filter((b: { startAt: string; status: string }) => new Date(b.startAt).getTime() >= now && (b.status === "REQUESTED" || b.status === "ACCEPTED")).slice(0, 8));
+        setUpcoming(bd.items.filter((b) => new Date(b.startAt).getTime() >= now && (b.status === "REQUESTED" || b.status === "ACCEPTED")).slice(0, 8));
       }
     } catch {
-      // Keep form defaults when availability has not been configured yet.
+      // Keep defaults when not configured.
     } finally {
       setLoading(false);
     }
@@ -54,8 +58,8 @@ export default function AvailabilityPage() {
   const save = async () => {
     setErr(null); setMsg(null);
     const r = await fetch("/api/booking/availability/me", { method:"PUT", headers:{"content-type":"application/json"}, body: JSON.stringify({ timezone, slotDurationMinutes, bufferMinutes, weeklyRules: rules }) });
-    const d = await r.json().catch(()=>({}));
-    if (!r.ok) { setErr(d?.message ?? "Failed to save"); return; }
+    const d = await r.json().catch(()=>null);
+    if (!r.ok) { setErr((d as {message?:string}|null)?.message ?? "Failed to save"); return; }
     setMsg("Availability saved.");
   };
 
@@ -63,18 +67,18 @@ export default function AvailabilityPage() {
     if (!exDate) return;
     setErr(null); setMsg(null);
     const r = await fetch("/api/booking/availability/exceptions", { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ date: exDate, isAvailable:false, reason: exReason || undefined }) });
-    const d = await r.json().catch(()=>({}));
-    if (!r.ok) { setErr(d?.message ?? "Failed to add exception"); return; }
+    const d = await r.json().catch(()=>null);
+    if (!r.ok) { setErr((d as {message?:string}|null)?.message ?? "Failed to add exception"); return; }
     setExDate(""); setExReason(""); await load(); setMsg("Date marked unavailable.");
   };
 
   return (
     <RequireAuth roles={["FREELANCER"]}>
       <div className="space-y-6">
-        <div><p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Freelancer</p><h1 className="mt-2 text-3xl font-bold tracking-tight text-navy">Availability settings</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">Set your weekly schedule, booking duration, buffer time, and unavailable dates.</p></div>
+        <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Freelancer</p><h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Availability settings</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Set your weekly schedule, booking duration, buffer time, and unavailable dates.</p></div>
         {err ? <Alert variant="destructive">{err}</Alert> : null}
         {msg ? <Alert>{msg}</Alert> : null}
-        <Card><CardContent className="space-y-4 p-6">
+        <Card><CardHeader><CardTitle className="text-lg">Schedule</CardTitle><CardDescription>Define when customers can book you.</CardDescription></CardHeader><CardContent className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-2"><Label>Timezone</Label><Input value={timezone} onChange={(e)=>setTimezone(e.target.value)} placeholder="Asia/Dhaka" /></div>
             <div className="space-y-2"><Label>Slot duration (minutes)</Label><Input type="number" min={15} max={480} value={slotDurationMinutes} onChange={(e)=>setSlotDurationMinutes(Number(e.target.value))} /></div>
@@ -83,8 +87,8 @@ export default function AvailabilityPage() {
           <div className="space-y-3">
             <p className="text-sm font-semibold text-navy">Weekly working hours</p>
             {rules.map((r, idx) => (
-              <div key={r.dayOfWeek} className="grid gap-2 sm:grid-cols-[140px_70px_1fr_1fr] sm:items-center">
-                <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={r.isEnabled} onChange={(e)=>{ const next=[...rules]; next[idx]={...r,isEnabled:e.target.checked}; setRules(next); }} />{DAYS[r.dayOfWeek]}</label>
+              <div key={r.dayOfWeek} className="grid gap-3 rounded-xl border border-border p-3 sm:grid-cols-[160px_80px_1fr_1fr] sm:items-center">
+                <label className="flex items-center gap-2 text-sm font-medium text-navy"><input type="checkbox" checked={r.isEnabled} onChange={(e)=>{ const next=[...rules]; next[idx]={...r,isEnabled:e.target.checked}; setRules(next); }} />{DAYS[r.dayOfWeek]}</label>
                 <span className="text-xs text-muted-foreground">{r.isEnabled ? "Open" : "Off"}</span>
                 <Input type="time" value={r.startTime} disabled={!r.isEnabled} onChange={(e)=>{ const next=[...rules]; next[idx]={...r,startTime:e.target.value}; setRules(next); }} />
                 <Input type="time" value={r.endTime} disabled={!r.isEnabled} onChange={(e)=>{ const next=[...rules]; next[idx]={...r,endTime:e.target.value}; setRules(next); }} />
@@ -94,22 +98,20 @@ export default function AvailabilityPage() {
           <Button onClick={() => void save()} disabled={loading}>{loading ? "Loading..." : "Save availability"}</Button>
         </CardContent></Card>
 
-        <Card><CardContent className="space-y-4 p-6">
-          <p className="text-sm font-semibold text-navy">Unavailable dates / exceptions</p>
+        <Card><CardHeader><CardTitle className="text-lg">Unavailable dates</CardTitle><CardDescription>Block specific dates when you are not available.</CardDescription></CardHeader><CardContent className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
             <Input type="date" value={exDate} onChange={(e)=>setExDate(e.target.value)} className="sm:max-w-[220px]" />
             <Input value={exReason} onChange={(e)=>setExReason(e.target.value)} placeholder="Reason (optional)" className="sm:max-w-[280px]" />
             <Button variant="outline" onClick={() => void addException()}>Mark unavailable</Button>
           </div>
-          <div className="space-y-2">{exceptions.map((ex)=>(<div key={ex.id} className="text-sm text-muted-foreground">{ex.date}{ex.reason ? ` — ${ex.reason}` : ""}</div>))}{exceptions.length===0 ? <p className="text-sm text-muted-foreground">No upcoming exceptions.</p> : null}</div>
+          <div className="space-y-2">{exceptions.map((ex)=>(<div key={ex.id} className="rounded-lg border border-border bg-slate-50 px-3 py-2 text-sm text-muted-foreground">{ex.date}{ex.reason ? ` — ${ex.reason}` : ""}</div>))}{exceptions.length===0 ? <p className="text-sm text-muted-foreground">No upcoming exceptions.</p> : null}</div>
         </CardContent></Card>
 
-        <Card><CardContent className="space-y-3 p-6">
-          <p className="text-sm font-semibold text-navy">Upcoming bookings</p>
+        <Card><CardHeader><CardTitle className="text-lg">Upcoming bookings</CardTitle><CardDescription>Quick view of upcoming requested/accepted bookings.</CardDescription></CardHeader><CardContent className="space-y-3">
           {upcoming.length === 0 ? <p className="text-sm text-muted-foreground">No upcoming bookings.</p> : upcoming.map((b) => (
-            <div key={b.id} className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between text-sm">
+            <div key={b.id} className="flex flex-col gap-2 rounded-xl border border-border p-4 sm:flex-row sm:items-center sm:justify-between text-sm">
               <div><p className="font-medium text-navy">{b.service.title}</p><p className="text-muted-foreground">{new Date(b.startAt).toLocaleString()} · {b.customer.name ?? "Customer"}</p></div>
-              <span className="text-xs text-muted-foreground">{b.status}</span>
+              <span className="inline-flex w-fit rounded-full border border-border bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">{b.status.replaceAll("_"," ")}</span>
             </div>
           ))}
         </CardContent></Card>

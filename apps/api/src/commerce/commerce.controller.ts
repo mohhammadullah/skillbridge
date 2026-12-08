@@ -1,9 +1,11 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
+import { UserRole } from "@skillbridge/prisma";
 import type { AuthenticatedUser } from "../auth/auth.interfaces";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { AuthService } from "../auth/auth.service";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
+import { Roles } from "../auth/decorators/roles.decorator";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { RolesGuard } from "../auth/guards/roles.guard";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
@@ -24,7 +26,8 @@ export class CommerceController {
   public constructor(private readonly commerce: CommerceService, private readonly auth: AuthService) {}
 
   @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard)
-  @Post("sellers/register") @ApiOperation({ summary: "Register/get seller profile for current user" })
+  @Roles(UserRole.FREELANCER, UserRole.ADMIN)
+  @Post("sellers/register") @ApiOperation({ summary: "Register/get seller profile for current user (freelancer capability)" })
   public async registerSeller(@CurrentUser() user: AuthenticatedUser, @Body() dto: RegisterSellerDto) { const u = await this.auth.getAuthenticatedUser(user.id); return this.commerce.registerSeller(u, dto); }
 
   @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard)

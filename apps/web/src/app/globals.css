@@ -1,15 +1,15 @@
-@import "tailwindcss";
+﻿@import "tailwindcss";
 
 /* Tailwind CSS v4 theme tokens. Brand values mirror packages/constants. */
 @theme inline {
-  --color-navy: #14213d;
+  --color-navy: #0f1f3d;
   --color-electric-blue: #2563eb;
-  --color-background: #f6f8fb;
-  --color-foreground: #0f172a;
+  --color-background: #f7f9fc;
+  --color-foreground: #111827;
   --color-card: #ffffff;
-  --color-muted: #eef2f7;
-  --color-muted-foreground: #5b677a;
-  --color-border: #dbe3ee;
+  --color-muted: #f1f5f9;
+  --color-muted-foreground: #64748b;
+  --color-border: #e5eaf2;
   --color-primary: #1d4ed8;
   --color-primary-foreground: #ffffff;
   --color-ring: #2563eb;
@@ -24,13 +24,17 @@
   }
   html { scroll-behavior: smooth; }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased;
     font-feature-settings: "ss01" 1, "cv01" 1;
   }
-  ::selection { background: #dbeafe; color: #14213d; }
+  ::selection { background: #dbeafe; color: #0f1f3d; }
+  h1,h2,h3,h4 { letter-spacing: -0.02em; }
 }
 
 @layer utilities {
   .container-page { @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8; }
-  .surface { @apply bg-card border rounded-2xl shadow-sm; }
+  .surface { @apply bg-card border border-border rounded-2xl shadow-sm; }
+  .section-kicker { @apply text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue; }
+  .section-title { @apply mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl; }
+  .section-desc { @apply mt-3 max-w-2xl text-sm leading-7 text-muted-foreground sm:text-base; }
 }

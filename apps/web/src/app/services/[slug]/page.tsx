@@ -31,92 +31,94 @@ export default function ServiceDetailPage(): React.JSX.Element {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setError(null);
     void getServiceBySlug(slug)
-      .then((s) => { if (!cancelled) setService(s); })
+      .then((res) => { if (!cancelled) setService(res); })
       .catch((e: unknown) => { if (!cancelled) setError(e instanceof Error ? e.message : "Service not found"); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [slug]);
 
   if (loading) {
-    return <main className="min-h-screen bg-background"><SiteHeader /><div className="container-page py-10"><div className="animate-pulse rounded-2xl border bg-card p-8"><div className="h-8 w-2/3 rounded bg-muted" /><div className="mt-4 h-4 w-full rounded bg-muted" /><div className="mt-2 h-4 w-5/6 rounded bg-muted" /></div></div><SiteFooter /></main>;
+    return <main className="min-h-screen bg-background"><SiteHeader /><div className="container-page py-8 sm:py-10"><div className="animate-pulse space-y-4"><div className="h-4 w-40 rounded bg-muted" /><div className="h-10 w-2/3 rounded bg-muted" /><div className="aspect-[16/9] max-w-4xl rounded-2xl bg-muted" /></div></div><SiteFooter /></main>;
   }
-
   if (error || !service) {
     return (
-      <main className="min-h-screen bg-background">
-        <SiteHeader />
-        <div className="container-page py-10">
+      <main className="min-h-screen bg-background"><SiteHeader />
+        <div className="container-page py-10 space-y-4">
           <Alert variant="destructive">{error ?? "Service not found"}</Alert>
-          <div className="mt-4"><Button variant="outline" asChild><Link href="/services">Back to services</Link></Button></div>
+          <Button variant="outline" asChild><Link href="/services">Back to services</Link></Button>
         </div>
         <SiteFooter />
       </main>
     );
   }
 
+  const image = service.images[0];
   return (
     <main className="min-h-screen bg-background">
       <SiteHeader />
-      <div className="container-page py-8">
-        <div className="mb-6 flex flex-wrap items-center gap-2 text-sm">
-          <Link href="/services" className="text-muted-foreground hover:text-navy">Services</Link>
-          <span className="text-muted-foreground">/</span>
-          <Link href={`/categories/${service.category.slug}`} className="text-muted-foreground hover:text-navy">{service.category.name}</Link>
-          <span className="text-muted-foreground">/</span>
-          <span className="font-medium text-navy">{service.title}</span>
+      <div className="container-page py-8 sm:py-10">
+        <div className="mb-6 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          <Link href="/services" className="hover:text-navy">Services</Link>
+          <span>/</span>
+          <Link href={`/categories/${service.category.slug}`} className="hover:text-navy">{service.category.name}</Link>
+          <span>/</span>
+          <span className="text-foreground">{service.title}</span>
         </div>
 
-        <div className="grid gap-8 lg:grid-cols-[1.4fr_0.9fr]">
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
           <div className="space-y-6">
-            <div className="overflow-hidden rounded-2xl border bg-muted">
-              {service.images[0] ? (
-                <img src={service.images[0].url} alt={service.images[0].altText ?? service.title} className="aspect-[16/9] w-full object-cover" />
+            <div>
+              <p className="section-kicker">{service.category.name}</p>
+              <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">{service.title}</h1>
+              <div className="mt-4 flex flex-wrap gap-2 text-xs">
+                <span className="rounded-full bg-slate-100 px-3 py-1 font-medium text-slate-700">{service.type === "DIGITAL" ? "Digital" : "Physical"}</span>
+                <span className="rounded-full bg-slate-100 px-3 py-1 font-medium text-slate-700">{service.deliveryMode === "ONSITE" ? "On-site" : service.deliveryMode === "HYBRID" ? "Hybrid" : "Remote"}</span>
+                {service.locationCity ? <span className="rounded-full bg-blue-50 px-3 py-1 font-medium text-electric-blue">{service.locationCity}</span> : null}
+              </div>
+            </div>
+
+            <div className="overflow-hidden rounded-2xl border border-border bg-slate-100">
+              {image ? (
+                <img src={image.url} alt={image.altText ?? service.title} className="aspect-[16/9] w-full object-cover" />
               ) : (
-                <div className="flex aspect-[16/9] items-center justify-center bg-gradient-to-br from-navy/10 to-electric-blue/10 text-muted-foreground">No image provided</div>
+                <div className="flex aspect-[16/9] items-center justify-center bg-gradient-to-br from-slate-100 to-blue-50 text-sm text-muted-foreground">Service preview</div>
               )}
             </div>
 
-            {service.images.length > 1 ? (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                {service.images.slice(1, 5).map((img) => (
-                  <img key={img.id} src={img.url} alt={img.altText ?? service.title} className="aspect-[4/3] w-full rounded-lg border object-cover" loading="lazy" />
-                ))}
-              </div>
-            ) : null}
-
             <Card>
-              <CardContent className="p-6 sm:p-8">
-                <div className="mb-4 flex flex-wrap gap-2">
-                  <span className="rounded-full bg-navy/5 px-3 py-1 text-xs font-semibold text-navy">{service.type === "DIGITAL" ? "Digital service" : "Physical service"}</span>
-                  <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground capitalize">{service.deliveryMode.toLowerCase()}</span>
-                  <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">{service.category.name}</span>
-                </div>
-                <h1 className="text-3xl font-bold tracking-tight text-navy sm:text-4xl">{service.title}</h1>
-                <p className="mt-5 whitespace-pre-line text-sm leading-7 text-muted-foreground sm:text-base">{service.description}</p>
+              <CardContent className="p-6 sm:p-7">
+                <h2 className="text-lg font-semibold text-navy">About this service</h2>
+                <p className="mt-3 whitespace-pre-line text-sm leading-7 text-muted-foreground">{service.description}</p>
+
               </CardContent>
             </Card>
+
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Card><CardContent className="p-5"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Price</p><p className="mt-2 text-lg font-semibold text-navy">{formatPrice(service.priceCents, service.currency)}</p></CardContent></Card>
+              <Card><CardContent className="p-5"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Delivery</p><p className="mt-2 text-lg font-semibold text-navy">{service.deliveryTimeDays} day{service.deliveryTimeDays === 1 ? "" : "s"}</p></CardContent></Card>
+              <Card><CardContent className="p-5"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Location</p><p className="mt-2 text-lg font-semibold text-navy">{service.locationCity ?? "Remote / flexible"}</p></CardContent></Card>
+            </div>
           </div>
 
           <div className="space-y-4">
-            <Card className="sticky top-24">
-              <CardContent className="space-y-5 p-6">
-                <div>
-                  <p className="text-sm text-muted-foreground">Starting at</p>
-                  <p className="mt-1 text-3xl font-bold text-navy">{formatPrice(service.priceCents, service.currency)}</p>
-                </div>
-                <div className="space-y-3 border-t pt-4 text-sm">
-                  <div className="flex justify-between gap-4"><span className="text-muted-foreground">Delivery time</span><span className="font-medium text-navy">{service.deliveryTimeDays} day{service.deliveryTimeDays === 1 ? "" : "s"}</span></div>
-                  <div className="flex justify-between gap-4"><span className="text-muted-foreground">Delivery mode</span><span className="font-medium text-navy capitalize">{service.deliveryMode.toLowerCase()}</span></div>
-                  <div className="flex justify-between gap-4"><span className="text-muted-foreground">Location</span><span className="font-medium text-navy text-right">{[service.locationCity, service.locationCountry].filter(Boolean).join(", ") || "Remote / not specified"}</span></div>
-                  <div className="flex justify-between gap-4"><span className="text-muted-foreground">Freelancer</span><span className="font-medium text-navy">{service.owner.name ?? "SkillBridge freelancer"}</span></div>
-                </div>
-                {service.locationNotes ? <p className="rounded-lg bg-muted p-3 text-sm leading-6 text-muted-foreground">{service.locationNotes}</p> : null}
-                <div className="space-y-2 pt-2">
-                  <BookingPanel serviceId={service.id} />
+            <Card className="border-slate-200/80">
+              <CardContent className="p-6">
+                <p className="text-sm font-medium text-muted-foreground">Starting at</p>
+                <p className="mt-1 text-3xl font-bold tracking-tight text-navy">{formatPrice(service.priceCents, service.currency)}</p>
+                <p className="mt-2 text-sm text-muted-foreground">{service.deliveryTimeDays} day delivery · {service.type === "DIGITAL" ? "Digital service" : "Physical service"}</p>
+                <div className="mt-5 border-t border-border pt-5">
+                  <p className="text-sm font-semibold text-navy">Provider</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{service.owner.name ?? "Freelancer"}</p>
+                  <Button variant="outline" size="sm" asChild className="mt-3">
+                    <Link href={`/providers/${service.owner.id}/reviews`}>View provider reviews</Link>
+                  </Button>
                 </div>
               </CardContent>
             </Card>
+
+            <BookingPanel serviceId={service.id} />
           </div>
         </div>
       </div>

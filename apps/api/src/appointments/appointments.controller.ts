@@ -1,11 +1,12 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { AppointmentServiceStatus } from "@skillbridge/prisma";
+import { AppointmentServiceStatus, UserRole } from "@skillbridge/prisma";
 import type { AuthenticatedUser } from "../auth/auth.interfaces";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { AuthService } from "../auth/auth.service";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { Public } from "../auth/decorators/public.decorator";
+import { Roles } from "../auth/decorators/roles.decorator";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { RolesGuard } from "../auth/guards/roles.guard";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
@@ -19,6 +20,7 @@ export class AppointmentsController {
   public constructor(private readonly appointments: AppointmentsService, private readonly auth: AuthService) {}
 
   @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.FREELANCER, UserRole.ADMIN)
   @Post("appointment-providers/register")
   public async register(@CurrentUser() user: AuthenticatedUser, @Body() dto: RegisterAppointmentProviderDto) { const u = await this.auth.getAuthenticatedUser(user.id); return this.appointments.registerProvider(u, dto); }
 

@@ -26,8 +26,8 @@ export default function ProductDetail(){
       {!loading && err ? <Card><CardContent className="space-y-4 py-10 text-center"><p className="text-lg font-semibold text-navy">Product unavailable</p><p className="text-sm text-muted-foreground">{err}</p><div><Button variant="outline" asChild><Link href="/products">Back to products</Link></Button></div></CardContent></Card> : null}
       {!loading && !err && p ? <Card><CardContent className="p-6 sm:p-8 grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
         <div>
-          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Product</p>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy">{p.title}</h1>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Product</p>
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">{p.title}</h1>
           <p className="mt-3 text-sm leading-7 text-muted-foreground whitespace-pre-line">{p.description}</p>
         </div>
         <div className="rounded-2xl border bg-background p-5 space-y-4">

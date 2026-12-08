@@ -15,49 +15,54 @@ function typeLabel(type: string): string {
   return type === "DIGITAL" ? "Digital" : "Physical";
 }
 
+function modeLabel(mode: string): string {
+  if (mode === "ONSITE") return "On-site";
+  if (mode === "HYBRID") return "Hybrid";
+  return "Remote";
+}
+
 export function ServiceCard({ service }: { service: Service }): React.JSX.Element {
   const image = service.images[0];
   return (
-    <Card className="group overflow-hidden transition-shadow hover:shadow-md">
-      <div className="bg-muted relative aspect-[16/9] overflow-hidden">
+    <Card className="group overflow-hidden transition-all hover:-translate-y-0.5 hover:shadow-md">
+      <div className="bg-slate-100 relative aspect-[16/10] overflow-hidden">
         {image ? (
           <img src={image.url} alt={image.altText ?? service.title} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" loading="lazy" />
         ) : (
-          <div className="from-navy/10 to-electric-blue/10 text-muted-foreground flex h-full items-center justify-center bg-gradient-to-br text-sm">
-            No image
+          <div className="flex h-full items-center justify-center bg-gradient-to-br from-slate-100 to-blue-50 text-sm text-muted-foreground">
+            Service preview
           </div>
         )}
-        <div className="absolute left-3 top-3 flex gap-2">
-          <span className="bg-card/95 text-navy rounded-full border px-2.5 py-1 text-[11px] font-semibold shadow-sm">
+        <div className="absolute left-3 top-3 flex flex-wrap gap-2">
+          <span className="rounded-full border border-white/70 bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-navy shadow-sm">
             {typeLabel(service.type)}
           </span>
-          <span className="bg-card/95 text-muted-foreground rounded-full border px-2.5 py-1 text-[11px] font-medium shadow-sm">
-            {service.deliveryMode.toLowerCase()}
+          <span className="rounded-full border border-white/70 bg-white/95 px-2.5 py-1 text-[11px] font-medium text-slate-600 shadow-sm">
+            {modeLabel(service.deliveryMode)}
           </span>
         </div>
       </div>
       <CardHeader className="space-y-2 p-5 pb-2">
-        <p className="text-electric-blue text-xs font-semibold uppercase tracking-[0.14em]">{service.category.name}</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-electric-blue">{service.category.name}</p>
         <CardTitle className="text-lg leading-snug">
-          <Link href={`/services/${service.slug}`} className="hover:text-electric-blue transition-colors">
+          <Link href={`/services/${service.slug}`} className="transition-colors hover:text-electric-blue">
             {service.title}
           </Link>
         </CardTitle>
       </CardHeader>
       <CardContent className="p-5 pt-0">
-        <p className="text-muted-foreground line-clamp-2 text-sm leading-6">{service.description}</p>
-        <div className="mt-4 flex items-end justify-between gap-3">
+        <p className="line-clamp-2 text-sm leading-6 text-muted-foreground">{service.description}</p>
+        <div className="mt-4 flex items-end justify-between gap-3 border-t border-border/70 pt-4">
           <div>
-            <p className="text-muted-foreground text-xs">Starting at</p>
-            <p className="text-navy font-semibold">{formatPrice(service.priceCents, service.currency)}</p>
+            <p className="text-xs text-muted-foreground">Starting at</p>
+            <p className="font-semibold text-navy">{formatPrice(service.priceCents, service.currency)}</p>
           </div>
-          <div className="text-muted-foreground text-right text-xs">
+          <div className="text-right text-xs text-muted-foreground">
             <p>{service.deliveryTimeDays} day{service.deliveryTimeDays === 1 ? "" : "s"} delivery</p>
-            {service.locationCity ? <p>{service.locationCity}</p> : <p>Remote / flexible</p>}
+            <p>{service.locationCity ? service.locationCity : "Remote / flexible"}</p>
           </div>
         </div>
       </CardContent>
     </Card>
   );
 }
-

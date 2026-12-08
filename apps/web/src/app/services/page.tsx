@@ -124,16 +124,18 @@ function ServicesPageContent(): React.JSX.Element {
   return (
     <main className="min-h-screen bg-background">
       <SiteHeader />
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <div className="mb-8 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+      <div className="container-page py-8 sm:py-10">
+        <div className="mb-8 rounded-2xl border border-border bg-white p-6 sm:p-8">
+          <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
-            <p className="text-electric-blue text-sm font-semibold uppercase tracking-[0.18em]">Marketplace</p>
-            <h1 className="text-navy mt-2 text-4xl font-bold tracking-tight">Find the right service</h1>
-            <p className="text-muted-foreground mt-2 max-w-2xl text-sm leading-6">Browse trusted digital and physical services from SkillBridge freelancers.</p>
+            <p className="section-kicker">Marketplace</p>
+            <h1 className="mt-2 text-4xl font-bold tracking-tight text-navy sm:text-5xl">Find the right service</h1>
+            <p className="section-desc">Browse trusted digital and physical services from SkillBridge freelancers.</p>
           </div>
           <div className="flex gap-2">
             <Button variant="outline" asChild><Link href="/">Home</Link></Button>
             <Button asChild><Link href="/register">Join SkillBridge</Link></Button>
+          </div>
           </div>
         </div>
 
@@ -147,14 +149,14 @@ function ServicesPageContent(): React.JSX.Element {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="category">Category</Label>
-                  <select id="category" className="border-input bg-card flex h-10 w-full rounded-md border px-3 text-sm" value={category} onChange={(e) => setCategory(e.target.value)}>
+                  <select id="category" className="flex h-10 w-full rounded-lg border border-border bg-white px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" value={category} onChange={(e) => setCategory(e.target.value)}>
                     <option value="">All categories</option>
                     {categories.map((c) => <option key={c.id} value={c.slug}>{c.name}</option>)}
                   </select>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="type">Service type</Label>
-                  <select id="type" className="border-input bg-card flex h-10 w-full rounded-md border px-3 text-sm" value={type} onChange={(e) => setType(e.target.value)}>
+                  <select id="type" className="flex h-10 w-full rounded-lg border border-border bg-white px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" value={type} onChange={(e) => setType(e.target.value)}>
                     <option value="">All types</option>
                     <option value="DIGITAL">Digital</option>
                     <option value="PHYSICAL">Physical</option>
@@ -162,7 +164,7 @@ function ServicesPageContent(): React.JSX.Element {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="deliveryMode">Delivery mode</Label>
-                  <select id="deliveryMode" className="border-input bg-card flex h-10 w-full rounded-md border px-3 text-sm" value={deliveryMode} onChange={(e) => setDeliveryMode(e.target.value)}>
+                  <select id="deliveryMode" className="flex h-10 w-full rounded-lg border border-border bg-white px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" value={deliveryMode} onChange={(e) => setDeliveryMode(e.target.value)}>
                     <option value="">Any mode</option>
                     <option value="REMOTE">Remote</option>
                     <option value="ONSITE">On-site</option>
@@ -185,7 +187,7 @@ function ServicesPageContent(): React.JSX.Element {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="sort">Sort by</Label>
-                  <select id="sort" className="border-input bg-card flex h-10 w-full rounded-md border px-3 text-sm" value={sort} onChange={(e) => setSort(e.target.value)}>
+                  <select id="sort" className="flex h-10 w-full rounded-lg border border-border bg-white px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" value={sort} onChange={(e) => setSort(e.target.value)}>
                     <option value="newest">Newest</option>
                     <option value="price_asc">Price: low to high</option>
                     <option value="price_desc">Price: high to low</option>

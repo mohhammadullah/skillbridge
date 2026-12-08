@@ -57,29 +57,32 @@ export default function MyServicesPage(): React.JSX.Element {
       <div className="space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Freelancer</p>
-            <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy">My services</h1>
-            <p className="mt-2 text-sm leading-6 text-muted-foreground">Create and manage your service listings. New or edited services require admin approval before becoming public.</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Freelancer</p>
+            <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">My services</h1>
+            <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Create and manage your service listings. New or edited services require admin approval before becoming public.</p>
           </div>
-          <Button asChild><Link href="/dashboard/freelancer/services/new">Create service</Link></Button>
+          <div className="flex items-center gap-3">
+            <div className="rounded-xl border border-border bg-white px-4 py-3 text-sm"><span className="text-muted-foreground">Total: </span><span className="font-semibold text-navy">{items.length}</span></div>
+            <Button asChild><Link href="/dashboard/freelancer/services/new">Create service</Link></Button>
+          </div>
         </div>
         {error ? <Alert variant="destructive">{error}</Alert> : null}
-        {loading ? <div className="text-sm text-muted-foreground">Loading services...</div> : null}
+        {loading ? <div className="space-y-3">{Array.from({length:3}).map((_,i)=><div key={i} className="h-24 animate-pulse rounded-2xl border bg-card" />)}</div> : null}
         {!loading && items.length === 0 ? (
-          <Card><CardContent className="py-12 text-center"><p className="font-semibold text-navy">No services yet</p><p className="mt-2 text-sm text-muted-foreground">Create your first service to start reaching customers.</p></CardContent></Card>
+          <Card><CardContent className="py-14 text-center"><p className="font-semibold text-navy">No services yet</p><p className="mt-2 text-sm text-muted-foreground">Create your first service to start reaching customers.</p><div className="mt-5"><Button asChild><Link href="/dashboard/freelancer/services/new">Create service</Link></Button></div></CardContent></Card>
         ) : null}
         <div className="space-y-3">
           {items.map((service) => (
             <Card key={service.id}>
-              <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+              <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-semibold text-navy">{service.title}</p>
-                    <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${statusBadge(service.status)}`}>{service.status.replaceAll("_", " ")}</span>
+                    <span className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${statusBadge(service.status)}`}>{service.status.replaceAll("_", " ")}</span>
                   </div>
                   <p className="mt-1 text-sm text-muted-foreground">{service.category.name} · {service.type.toLowerCase()} · {service.currency} {(service.priceCents / 100).toFixed(2)}</p>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-2 shrink-0">
                   {service.status === "APPROVED" ? <Button variant="outline" size="sm" asChild><Link href={`/services/${service.slug}`}>View</Link></Button> : null}
                   <Button variant="outline" size="sm" asChild><Link href={`/dashboard/freelancer/services/${service.id}/edit`}>Edit</Link></Button>
                   <Button variant="outline" size="sm" disabled={busyId === service.id} onClick={() => void onDelete(service.id)}>{busyId === service.id ? "Deleting..." : "Delete"}</Button>
