@@ -143,3 +143,27 @@ Branch: `main` (local working copy)
 - Authenticated production/local role workflows: BLOCKED (no private credentials provided; no bypass).
 - Payment sandbox end-to-end: BLOCKED (no sandbox credentials/callback/IPN test setup; no real financial actions).
 - Vercel/Render deployed-commit logs: BLOCKED (no platform access).
+
+## Last verification pass (2026-12-08)
+
+### Live production browser pass (browse tool, read-only)
+- Routes checked on https://skillbridge-eight-umber.vercel.app: /, /services, /products, /projects, /appointments, /local, /login, /register, /terms, /privacy, /categories/design-creative, /services/personal-fitness-coaching-plan-4-weeks, /dashboard, /dashboard/admin, /this-route-should-404
+- Result: all rendered; no 500/application error text; no broken images detected (naturalWidth==0 count 0 on sampled pages); no horizontal overflow detected (scrollWidth-clientWidth==0) at default desktop viewport.
+- Console/network errors (errorsOnly): 1 total - expected 404 resource load for intentional /this-route-should-404 test route only. No other console errors captured.
+
+### Deployment status (limited)
+- Vercel CLI (vercel ls --limit 1): shows latest Production deployment Ready (non-secret summary). Commit SHA not shown by captured output; dashboard confirmation still recommended.
+- Render deploy status/log/commit: BLOCKED (no Render CLI/dashboard access).
+- Live smoke still PASS (health/ready/home/login).
+
+### Playwright
+- Playwright package version available via npx (1.65.2). Full Playwright browser viewport automation not executed in this pass due environment/browser install friction; browse-tool live checks used instead (read-only).
+
+### Tests (safe, rerun/confirmed)
+- Web typecheck/lint/build: PASS
+- API typecheck/lint/build: PASS (lint warnings pre-existing)
+- API integration suite: PASS 22/22
+
+### Authenticated/payment blockers remain
+- Authenticated Customer/Freelancer/Seller/Provider/Admin workflows: BLOCKED (private login required).
+- Stripe/SSLCommerz sandbox end-to-end: BLOCKED (sandbox credentials/callback/IPN needed; no real financial actions).
