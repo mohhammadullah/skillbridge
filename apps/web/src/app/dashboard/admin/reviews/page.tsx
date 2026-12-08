@@ -31,16 +31,16 @@ export default function AdminReviewsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-electric-blue text-sm font-semibold uppercase tracking-[0.18em]">Admin</p>
-        <h1 className="text-navy mt-2 text-3xl font-bold tracking-tight">Review Moderation</h1>
-        <p className="text-muted-foreground mt-2 text-sm">Moderate published reviews. Only admins can change visibility.</p>
+        <p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Admin</p>
+        <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy">Review moderation</h1>
+        <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Moderate published reviews. Only admins can change visibility.</p>
       </div>
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       <div className="space-y-3">
         {items.map((r) => (
-          <Card key={r.id}><CardContent className="p-5 flex items-start justify-between gap-4"><div><p className="text-navy font-semibold">{r.reviewer.name ?? "Reviewer"} → {r.reviewee.name ?? "Provider"} · {r.rating}/5</p><p className="text-muted-foreground text-xs mt-1">Order {r.order.orderNumber} · {r.status} · {new Date(r.createdAt).toLocaleString()}</p>{r.comment ? <p className="mt-2 text-sm">{r.comment}</p> : null}</div><div className="flex gap-2">{r.status !== "HIDDEN" ? <Button size="sm" variant="outline" onClick={() => void moderate(r.id, "HIDDEN")}>Hide</Button> : null}{r.status !== "PUBLISHED" ? <Button size="sm" onClick={() => void moderate(r.id, "PUBLISHED")}>Publish</Button> : null}</div></CardContent></Card>
+          <Card key={r.id}><CardContent className="p-5 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="font-semibold text-navy">{r.reviewer.name ?? "Reviewer"} → {r.reviewee.name ?? "Provider"}</p><span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">{r.rating}/5</span><span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">{r.status}</span></div><p className="mt-1 text-xs text-muted-foreground">Order {r.order.orderNumber} · {new Date(r.createdAt).toLocaleString()}</p>{r.comment ? <p className="mt-2 text-sm leading-6 text-muted-foreground whitespace-pre-line">{r.comment}</p> : null}</div><div className="flex gap-2 shrink-0">{r.status !== "HIDDEN" ? <Button size="sm" variant="outline" onClick={() => void moderate(r.id, "HIDDEN")}>Hide</Button> : null}{r.status !== "PUBLISHED" ? <Button size="sm" onClick={() => void moderate(r.id, "PUBLISHED")}>Publish</Button> : null}</div></CardContent></Card>
         ))}
-        {items.length === 0 ? <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">No reviews found.</CardContent></Card> : null}
+        {items.length === 0 ? <Card><CardContent className="py-12 text-center text-sm text-muted-foreground">No reviews found.</CardContent></Card> : null}
       </div>
     </div>
   );

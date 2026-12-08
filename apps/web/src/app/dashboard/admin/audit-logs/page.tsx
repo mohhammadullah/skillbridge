@@ -35,21 +35,21 @@ export default function AdminAuditLogsPage() {
 
   return (
     <div className="space-y-6">
-      <div><p className="text-electric-blue text-sm font-semibold uppercase tracking-[0.18em]">Admin</p><h1 className="text-navy mt-2 text-3xl font-bold tracking-tight">Audit Logs</h1><p className="text-muted-foreground mt-2 text-sm">Immutable admin action history. Sensitive fields are sanitized server-side.</p></div>
+      <div><p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Admin</p><h1 className="mt-2 text-3xl font-bold tracking-tight text-navy">Audit logs</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Immutable admin action history. Sensitive fields are sanitized server-side.</p></div>
       {error ? <Alert variant="destructive">{error}</Alert> : null}
-      <Card><CardContent className="p-4 flex gap-2 flex-wrap items-end">
-        <div><label className="text-xs text-muted-foreground">Action</label><Input value={action} onChange={(e) => setAction(e.target.value)} placeholder="e.g. REPORT_MODERATED" /></div>
-        <div><label className="text-xs text-muted-foreground">Entity type</label><Input value={entityType} onChange={(e) => setEntityType(e.target.value)} placeholder="e.g. DISPUTE" /></div>
+      <Card><CardContent className="p-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+        <div className="space-y-1"><label className="text-xs text-muted-foreground">Action</label><Input value={action} onChange={(e) => setAction(e.target.value)} placeholder="e.g. REPORT_MODERATED" /></div>
+        <div className="space-y-1"><label className="text-xs text-muted-foreground">Entity type</label><Input value={entityType} onChange={(e) => setEntityType(e.target.value)} placeholder="e.g. DISPUTE" /></div>
         <Button onClick={() => void load(1)}>Filter</Button>
       </CardContent></Card>
       <div className="space-y-3">{items.map((l) => (
         <Card key={l.id}><CardContent className="p-4 space-y-1">
-          <p className="text-navy font-semibold">{l.action} · {l.entityType}</p>
-          <p className="text-xs text-muted-foreground">{new Date(l.createdAt).toLocaleString()} · Actor: {l.actor?.name ?? l.actor?.email ?? "Unknown"} · Entity: {l.entityId}</p>
-          <p className="text-sm">{l.summary}</p>
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between"><p className="font-semibold text-navy">{l.action} · {l.entityType}</p><span className="text-xs text-muted-foreground">{new Date(l.createdAt).toLocaleString()}</span></div>
+          <p className="text-xs text-muted-foreground">Actor: {l.actor?.name ?? l.actor?.email ?? "Unknown"} · Entity: <span className="font-mono">{l.entityId}</span></p>
+          <p className="text-sm text-muted-foreground">{l.summary}</p>
         </CardContent></Card>
-      ))}{items.length===0 ? <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">No audit logs found.</CardContent></Card> : null}</div>
-      <div className="flex gap-2 items-center"><Button variant="outline" disabled={page<=1} onClick={() => void load(page-1)}>Prev</Button><span className="text-sm text-muted-foreground">Page {page} · {total} total</span><Button variant="outline" disabled={page*20>=total} onClick={() => void load(page+1)}>Next</Button></div>
+      ))}{items.length===0 ? <Card><CardContent className="py-12 text-center text-sm text-muted-foreground">No audit logs found.</CardContent></Card> : null}</div>
+      <div className="flex flex-wrap gap-2 items-center"><Button variant="outline" disabled={page<=1} onClick={() => void load(page-1)}>Prev</Button><span className="text-sm text-muted-foreground">Page {page} · {total} total</span><Button variant="outline" disabled={page*20>=total} onClick={() => void load(page+1)}>Next</Button></div>
     </div>
   );
 }

@@ -18,13 +18,13 @@ export default function FreelancerBookingsPage() {
   return (
     <RequireAuth roles={["FREELANCER", "ADMIN"]}>
       <div className="space-y-6">
-        <div><p className="text-electric-blue text-sm font-semibold uppercase tracking-[0.18em]">Freelancer</p><h1 className="text-navy mt-2 text-3xl font-bold tracking-tight">Booking requests</h1><p className="text-muted-foreground mt-2 text-sm">Review requests, manage upcoming bookings, and track history.</p></div>
+        <div><p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Freelancer</p><h1 className="mt-2 text-3xl font-bold tracking-tight text-navy">Booking requests</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">Review requests, manage upcoming bookings, and track history.</p></div>
         {error ? <Alert variant="destructive">{error}</Alert> : null}
-        {loading ? <p className="text-muted-foreground text-sm">Loading...</p> : null}
-        {!loading && items.length === 0 ? <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">No bookings yet.</CardContent></Card> : null}
+        {loading ? <p className="text-sm text-muted-foreground">Loading bookings...</p> : null}
+        {!loading && items.length === 0 ? <Card><CardContent className="py-12 text-center text-sm text-muted-foreground">No bookings yet.</CardContent></Card> : null}
         <div className="space-y-3">{items.map((b) => (
           <Card key={b.id}><CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
-            <div><p className="text-navy font-semibold">{b.service.title}</p><p className="text-muted-foreground text-sm">{new Date(b.startAt).toLocaleString()} · {b.status} · {b.customer.name ?? "Customer"}</p>{b.customerNotes ? <p className="text-muted-foreground mt-1 text-sm">{b.customerNotes}</p> : null}</div>
+            <div><p className="font-semibold text-navy">{b.service.title}</p><p className="mt-1 text-sm text-muted-foreground">{new Date(b.startAt).toLocaleString()} · {b.status} · {b.customer.name ?? "Customer"}</p>{b.customerNotes ? <p className="mt-2 text-sm text-muted-foreground">{b.customerNotes}</p> : null}</div>
             <div className="flex flex-wrap gap-2">
               {b.status === "REQUESTED" ? <><Button size="sm" onClick={() => void act(b.id, "accept")}>Accept</Button><Button size="sm" variant="outline" onClick={() => void act(b.id, "reject")}>Reject</Button></> : null}
               {b.status === "ACCEPTED" ? <><Button size="sm" onClick={() => void act(b.id, "complete")}>Complete</Button><Button size="sm" variant="outline" onClick={() => void act(b.id, "cancel")}>Cancel</Button><Button size="sm" variant="outline" asChild><Link href={`/dashboard/freelancer/contracts/new?bookingId=${b.id}`}>Create contract</Link></Button></> : null}

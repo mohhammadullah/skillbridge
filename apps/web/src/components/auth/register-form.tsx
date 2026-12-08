@@ -86,14 +86,14 @@ export function RegisterForm(): React.JSX.Element {
         <Label htmlFor="role">I am joining as</Label>
         <select
           id="role"
-          className="border-input bg-card focus-visible:ring-ring flex h-10 w-full rounded-md border px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2"
+          className="flex h-10 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           aria-invalid={!!errors.role}
           {...register("role")}
         >
           <option value="CUSTOMER">Customer</option>
           <option value="FREELANCER">Freelancer</option>
         </select>
-        {errors.role ? <p className="text-sm text-red-600">{errors.role.message}</p> : null}
+        {errors.role ? <p className="text-sm text-red-600">{errors.role.message}</p> : <p className="text-xs text-muted-foreground">You can use marketplace features based on your account role and permissions.</p>}
       </div>
 
       <div className="space-y-2">

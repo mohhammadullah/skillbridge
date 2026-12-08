@@ -47,14 +47,14 @@ export default function AdminServicesPage(): React.JSX.Element {
     <RequireAuth roles={["ADMIN"]}>
       <div className="space-y-6">
         <div>
-          <p className="text-electric-blue text-sm font-semibold uppercase tracking-[0.18em]">Admin</p>
-          <h1 className="text-navy mt-2 text-3xl font-bold tracking-tight">Pending service moderation</h1>
-          <p className="text-muted-foreground mt-2 text-sm leading-6">Review freelancer submissions before they become publicly visible.</p>
+          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Admin</p>
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy">Pending service moderation</h1>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Review freelancer submissions before they become publicly visible.</p>
         </div>
 
         {error ? <Alert variant="destructive">{error}</Alert> : null}
-        {loading ? <p className="text-muted-foreground text-sm">Loading pending services...</p> : null}
-        {!loading && items.length === 0 ? <Card><CardContent className="py-12 text-center"><p className="text-navy font-semibold">No pending services</p><p className="text-muted-foreground mt-2 text-sm">New submissions will appear here for review.</p></CardContent></Card> : null}
+        {loading ? <p className="text-sm text-muted-foreground">Loading pending services...</p> : null}
+        {!loading && items.length === 0 ? <Card><CardContent className="py-12 text-center"><p className="font-semibold text-navy">No pending services</p><p className="mt-2 text-sm leading-6 text-muted-foreground">New submissions will appear here for review.</p></CardContent></Card> : null}
 
         <div className="space-y-4">
           {items.map((service) => (
@@ -63,13 +63,13 @@ export default function AdminServicesPage(): React.JSX.Element {
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                   <div className="min-w-0 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-navy text-lg font-semibold">{service.title}</p>
-                      <span className="bg-amber-50 text-amber-800 rounded-full border border-amber-200 px-2.5 py-0.5 text-[11px] font-medium">PENDING APPROVAL</span>
+                      <p className="text-lg font-semibold text-navy">{service.title}</p>
+                      <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800">PENDING APPROVAL</span>
                     </div>
-                    <p className="text-muted-foreground text-sm">{service.category.name} · {service.type} · {service.deliveryMode} · {service.currency} {(service.priceCents / 100).toFixed(2)}</p>
-                    <p className="text-muted-foreground text-sm">Owner: {service.owner.name ?? service.owner.id}</p>
-                    <p className="text-muted-foreground line-clamp-3 text-sm leading-6">{service.description}</p>
-                    {service.locationCity || service.locationCountry ? <p className="text-muted-foreground text-xs">Location: {[service.locationCity, service.locationCountry].filter(Boolean).join(", ")}</p> : null}
+                    <p className="text-sm text-muted-foreground">{service.category.name} · {service.type} · {service.deliveryMode} · {service.currency} {(service.priceCents / 100).toFixed(2)}</p>
+                    <p className="text-sm text-muted-foreground">Owner: {service.owner.name ?? service.owner.id}</p>
+                    <p className="line-clamp-3 text-sm leading-6 text-muted-foreground">{service.description}</p>
+                    {service.locationCity || service.locationCountry ? <p className="text-xs text-muted-foreground">Location: {[service.locationCity, service.locationCountry].filter(Boolean).join(", ")}</p> : null}
                   </div>
                   <div className="flex shrink-0 gap-2">
                     <Button size="sm" disabled={busyId === service.id} onClick={() => void act(service.id, "approve")}>{busyId === service.id ? "Working..." : "Approve"}</Button>

@@ -17,14 +17,22 @@ export default function CustomerBookingsPage() {
   return (
     <RequireAuth roles={["CUSTOMER", "ADMIN"]}>
       <div className="space-y-6">
-        <div><p className="text-electric-blue text-sm font-semibold uppercase tracking-[0.18em]">Customer</p><h1 className="text-navy mt-2 text-3xl font-bold tracking-tight">My bookings</h1><p className="text-muted-foreground mt-2 text-sm">Track requests, upcoming sessions, and history.</p></div>
+        <div>
+          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Customer</p>
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy">My bookings</h1>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">Track requests, upcoming sessions, and booking history.</p>
+        </div>
         {error ? <Alert variant="destructive">{error}</Alert> : null}
-        {loading ? <p className="text-muted-foreground text-sm">Loading...</p> : null}
-        {!loading && items.length === 0 ? <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">No bookings yet.</CardContent></Card> : null}
+        {loading ? <p className="text-sm text-muted-foreground">Loading bookings...</p> : null}
+        {!loading && items.length === 0 ? <Card><CardContent className="py-12 text-center text-sm text-muted-foreground">No bookings yet.</CardContent></Card> : null}
         <div className="space-y-3">{items.map((b) => (
           <Card key={b.id}><CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
-            <div><p className="text-navy font-semibold">{b.service.title}</p><p className="text-muted-foreground text-sm">{new Date(b.startAt).toLocaleString()} · {b.status} · {b.freelancer.name ?? "Freelancer"}</p>{b.customerNotes ? <p className="text-muted-foreground mt-1 text-sm">{b.customerNotes}</p> : null}</div>
-            <div>{(b.status === "REQUESTED" || b.status === "ACCEPTED") ? <Button variant="outline" size="sm" onClick={() => void cancel(b.id)}>Cancel</Button> : null}</div>
+            <div>
+              <p className="font-semibold text-navy">{b.service.title}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{new Date(b.startAt).toLocaleString()} · {b.status} · {b.freelancer.name ?? "Freelancer"}</p>
+              {b.customerNotes ? <p className="mt-2 text-sm text-muted-foreground">{b.customerNotes}</p> : null}
+            </div>
+            <div>{(b.status === "REQUESTED" || b.status === "ACCEPTED") ? <Button variant="outline" size="sm" onClick={() => void cancel(b.id)}>Cancel booking</Button> : null}</div>
           </CardContent></Card>
         ))}</div>
       </div>

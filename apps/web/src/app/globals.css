@@ -4,24 +4,33 @@
 @theme inline {
   --color-navy: #14213d;
   --color-electric-blue: #2563eb;
-  --color-background: #f8fafc;
+  --color-background: #f6f8fb;
   --color-foreground: #0f172a;
   --color-card: #ffffff;
-  --color-muted: #e2e8f0;
-  --color-muted-foreground: #475569;
-  --color-border: #e2e8f0;
-  --color-primary: #2563eb;
+  --color-muted: #eef2f7;
+  --color-muted-foreground: #5b677a;
+  --color-border: #dbe3ee;
+  --color-primary: #1d4ed8;
   --color-primary-foreground: #ffffff;
   --color-ring: #2563eb;
-  --radius: 0.625rem;
+  --color-success: #059669;
+  --color-warning: #d97706;
+  --radius: 0.75rem;
 }
 
 @layer base {
   * {
     @apply border-border;
   }
-
+  html { scroll-behavior: smooth; }
   body {
     @apply bg-background text-foreground;
+    font-feature-settings: "ss01" 1, "cv01" 1;
   }
+  ::selection { background: #dbeafe; color: #14213d; }
+}
+
+@layer utilities {
+  .container-page { @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8; }
+  .surface { @apply bg-card border rounded-2xl shadow-sm; }
 }

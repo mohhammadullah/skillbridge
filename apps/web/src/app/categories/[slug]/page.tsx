@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { SiteHeader } from "@/components/site-header";
+import { SiteFooter } from "@/components/site-footer";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { listCategories, listServices } from "@/lib/marketplace/client";
@@ -38,8 +40,9 @@ export default function CategoryPage(): React.JSX.Element {
   }, [slug]);
 
   return (
-    <main className="min-h-screen bg-[linear-gradient(180deg,#f8fafc_0%,#eef4ff_100%)]">
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <main className="min-h-screen bg-background">
+      <SiteHeader />
+      <div className="container-page py-8">
         <div className="mb-8 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
             <p className="text-electric-blue text-sm font-semibold uppercase tracking-[0.18em]">Category</p>
@@ -69,6 +72,7 @@ export default function CategoryPage(): React.JSX.Element {
           </div>
         ) : null}
       </div>
+      <SiteFooter />
     </main>
   );
 }

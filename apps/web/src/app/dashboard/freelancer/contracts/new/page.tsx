@@ -40,14 +40,14 @@ function NewContractForm() {
   };
   return (
     <div className="space-y-6">
-      <div><p className="text-electric-blue text-sm font-semibold uppercase tracking-[0.18em]">Freelancer</p><h1 className="text-navy mt-2 text-3xl font-bold tracking-tight">Create contract</h1><p className="text-muted-foreground mt-2 text-sm">Create a booking-based contract draft for an accepted booking.</p></div>
+      <div><p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Freelancer</p><h1 className="mt-2 text-3xl font-bold tracking-tight text-navy">Create contract</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">Create a booking-based contract draft for an accepted booking.</p></div>
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       <Card><CardContent className="grid gap-4 p-6">
         <div className="space-y-2"><Label>Booking ID (accepted booking)</Label><Input value={form.bookingId} onChange={(e)=>set("bookingId", e.target.value)} placeholder="Booking UUID" /></div>
         <div className="space-y-2"><Label>Title</Label><Input value={form.title} onChange={(e)=>set("title", e.target.value)} /></div>
-        <div className="space-y-2"><Label>Description</Label><textarea className="border-input bg-card w-full rounded-md border px-3 py-2 text-sm" rows={3} value={form.description} onChange={(e)=>set("description", e.target.value)} /></div>
-        <div className="space-y-2"><Label>Scope</Label><textarea className="border-input bg-card w-full rounded-md border px-3 py-2 text-sm" rows={3} value={form.scope} onChange={(e)=>set("scope", e.target.value)} /></div>
-        <div className="space-y-2"><Label>Deliverables (one per line)</Label><textarea className="border-input bg-card w-full rounded-md border px-3 py-2 text-sm" rows={3} value={form.deliverables} onChange={(e)=>set("deliverables", e.target.value)} /></div>
+        <div className="space-y-2"><Label>Description</Label><textarea className="min-h-[96px] w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" rows={3} value={form.description} onChange={(e)=>set("description", e.target.value)} /></div>
+        <div className="space-y-2"><Label>Scope</Label><textarea className="min-h-[96px] w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" rows={3} value={form.scope} onChange={(e)=>set("scope", e.target.value)} /></div>
+        <div className="space-y-2"><Label>Deliverables (one per line)</Label><textarea className="min-h-[96px] w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" rows={3} value={form.deliverables} onChange={(e)=>set("deliverables", e.target.value)} /></div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2"><Label>Total amount (minor units)</Label><Input type="number" value={form.totalAmountCents} onChange={(e)=>set("totalAmountCents", Number(e.target.value))} /></div>
           <div className="space-y-2"><Label>Currency</Label><Input value={form.currency} onChange={(e)=>set("currency", e.target.value)} /></div>
@@ -55,8 +55,8 @@ function NewContractForm() {
           <div className="space-y-2"><Label>Due at (ISO)</Label><Input value={form.dueAt} onChange={(e)=>set("dueAt", e.target.value)} /></div>
         </div>
         <div className="space-y-2"><Label>Revision limit</Label><Input type="number" value={form.revisionLimit} onChange={(e)=>set("revisionLimit", Number(e.target.value))} /></div>
-        <div className="space-y-2"><Label>Cancellation policy</Label><textarea className="border-input bg-card w-full rounded-md border px-3 py-2 text-sm" rows={2} value={form.cancellationPolicy} onChange={(e)=>set("cancellationPolicy", e.target.value)} /></div>
-        <div className="space-y-2"><Label>Terms</Label><textarea className="border-input bg-card w-full rounded-md border px-3 py-2 text-sm" rows={3} value={form.terms} onChange={(e)=>set("terms", e.target.value)} /></div>
+        <div className="space-y-2"><Label>Cancellation policy</Label><textarea className="min-h-[96px] w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" rows={2} value={form.cancellationPolicy} onChange={(e)=>set("cancellationPolicy", e.target.value)} /></div>
+        <div className="space-y-2"><Label>Terms</Label><textarea className="min-h-[96px] w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" rows={3} value={form.terms} onChange={(e)=>set("terms", e.target.value)} /></div>
         <Button onClick={() => void submit()} disabled={saving || !form.bookingId}>{saving ? "Creating..." : "Create draft contract"}</Button>
       </CardContent></Card>
     </div>
@@ -64,5 +64,5 @@ function NewContractForm() {
 }
 
 export default function NewContractPage() {
-  return <RequireAuth roles={["FREELANCER"]}><Suspense fallback={<p className="text-muted-foreground text-sm">Loading...</p>}><NewContractForm /></Suspense></RequireAuth>;
+  return <RequireAuth roles={["FREELANCER"]}><Suspense fallback={<p className="text-sm text-muted-foreground">Loading...</p>}><NewContractForm /></Suspense></RequireAuth>;
 }

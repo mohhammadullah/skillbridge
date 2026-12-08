@@ -57,13 +57,13 @@ export default function CustomerPaymentsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-electric-blue text-sm font-semibold uppercase tracking-[0.18em]">Finance</p>
-        <h1 className="text-navy mt-2 text-3xl font-bold tracking-tight">Payments</h1>
-        <p className="text-muted-foreground mt-2 text-sm">Payment history across orders, product orders, and appointments. Backend records only.</p>
+        <p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Customer finance</p>
+        <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy">Payments</h1>
+        <p className="mt-2 text-sm leading-6 text-muted-foreground">Payment history across orders, product orders, and appointments. Backend records only.</p>
       </div>
       {error ? <Alert variant="destructive">{error}</Alert> : null}
-      {loading ? <p className="text-muted-foreground text-sm">Loading...</p> : null}
-      {!loading && items.length === 0 ? <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">No payments yet.</CardContent></Card> : null}
+      {loading ? <p className="text-sm text-muted-foreground">Loading payments...</p> : null}
+      {!loading && items.length === 0 ? <Card><CardContent className="py-12 text-center text-sm text-muted-foreground">No payments yet.</CardContent></Card> : null}
       <div className="space-y-3">
         {items.map((p) => {
           const refunded = p.refunds.filter(r => ["SUCCEEDED","REQUESTED","PROCESSING"].includes(r.status)).reduce((s,r)=>s+r.amountCents,0);
@@ -71,22 +71,22 @@ export default function CustomerPaymentsPage() {
           return (
           <Card key={p.id}>
             <CardContent className="p-5 space-y-3">
-              <div className="flex items-start justify-between gap-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
-                  <p className="text-navy font-semibold">{title(p)}</p>
-                  <p className="text-muted-foreground mt-1 text-xs">Ref {ref(p)} · {p.provider}</p>
-                  <p className="text-muted-foreground mt-1 text-xs">Created {new Date(p.createdAt).toLocaleString()}{p.paidAt ? ` · Paid ${new Date(p.paidAt).toLocaleString()}` : ""}</p>
+                  <p className="font-semibold text-navy">{title(p)}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Ref {ref(p)} · {p.provider}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Created {new Date(p.createdAt).toLocaleString()}{p.paidAt ? ` · Paid ${new Date(p.paidAt).toLocaleString()}` : ""}</p>
                   {p.refunds.length > 0 ? <p className="mt-2 text-xs text-amber-700">Refunds: {p.refunds.map((r) => `${money(r.amountCents, p.currency)} (${r.status})`).join(", ")}</p> : null}
                 </div>
-                <div className="text-right">
-                  <p className="text-navy font-semibold">{money(p.amountCents, p.currency)}</p>
-                  <span className="mt-2 inline-flex rounded-full border px-2 py-0.5 text-xs font-semibold">{p.status}</span>
+                <div className="sm:text-right">
+                  <p className="font-semibold text-navy">{money(p.amountCents, p.currency)}</p>
+                  <span className="mt-2 inline-flex rounded-full border border-border bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">{p.status}</span>
                 </div>
               </div>
               {p.status === "SUCCEEDED" && remaining > 0 ? (
-                <div className="flex flex-wrap items-end gap-2 border-t pt-3">
-                  <div><label className="text-xs text-muted-foreground">Refund amount (minor units, remaining {remaining})</label><Input value={amount[p.id] ?? ""} onChange={(e)=>setAmount(s=>({...s,[p.id]:e.target.value}))} placeholder={String(remaining)} className="h-9 w-40" /></div>
-                  <div><label className="text-xs text-muted-foreground">Reason (optional)</label><Input value={reason[p.id] ?? ""} onChange={(e)=>setReason(s=>({...s,[p.id]:e.target.value}))} placeholder="Reason" className="h-9 w-56" /></div>
+                <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:flex-wrap sm:items-end">
+                  <div className="space-y-1"><label className="text-xs text-muted-foreground">Refund amount (minor units, remaining {remaining})</label><Input value={amount[p.id] ?? ""} onChange={(e)=>setAmount(s=>({...s,[p.id]:e.target.value}))} placeholder={String(remaining)} className="h-9 sm:w-40" /></div>
+                  <div className="space-y-1"><label className="text-xs text-muted-foreground">Reason (optional)</label><Input value={reason[p.id] ?? ""} onChange={(e)=>setReason(s=>({...s,[p.id]:e.target.value}))} placeholder="Reason" className="h-9 sm:w-56" /></div>
                   <Button size="sm" variant="outline" disabled={busy===p.id} onClick={()=>void requestRefund(p)}>{busy===p.id?"Submitting...":"Request refund"}</Button>
                 </div>
               ) : null}
@@ -96,10 +96,10 @@ export default function CustomerPaymentsPage() {
       </div>
 
       <div className="space-y-3">
-        <h2 className="text-navy text-xl font-semibold">My refund requests</h2>
-        {!loading && refunds.length === 0 ? <Card><CardContent className="py-6 text-sm text-muted-foreground">No refund requests.</CardContent></Card> : null}
+        <h2 className="text-xl font-semibold text-navy">My refund requests</h2>
+        {!loading && refunds.length === 0 ? <Card><CardContent className="py-8 text-sm text-muted-foreground">No refund requests.</CardContent></Card> : null}
         {refunds.map((r) => (
-          <Card key={r.id}><CardContent className="p-4 flex items-center justify-between gap-4"><div><p className="text-sm font-medium text-navy">{money(r.amountCents, r.currency)} · {r.status}</p><p className="text-xs text-muted-foreground">{r.reason ?? "No reason"} · {new Date(r.createdAt).toLocaleString()}</p></div><span className="text-xs text-muted-foreground">Payment {r.payment.id.slice(0,8)}</span></CardContent></Card>
+          <Card key={r.id}><CardContent className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-medium text-navy">{money(r.amountCents, r.currency)} · {r.status}</p><p className="mt-1 text-xs text-muted-foreground">{r.reason ?? "No reason"} · {new Date(r.createdAt).toLocaleString()}</p></div><span className="text-xs text-muted-foreground">Payment {r.payment.id.slice(0,8)}</span></CardContent></Card>
         ))}
       </div>
     </div>

@@ -21,7 +21,7 @@ export function AuthShell({ eyebrow, title, description, children, footer }: Aut
             </span>
             <span className="text-navy text-lg font-semibold tracking-tight">{APP.name}</span>
           </Link>
-          <p className="text-muted-foreground hidden text-sm sm:block">Trusted work, built with confidence.</p>
+          <p className="text-muted-foreground hidden text-sm sm:block">Services, products, projects, and appointments in one place.</p>
         </header>
 
         <div className="grid flex-1 items-center gap-10 py-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16">
@@ -36,7 +36,7 @@ export function AuthShell({ eyebrow, title, description, children, footer }: Aut
               </div>
               <div className="bg-card/70 rounded-2xl border p-4 shadow-sm backdrop-blur">
                 <p className="text-navy text-sm font-semibold">Built for real work</p>
-                <p className="text-muted-foreground mt-1 text-sm leading-6">A clear, professional experience for customers and freelancers.</p>
+                <p className="text-muted-foreground mt-1 text-sm leading-6">A clear, professional experience for customers, freelancers, sellers, providers, and teams.</p>
               </div>
             </div>
           </section>

@@ -57,31 +57,27 @@ export default function MyServicesPage(): React.JSX.Element {
       <div className="space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-electric-blue text-sm font-semibold uppercase tracking-[0.18em]">Freelancer</p>
-            <h1 className="text-navy mt-2 text-3xl font-bold tracking-tight">My services</h1>
-            <p className="text-muted-foreground mt-2 text-sm leading-6">Create and manage your service listings. New or edited services require admin approval before becoming public.</p>
+            <p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Freelancer</p>
+            <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy">My services</h1>
+            <p className="mt-2 text-sm leading-6 text-muted-foreground">Create and manage your service listings. New or edited services require admin approval before becoming public.</p>
           </div>
           <Button asChild><Link href="/dashboard/freelancer/services/new">Create service</Link></Button>
         </div>
-
         {error ? <Alert variant="destructive">{error}</Alert> : null}
-
-        {loading ? <div className="text-muted-foreground text-sm">Loading services...</div> : null}
-
+        {loading ? <div className="text-sm text-muted-foreground">Loading services...</div> : null}
         {!loading && items.length === 0 ? (
-          <Card><CardContent className="py-12 text-center"><p className="text-navy font-semibold">No services yet</p><p className="text-muted-foreground mt-2 text-sm">Create your first service to start reaching customers.</p></CardContent></Card>
+          <Card><CardContent className="py-12 text-center"><p className="font-semibold text-navy">No services yet</p><p className="mt-2 text-sm text-muted-foreground">Create your first service to start reaching customers.</p></CardContent></Card>
         ) : null}
-
         <div className="space-y-3">
           {items.map((service) => (
             <Card key={service.id}>
               <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-navy font-semibold">{service.title}</p>
+                    <p className="font-semibold text-navy">{service.title}</p>
                     <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${statusBadge(service.status)}`}>{service.status.replaceAll("_", " ")}</span>
                   </div>
-                  <p className="text-muted-foreground mt-1 text-sm">{service.category.name} · {service.type.toLowerCase()} · {service.currency} {(service.priceCents / 100).toFixed(2)}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{service.category.name} · {service.type.toLowerCase()} · {service.currency} {(service.priceCents / 100).toFixed(2)}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {service.status === "APPROVED" ? <Button variant="outline" size="sm" asChild><Link href={`/services/${service.slug}`}>View</Link></Button> : null}

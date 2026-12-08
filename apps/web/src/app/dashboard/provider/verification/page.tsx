@@ -5,6 +5,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 type AppRow = { id: string; type: string; status: string; fullName: string; businessName: string | null; professionalTitle: string | null; adminNote: string | null; rejectionReason: string | null; createdAt: string; submittedAt: string };
 
@@ -56,28 +57,30 @@ export default function ProviderVerificationPage() {
   const latest = items[0];
   return (
     <div className="space-y-6">
-      <div><p className="text-electric-blue text-sm font-semibold uppercase tracking-[0.18em]">Trust</p><h1 className="text-navy mt-2 text-3xl font-bold tracking-tight">Provider Verification</h1><p className="text-muted-foreground mt-2 text-sm">Apply for verification. Only admin-approved applications receive a verified badge. No sensitive identity documents are collected in this phase.</p></div>
+      <div><p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Provider</p><h1 className="mt-2 text-3xl font-bold tracking-tight text-navy">Provider verification</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">Apply for verification. Only admin-approved applications receive a verified badge. No sensitive identity documents are collected in this phase.</p></div>
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {success ? <Alert>{success}</Alert> : null}
-      {latest ? <Card><CardContent className="p-5"><p className="font-semibold text-navy">Current status: {latest.status}</p><p className="text-sm text-muted-foreground mt-1">Type: {latest.type} · Submitted {new Date(latest.submittedAt).toLocaleString()}</p>{latest.adminNote ? <p className="text-sm mt-2">Admin note: {latest.adminNote}</p> : null}{latest.rejectionReason ? <p className="text-sm mt-2">Reason: {latest.rejectionReason}</p> : null}{latest.status === "NEEDS_INFORMATION" ? <p className="text-sm mt-2 text-amber-700">You can resubmit below with updated information.</p> : null}{latest.status === "REJECTED" ? <p className="text-sm mt-2 text-amber-700">You may submit a new application after rejection.</p> : null}</CardContent></Card> : null}
-      <Card><CardContent className="p-5 space-y-3">
-        <p className="font-semibold text-navy">Submit / Resubmit application</p>
-        <select className="border rounded-md px-3 py-2 text-sm" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}><option value="FREELANCER">Freelancer</option><option value="SERVICE_PROVIDER">Service provider</option><option value="BUSINESS">Business</option></select>
-        <Input placeholder="Full name" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
-        <Input placeholder="Business name (optional)" value={form.businessName} onChange={(e) => setForm({ ...form, businessName: e.target.value })} />
-        <Input placeholder="Professional title (optional)" value={form.professionalTitle} onChange={(e) => setForm({ ...form, professionalTitle: e.target.value })} />
-        <Input placeholder="Bio (min 20 chars)" value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} />
-        <Input placeholder="Experience summary" value={form.experienceSummary} onChange={(e) => setForm({ ...form, experienceSummary: e.target.value })} />
-        <Input placeholder="Skills (comma separated)" value={form.skills} onChange={(e) => setForm({ ...form, skills: e.target.value })} />
-        <Input placeholder="Service categories (comma separated)" value={form.serviceCategories} onChange={(e) => setForm({ ...form, serviceCategories: e.target.value })} />
-        <Input placeholder="Public portfolio URL (https, optional)" value={form.portfolioUrl} onChange={(e) => setForm({ ...form, portfolioUrl: e.target.value })} />
-        <Input placeholder="Public profile URL (https, optional)" value={form.profileUrl} onChange={(e) => setForm({ ...form, profileUrl: e.target.value })} />
+      {latest ? <Card><CardContent className="p-5 space-y-2"><p className="font-semibold text-navy">Current status: {latest.status}</p><p className="text-sm text-muted-foreground">Type: {latest.type} · Submitted {new Date(latest.submittedAt).toLocaleString()}</p>{latest.adminNote ? <p className="text-sm text-muted-foreground">Admin note: {latest.adminNote}</p> : null}{latest.rejectionReason ? <p className="text-sm text-muted-foreground">Reason: {latest.rejectionReason}</p> : null}{latest.status === "NEEDS_INFORMATION" ? <p className="text-sm text-amber-700">You can resubmit below with updated information.</p> : null}{latest.status === "REJECTED" ? <p className="text-sm text-amber-700">You may submit a new application after rejection.</p> : null}</CardContent></Card> : null}
+      <Card><CardContent className="p-6 space-y-4">
+        <p className="font-semibold text-navy">Submit / resubmit application</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2"><Label>Type</Label><select className="flex h-10 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}><option value="FREELANCER">Freelancer</option><option value="SERVICE_PROVIDER">Service provider</option><option value="BUSINESS">Business</option></select></div>
+          <div className="space-y-2"><Label>Full name</Label><Input placeholder="Full name" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} /></div>
+          <div className="space-y-2"><Label>Business name (optional)</Label><Input placeholder="Business name" value={form.businessName} onChange={(e) => setForm({ ...form, businessName: e.target.value })} /></div>
+          <div className="space-y-2"><Label>Professional title (optional)</Label><Input placeholder="Professional title" value={form.professionalTitle} onChange={(e) => setForm({ ...form, professionalTitle: e.target.value })} /></div>
+          <div className="space-y-2 sm:col-span-2"><Label>Bio (min 20 chars)</Label><Input placeholder="Bio" value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} /></div>
+          <div className="space-y-2 sm:col-span-2"><Label>Experience summary</Label><Input placeholder="Experience summary" value={form.experienceSummary} onChange={(e) => setForm({ ...form, experienceSummary: e.target.value })} /></div>
+          <div className="space-y-2"><Label>Skills (comma separated)</Label><Input placeholder="Skills" value={form.skills} onChange={(e) => setForm({ ...form, skills: e.target.value })} /></div>
+          <div className="space-y-2"><Label>Service categories (comma separated)</Label><Input placeholder="Service categories" value={form.serviceCategories} onChange={(e) => setForm({ ...form, serviceCategories: e.target.value })} /></div>
+          <div className="space-y-2"><Label>Public portfolio URL (https, optional)</Label><Input placeholder="https://..." value={form.portfolioUrl} onChange={(e) => setForm({ ...form, portfolioUrl: e.target.value })} /></div>
+          <div className="space-y-2"><Label>Public profile URL (https, optional)</Label><Input placeholder="https://..." value={form.profileUrl} onChange={(e) => setForm({ ...form, profileUrl: e.target.value })} /></div>
+        </div>
         <Button onClick={() => void submit()} disabled={saving}>{saving ? "Submitting..." : "Submit application"}</Button>
       </CardContent></Card>
       <div className="space-y-3">
         <p className="font-semibold text-navy">Application history</p>
         {loading ? <p className="text-sm text-muted-foreground">Loading...</p> : null}
-        {items.map((a) => (<Card key={a.id}><CardContent className="p-4"><p className="font-medium text-navy">{a.type} · {a.status}</p><p className="text-xs text-muted-foreground mt-1">{new Date(a.createdAt).toLocaleString()}</p>{a.rejectionReason ? <p className="text-sm mt-1">Reason: {a.rejectionReason}</p> : null}</CardContent></Card>))}
+        {items.map((a) => (<Card key={a.id}><CardContent className="p-4"><p className="font-medium text-navy">{a.type} · {a.status}</p><p className="mt-1 text-xs text-muted-foreground">{new Date(a.createdAt).toLocaleString()}</p>{a.rejectionReason ? <p className="mt-1 text-sm text-muted-foreground">Reason: {a.rejectionReason}</p> : null}</CardContent></Card>))}
         {!loading && items.length === 0 ? <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">No applications yet.</CardContent></Card> : null}
       </div>
     </div>

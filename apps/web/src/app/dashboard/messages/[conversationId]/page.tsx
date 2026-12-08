@@ -188,36 +188,36 @@ export default function ConversationPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-electric-blue text-sm font-semibold uppercase tracking-[0.18em]">Conversation</p>
-          <h1 className="text-navy mt-2 text-2xl font-bold tracking-tight">{title}</h1>
-          <p className="text-muted-foreground mt-1 text-xs">{connected ? "Connected" : "Connecting / offline"}{conversation?.participants?.length ? ` · ${conversation.participants.map((p) => p.user.name ?? p.user.role).join(", ")}` : ""}</p>
+          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Conversation</p>
+          <h1 className="mt-2 text-2xl font-bold tracking-tight text-navy">{title}</h1>
+          <p className="mt-1 text-xs text-muted-foreground">{connected ? "Connected" : "Connecting / offline"}{conversation?.participants?.length ? ` · ${conversation.participants.map((p) => p.user.name ?? p.user.role).join(", ")}` : ""}</p>
         </div>
       </div>
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       <Card>
-        <CardContent className="p-0">
-          <div className="h-[55vh] overflow-y-auto p-4 space-y-3 bg-slate-50">
+        <CardContent className="p-0 overflow-hidden">
+          <div className="h-[55vh] overflow-y-auto p-4 space-y-3 bg-muted/30">
             {nextCursor ? <div className="flex justify-center"><Button variant="outline" size="sm" onClick={() => void loadOlder()} disabled={loadingOlder}>{loadingOlder ? "Loading..." : "Load older messages"}</Button></div> : null}
-            {loading ? <p className="text-muted-foreground text-sm">Loading messages...</p> : null}
-            {!loading && messages.length === 0 ? <p className="text-muted-foreground text-sm">No messages yet. Say hello.</p> : null}
+            {loading ? <p className="text-sm text-muted-foreground">Loading messages...</p> : null}
+            {!loading && messages.length === 0 ? <p className="text-sm text-muted-foreground">No messages yet. Say hello.</p> : null}
             {messages.map((m) => {
               const mine = m.senderId === user?.id;
               return (
                 <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-                  <div className={`max-w-[80%] rounded-2xl px-4 py-2 text-sm ${mine ? "bg-[#0A2540] text-white" : "bg-white border text-slate-800"}`}>
+                  <div className={`max-w-[85%] sm:max-w-[75%] rounded-2xl px-4 py-2 text-sm shadow-sm ${mine ? "bg-navy text-white" : "bg-card border border-border text-foreground"}`}>
                     {!mine ? <p className="mb-1 text-[11px] font-medium opacity-70">{m.sender.name ?? m.sender.role}</p> : null}
                     <p className="whitespace-pre-wrap break-words">{m.content}</p>
-                    <p className={`mt-1 text-[10px] ${mine ? "text-slate-300" : "text-slate-400"}`}>{new Date(m.createdAt).toLocaleString()}</p>
+                    <p className={`mt-1 text-[10px] ${mine ? "text-slate-300" : "text-muted-foreground"}`}>{new Date(m.createdAt).toLocaleString()}</p>
                   </div>
                 </div>
               );
             })}
-            {typingUser ? <p className="text-muted-foreground text-xs">Typing...</p> : null}
+            {typingUser ? <p className="text-xs text-muted-foreground">Typing...</p> : null}
             <div ref={bottomRef} />
           </div>
-          <div className="border-t p-3 flex gap-2">
+          <div className="border-t border-border p-3 flex gap-2 bg-card">
             <Input value={text} onChange={(e) => onTyping(e.target.value)} placeholder="Write a message..." onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void onSend(); } }} />
             <Button onClick={() => void onSend()} disabled={sending || !text.trim()}>{sending ? "Sending..." : "Send"}</Button>
           </div>

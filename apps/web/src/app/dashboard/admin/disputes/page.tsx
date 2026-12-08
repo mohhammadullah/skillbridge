@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useState } from "react";
 import { Alert } from "@/components/ui/alert";
@@ -32,11 +32,17 @@ export default function AdminDisputesPage() {
 
   return (
     <div className="space-y-6">
-      <div><p className="text-electric-blue text-sm font-semibold uppercase tracking-[0.18em]">Admin</p><h1 className="text-navy mt-2 text-3xl font-bold tracking-tight">Dispute Queue</h1><p className="text-muted-foreground mt-2 text-sm">Review disputes. Decisions do NOT auto-refund or mutate payment ledger; use verified Phase 8 refund workflow separately.</p></div>
+      <div><p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Admin</p><h1 className="mt-2 text-3xl font-bold tracking-tight text-navy">Dispute queue</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Review disputes. Decisions do NOT auto-refund or mutate payment ledger; use the verified refund workflow separately.</p></div>
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       <div className="space-y-3">{items.map((d) => (
-        <Card key={d.id}><CardContent className="p-5 space-y-3"><div><p className="text-navy font-semibold">Order {d.order.orderNumber} Â· {d.status}</p><p className="text-muted-foreground text-xs mt-1">{d.reason} Â· {new Date(d.createdAt).toLocaleString()}</p><p className="text-sm mt-2">{d.description}</p>{d.resolutionNote ? <p className="text-sm mt-2 text-slate-600">Resolution: {d.resolutionNote}</p> : null}</div>
-          <Input placeholder="Resolution/admin note" value={notes[d.id] ?? ""} onChange={(e) => setNotes((p) => ({ ...p, [d.id]: e.target.value }))} />
+        <Card key={d.id}><CardContent className="p-5 space-y-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+            <div><p className="font-semibold text-navy">Order {d.order.orderNumber}</p><p className="mt-1 text-xs text-muted-foreground">{d.reason} · {new Date(d.createdAt).toLocaleString()}</p></div>
+            <span className="inline-flex w-fit rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">{d.status}</span>
+          </div>
+          <p className="text-sm leading-6 text-muted-foreground whitespace-pre-line">{d.description}</p>
+          {d.resolutionNote ? <p className="text-sm text-foreground"><span className="font-medium">Resolution:</span> {d.resolutionNote}</p> : null}
+          <div className="space-y-2 border-t border-border pt-4"><label className="text-xs text-muted-foreground">Resolution/admin note</label><Input placeholder="Add note (optional unless your process requires it)" value={notes[d.id] ?? ""} onChange={(e) => setNotes((p) => ({ ...p, [d.id]: e.target.value }))} /></div>
           <div className="flex gap-2 flex-wrap">
             <Button size="sm" variant="outline" onClick={() => void act(d.id, "UNDER_REVIEW")}>Under review</Button>
             <Button size="sm" variant="outline" onClick={() => void act(d.id, "AWAITING_CUSTOMER")}>Await customer</Button>
@@ -46,8 +52,7 @@ export default function AdminDisputesPage() {
             <Button size="sm" variant="outline" onClick={() => void act(d.id, "CLOSED")}>Close</Button>
           </div>
         </CardContent></Card>
-      ))}{items.length===0 ? <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">No disputes found.</CardContent></Card> : null}</div>
+      ))}{items.length===0 ? <Card><CardContent className="py-12 text-center text-sm text-muted-foreground">No disputes found.</CardContent></Card> : null}</div>
     </div>
   );
 }
-

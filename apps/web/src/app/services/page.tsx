@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { SiteHeader } from "@/components/site-header";
+import { SiteFooter } from "@/components/site-footer";
 import { useEffect, useMemo, useState } from "react";
 import { listCategories, listServices } from "@/lib/marketplace/client";
 import type { PaginatedServices, ServiceCategory } from "@/lib/marketplace/types";
@@ -63,7 +65,8 @@ export default function ServicesPage(): React.JSX.Element {
   const activeFilters = useMemo(() => [dq, category, type, deliveryMode, dCity, dMin, dMax].filter(Boolean).length, [dq, category, type, deliveryMode, dCity, dMin, dMax]);
 
   return (
-    <main className="min-h-screen bg-[linear-gradient(180deg,#f8fafc_0%,#eef4ff_100%)]">
+    <main className="min-h-screen bg-background">
+      <SiteHeader />
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         <div className="mb-8 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
@@ -200,6 +203,7 @@ export default function ServicesPage(): React.JSX.Element {
           </section>
         </div>
       </div>
+          <SiteFooter />
     </main>
   );
 }

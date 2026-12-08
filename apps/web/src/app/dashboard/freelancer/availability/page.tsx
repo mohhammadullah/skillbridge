@@ -71,9 +71,9 @@ export default function AvailabilityPage() {
   return (
     <RequireAuth roles={["FREELANCER"]}>
       <div className="space-y-6">
-        <div><p className="text-electric-blue text-sm font-semibold uppercase tracking-[0.18em]">Freelancer</p><h1 className="text-navy mt-2 text-3xl font-bold tracking-tight">Availability settings</h1><p className="text-muted-foreground mt-2 text-sm">Set your weekly schedule, booking duration, buffer time, and unavailable dates.</p></div>
+        <div><p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Freelancer</p><h1 className="mt-2 text-3xl font-bold tracking-tight text-navy">Availability settings</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">Set your weekly schedule, booking duration, buffer time, and unavailable dates.</p></div>
         {err ? <Alert variant="destructive">{err}</Alert> : null}
-        {msg ? <Alert variant="success">{msg}</Alert> : null}
+        {msg ? <Alert>{msg}</Alert> : null}
         <Card><CardContent className="space-y-4 p-6">
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-2"><Label>Timezone</Label><Input value={timezone} onChange={(e)=>setTimezone(e.target.value)} placeholder="Asia/Dhaka" /></div>
@@ -81,11 +81,11 @@ export default function AvailabilityPage() {
             <div className="space-y-2"><Label>Buffer (minutes)</Label><Input type="number" min={0} max={240} value={bufferMinutes} onChange={(e)=>setBufferMinutes(Number(e.target.value))} /></div>
           </div>
           <div className="space-y-3">
-            <p className="text-navy text-sm font-semibold">Weekly working hours</p>
+            <p className="text-sm font-semibold text-navy">Weekly working hours</p>
             {rules.map((r, idx) => (
-              <div key={r.dayOfWeek} className="grid grid-cols-[120px_80px_1fr_1fr] items-center gap-3">
+              <div key={r.dayOfWeek} className="grid gap-2 sm:grid-cols-[140px_70px_1fr_1fr] sm:items-center">
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={r.isEnabled} onChange={(e)=>{ const next=[...rules]; next[idx]={...r,isEnabled:e.target.checked}; setRules(next); }} />{DAYS[r.dayOfWeek]}</label>
-                <span className="text-muted-foreground text-xs">{r.isEnabled ? "Open" : "Off"}</span>
+                <span className="text-xs text-muted-foreground">{r.isEnabled ? "Open" : "Off"}</span>
                 <Input type="time" value={r.startTime} disabled={!r.isEnabled} onChange={(e)=>{ const next=[...rules]; next[idx]={...r,startTime:e.target.value}; setRules(next); }} />
                 <Input type="time" value={r.endTime} disabled={!r.isEnabled} onChange={(e)=>{ const next=[...rules]; next[idx]={...r,endTime:e.target.value}; setRules(next); }} />
               </div>
@@ -95,21 +95,21 @@ export default function AvailabilityPage() {
         </CardContent></Card>
 
         <Card><CardContent className="space-y-4 p-6">
-          <p className="text-navy text-sm font-semibold">Unavailable dates / exceptions</p>
-          <div className="flex flex-wrap gap-3">
-            <Input type="date" value={exDate} onChange={(e)=>setExDate(e.target.value)} className="max-w-[220px]" />
-            <Input value={exReason} onChange={(e)=>setExReason(e.target.value)} placeholder="Reason (optional)" className="max-w-[280px]" />
+          <p className="text-sm font-semibold text-navy">Unavailable dates / exceptions</p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+            <Input type="date" value={exDate} onChange={(e)=>setExDate(e.target.value)} className="sm:max-w-[220px]" />
+            <Input value={exReason} onChange={(e)=>setExReason(e.target.value)} placeholder="Reason (optional)" className="sm:max-w-[280px]" />
             <Button variant="outline" onClick={() => void addException()}>Mark unavailable</Button>
           </div>
-          <div className="space-y-2">{exceptions.map((ex)=>(<div key={ex.id} className="text-sm text-muted-foreground">{ex.date}{ex.reason ? ` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â ${ex.reason}` : ""}</div>))}{exceptions.length===0 ? <p className="text-muted-foreground text-sm">No upcoming exceptions.</p> : null}</div>
+          <div className="space-y-2">{exceptions.map((ex)=>(<div key={ex.id} className="text-sm text-muted-foreground">{ex.date}{ex.reason ? ` — ${ex.reason}` : ""}</div>))}{exceptions.length===0 ? <p className="text-sm text-muted-foreground">No upcoming exceptions.</p> : null}</div>
         </CardContent></Card>
 
         <Card><CardContent className="space-y-3 p-6">
-          <p className="text-navy text-sm font-semibold">Upcoming bookings</p>
-          {upcoming.length === 0 ? <p className="text-muted-foreground text-sm">No upcoming bookings.</p> : upcoming.map((b) => (
-            <div key={b.id} className="flex items-center justify-between gap-3 text-sm">
-              <div><p className="text-navy font-medium">{b.service.title}</p><p className="text-muted-foreground">{new Date(b.startAt).toLocaleString()} Â· {b.customer.name ?? "Customer"}</p></div>
-              <span className="text-muted-foreground text-xs">{b.status}</span>
+          <p className="text-sm font-semibold text-navy">Upcoming bookings</p>
+          {upcoming.length === 0 ? <p className="text-sm text-muted-foreground">No upcoming bookings.</p> : upcoming.map((b) => (
+            <div key={b.id} className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between text-sm">
+              <div><p className="font-medium text-navy">{b.service.title}</p><p className="text-muted-foreground">{new Date(b.startAt).toLocaleString()} · {b.customer.name ?? "Customer"}</p></div>
+              <span className="text-xs text-muted-foreground">{b.status}</span>
             </div>
           ))}
         </CardContent></Card>

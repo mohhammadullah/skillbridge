@@ -65,30 +65,30 @@ export default function NotificationsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-end justify-between gap-4">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-electric-blue text-sm font-semibold uppercase tracking-[0.18em]">Updates</p>
-          <h1 className="text-navy mt-2 text-3xl font-bold tracking-tight">Notifications</h1>
-          <p className="text-muted-foreground mt-2 text-sm">Booking, contract, order, and message updates.</p>
+          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Updates</p>
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy">Notifications</h1>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">Booking, contract, order, and message updates.</p>
         </div>
         <Button variant="outline" onClick={() => void markAll()}>Mark all read</Button>
       </div>
       {error ? <Alert variant="destructive">{error}</Alert> : null}
-      {loading ? <p className="text-muted-foreground text-sm">Loading...</p> : null}
-      {!loading && items.length === 0 ? <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">No notifications yet.</CardContent></Card> : null}
+      {loading ? <p className="text-sm text-muted-foreground">Loading notifications...</p> : null}
+      {!loading && items.length === 0 ? <Card><CardContent className="py-12 text-center text-sm text-muted-foreground">No notifications yet.</CardContent></Card> : null}
       <div className="space-y-3">
         {items.map((n) => {
           const href = resourceHref(n, user?.role);
           return (
-            <Card key={n.id} className={n.readAt ? "opacity-75" : "border-electric-blue/30"}>
+            <Card key={n.id} className={n.readAt ? "opacity-80" : "border-electric-blue/30"}>
               <CardContent className="p-5">
-                <div className="flex items-start justify-between gap-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div>
-                    <p className="text-navy font-semibold">{n.title} {!n.readAt ? <span className="ml-2 inline-block h-2 w-2 rounded-full bg-electric-blue align-middle" /> : null}</p>
-                    <p className="text-muted-foreground mt-1 text-sm">{n.body}</p>
-                    <p className="text-muted-foreground mt-2 text-xs">{new Date(n.createdAt).toLocaleString()} · {n.type}</p>
+                    <p className="font-semibold text-navy">{n.title} {!n.readAt ? <span className="ml-2 inline-block h-2 w-2 rounded-full bg-electric-blue align-middle" /> : null}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">{n.body}</p>
+                    <p className="mt-2 text-xs text-muted-foreground">{new Date(n.createdAt).toLocaleString()} · {n.type}</p>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     {href ? <Button size="sm" variant="outline" asChild><Link href={href}>Open</Link></Button> : null}
                     {!n.readAt ? <Button size="sm" variant="outline" onClick={() => void markRead(n.id)}>Mark read</Button> : null}
                     <Button size="sm" variant="ghost" onClick={() => void remove(n.id)}>Delete</Button>

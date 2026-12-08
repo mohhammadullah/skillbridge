@@ -37,14 +37,14 @@ export default function EditServicePage(): React.JSX.Element {
       <div className="space-y-6">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <p className="text-electric-blue text-sm font-semibold uppercase tracking-[0.18em]">Freelancer</p>
-            <h1 className="text-navy mt-2 text-3xl font-bold tracking-tight">Edit service</h1>
+            <p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Freelancer</p>
+            <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy">Edit service</h1>
             <p className="text-muted-foreground mt-2 text-sm leading-6">Changes will send the listing back for admin approval.</p>
           </div>
           <Button variant="outline" asChild><Link href="/dashboard/freelancer/services">Back</Link></Button>
         </div>
         {error ? <Alert variant="destructive">{error}</Alert> : null}
-        {loading ? <p className="text-muted-foreground text-sm">Loading service...</p> : null}
+        {loading ? <p className="text-sm text-muted-foreground">Loading service...</p> : null}
         {!loading && service ? (
           <ServiceForm
             initial={service}

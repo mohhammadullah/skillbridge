@@ -46,25 +46,24 @@ export default function CustomerReviewsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-electric-blue text-sm font-semibold uppercase tracking-[0.18em]">Trust</p>
-        <h1 className="text-navy mt-2 text-3xl font-bold tracking-tight">My Reviews</h1>
-        <p className="text-muted-foreground mt-2 text-sm">Submit reviews for your completed orders. Eligibility is verified by the server.</p>
+        <p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Customer</p>
+        <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy">My reviews</h1>
+        <p className="mt-2 text-sm leading-6 text-muted-foreground">Submit reviews for your completed orders. Eligibility is verified by the server.</p>
       </div>
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {success ? <Alert>{success}</Alert> : null}
-      <Card><CardContent className="p-5 space-y-3">
+      <Card><CardContent className="p-6 space-y-4">
         <p className="font-semibold text-navy">Submit review</p>
-        <Input placeholder="Completed order ID (UUID)" value={orderId} onChange={(e) => setOrderId(e.target.value)} />
-        <Input placeholder="Rating (1-5)" type="number" min={1} max={5} value={rating} onChange={(e) => setRating(e.target.value)} />
-        <Input placeholder="Comment (optional)" value={comment} onChange={(e) => setComment(e.target.value)} />
+        <div className="grid gap-4 sm:grid-cols-2"><div className="space-y-2"><label className="text-sm font-medium text-navy">Completed order ID (UUID)</label><Input placeholder="Order ID" value={orderId} onChange={(e) => setOrderId(e.target.value)} /></div><div className="space-y-2"><label className="text-sm font-medium text-navy">Rating (1-5)</label><Input placeholder="5" type="number" min={1} max={5} value={rating} onChange={(e) => setRating(e.target.value)} /></div></div>
+        <div className="space-y-2"><label className="text-sm font-medium text-navy">Comment (optional)</label><Input placeholder="Share your experience" value={comment} onChange={(e) => setComment(e.target.value)} /></div>
         <Button onClick={() => void submit()} disabled={saving || !orderId.trim()}>{saving ? "Submitting..." : "Submit review"}</Button>
       </CardContent></Card>
-      {loading ? <p className="text-muted-foreground text-sm">Loading...</p> : null}
+      {loading ? <p className="text-sm text-muted-foreground">Loading reviews...</p> : null}
       <div className="space-y-3">
         {items.map((r) => (
-          <Card key={r.id}><CardContent className="p-5 flex justify-between gap-4"><div><p className="text-navy font-semibold">{r.reviewee.name ?? "Provider"} · {r.rating}/5</p><p className="text-muted-foreground text-xs mt-1">Order {r.order.orderNumber} · {new Date(r.createdAt).toLocaleString()} · {r.status}</p>{r.comment ? <p className="mt-2 text-sm">{r.comment}</p> : null}</div></CardContent></Card>
+          <Card key={r.id}><CardContent className="p-5"><p className="font-semibold text-navy">{r.reviewee.name ?? "Provider"} · {r.rating}/5</p><p className="mt-1 text-xs text-muted-foreground">Order {r.order.orderNumber} · {new Date(r.createdAt).toLocaleString()} · {r.status}</p>{r.comment ? <p className="mt-2 text-sm text-muted-foreground">{r.comment}</p> : null}</CardContent></Card>
         ))}
-        {!loading && items.length === 0 ? <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">No reviews submitted yet.</CardContent></Card> : null}
+        {!loading && items.length === 0 ? <Card><CardContent className="py-12 text-center text-sm text-muted-foreground">No reviews submitted yet.</CardContent></Card> : null}
       </div>
     </div>
   );

@@ -40,28 +40,23 @@ export default function AdminVerificationsPage() {
 
   return (
     <div className="space-y-6">
-      <div><p className="text-electric-blue text-sm font-semibold uppercase tracking-[0.18em]">Admin</p><h1 className="text-navy mt-2 text-3xl font-bold tracking-tight">Provider Verifications</h1><p className="text-muted-foreground mt-2 text-sm">Review applications. Only approved applications create a verified badge. No automatic role/financial privileges.</p></div>
+      <div><p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Admin</p><h1 className="mt-2 text-3xl font-bold tracking-tight text-navy">Provider verifications</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Review applications. Only approved applications create a verified badge. No automatic role/financial privileges.</p></div>
       {error ? <Alert variant="destructive">{error}</Alert> : null}
-      <div className="flex gap-2 items-center">
-        <label className="text-sm">Filter status</label>
-        <select className="border rounded-md px-3 py-2 text-sm" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-          <option value="">All</option><option value="PENDING">PENDING</option><option value="UNDER_REVIEW">UNDER_REVIEW</option><option value="NEEDS_INFORMATION">NEEDS_INFORMATION</option><option value="APPROVED">APPROVED</option><option value="REJECTED">REJECTED</option>
-        </select>
-      </div>
+      <Card><CardContent className="p-4 flex flex-col gap-3 sm:flex-row sm:items-end"><div className="space-y-1"><label className="text-xs text-muted-foreground">Filter status</label><select className="h-10 rounded-lg border border-border bg-card px-3 text-sm" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}><option value="">All</option><option value="PENDING">PENDING</option><option value="UNDER_REVIEW">UNDER_REVIEW</option><option value="NEEDS_INFORMATION">NEEDS_INFORMATION</option><option value="APPROVED">APPROVED</option><option value="REJECTED">REJECTED</option></select></div></CardContent></Card>
       <div className="space-y-3">{items.map((a) => (
-        <Card key={a.id}><CardContent className="p-5 space-y-3">
-          <div><p className="text-navy font-semibold">{a.fullName} ({a.applicant.email}) · {a.type} · {a.status}</p>
-          <p className="text-xs text-muted-foreground mt-1">Applicant role: {a.applicant.role} · {new Date(a.createdAt).toLocaleString()}</p>
-          {a.businessName ? <p className="text-sm mt-1">Business: {a.businessName}</p> : null}
-          <p className="text-sm mt-2">{a.bio}</p>
-          <p className="text-sm mt-1 text-muted-foreground">Experience: {a.experienceSummary}</p>
-          <p className="text-xs mt-1 text-muted-foreground">Skills: {a.skills.join(", ") || "—"} | Categories: {a.serviceCategories.join(", ") || "—"}</p>
-          {a.portfolioUrl ? <p className="text-xs mt-1">Portfolio: {a.portfolioUrl}</p> : null}
-          {a.profileUrl ? <p className="text-xs mt-1">Profile: {a.profileUrl}</p> : null}
-          {a.adminNote ? <p className="text-sm mt-2">Admin note: {a.adminNote}</p> : null}
-          {a.rejectionReason ? <p className="text-sm mt-1">Rejection reason: {a.rejectionReason}</p> : null}</div>
-          <Input placeholder="Admin note" value={notes[a.id] ?? ""} onChange={(e) => setNotes((p) => ({ ...p, [a.id]: e.target.value }))} />
-          <Input placeholder="Rejection/reason (required for reject/needs info)" value={reasons[a.id] ?? ""} onChange={(e) => setReasons((p) => ({ ...p, [a.id]: e.target.value }))} />
+        <Card key={a.id}><CardContent className="p-5 space-y-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+            <div><p className="font-semibold text-navy">{a.fullName} <span className="font-normal text-muted-foreground">({a.applicant.email})</span></p><p className="mt-1 text-xs text-muted-foreground">{a.type} · Applicant role: {a.applicant.role} · {new Date(a.createdAt).toLocaleString()}</p></div>
+            <span className="inline-flex w-fit rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">{a.status}</span>
+          </div>
+          {a.businessName ? <p className="text-sm"><span className="font-medium text-navy">Business:</span> <span className="text-muted-foreground">{a.businessName}</span></p> : null}
+          <p className="text-sm leading-6 text-muted-foreground whitespace-pre-line">{a.bio}</p>
+          <p className="text-sm text-muted-foreground"><span className="font-medium text-foreground">Experience:</span> {a.experienceSummary}</p>
+          <p className="text-xs text-muted-foreground">Skills: {a.skills.join(", ") || "—"} | Categories: {a.serviceCategories.join(", ") || "—"}</p>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">{a.portfolioUrl ? <span>Portfolio: {a.portfolioUrl}</span> : null}{a.profileUrl ? <span>Profile: {a.profileUrl}</span> : null}</div>
+          {a.adminNote ? <p className="text-sm"><span className="font-medium text-navy">Admin note:</span> {a.adminNote}</p> : null}
+          {a.rejectionReason ? <p className="text-sm"><span className="font-medium text-navy">Rejection reason:</span> {a.rejectionReason}</p> : null}
+          <div className="grid gap-3 sm:grid-cols-2 border-t border-border pt-4"><div className="space-y-1"><label className="text-xs text-muted-foreground">Admin note</label><Input placeholder="Admin note" value={notes[a.id] ?? ""} onChange={(e) => setNotes((p) => ({ ...p, [a.id]: e.target.value }))} /></div><div className="space-y-1"><label className="text-xs text-muted-foreground">Rejection/reason (required for reject/needs info)</label><Input placeholder="Reason" value={reasons[a.id] ?? ""} onChange={(e) => setReasons((p) => ({ ...p, [a.id]: e.target.value }))} /></div></div>
           <div className="flex gap-2 flex-wrap">
             <Button size="sm" variant="outline" onClick={() => void act(a.id, "UNDER_REVIEW")}>Under review</Button>
             <Button size="sm" variant="outline" onClick={() => void act(a.id, "NEEDS_INFORMATION")}>Request info</Button>
@@ -69,7 +64,7 @@ export default function AdminVerificationsPage() {
             <Button size="sm" variant="outline" onClick={() => void act(a.id, "REJECTED")}>Reject</Button>
           </div>
         </CardContent></Card>
-      ))}{items.length===0 ? <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">No applications found.</CardContent></Card> : null}</div>
+      ))}{items.length===0 ? <Card><CardContent className="py-12 text-center text-sm text-muted-foreground">No applications found.</CardContent></Card> : null}</div>
     </div>
   );
 }

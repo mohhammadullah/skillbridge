@@ -30,14 +30,13 @@ export default function FreelancerOrderDetailPage() {
   return (
     <RequireAuth roles={["FREELANCER","ADMIN"]}>
       <div className="space-y-6">
-        <div><p className="text-electric-blue text-sm font-semibold uppercase tracking-[0.18em]">Freelancer</p><h1 className="text-navy mt-2 text-3xl font-bold tracking-tight">Order detail</h1></div>
+        <div><p className="text-sm font-semibold uppercase tracking-[0.18em] text-electric-blue">Freelancer</p><h1 className="mt-2 text-3xl font-bold tracking-tight text-navy">Order detail</h1></div>
         {error ? <Alert variant="destructive">{error}</Alert> : null}
-        {loading || !item ? <p className="text-muted-foreground text-sm">Loading...</p> : (
+        {loading || !item ? <p className="text-sm text-muted-foreground">Loading...</p> : (
           <>
             <Card><CardContent className="space-y-4 p-6">
-              <div><div className="flex items-start justify-between gap-3"><p className="text-navy text-xl font-semibold">{item.contract.title}</p><Button variant="outline" size="sm" onClick={() => void openConversation()}>Message</Button></div><p className="text-muted-foreground text-sm">{item.orderNumber} · {item.status} · {item.contract.contractNumber}</p></div>
-              <p className="text-sm"><span className="font-medium">Customer:</span> {item.customer.name ?? "Customer"}</p>
-              <div className="space-y-2"><Label>Message (optional for submit/cancel)</Label><textarea className="border-input bg-card w-full rounded-md border px-3 py-2 text-sm" rows={3} value={message} onChange={(e)=>setMessage(e.target.value)} /></div>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><div><p className="text-xl font-semibold text-navy">{item.contract.title}</p><p className="mt-1 text-sm text-muted-foreground">{item.orderNumber} · {item.status} · {item.contract.contractNumber}</p><p className="mt-1 text-sm text-muted-foreground"><span className="font-medium text-foreground">Customer:</span> {item.customer.name ?? "Customer"}</p></div><Button variant="outline" size="sm" onClick={() => void openConversation()}>Message</Button></div>
+              <div className="space-y-2"><Label>Message (optional for submit/cancel)</Label><textarea className="w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" rows={3} value={message} onChange={(e)=>setMessage(e.target.value)} /></div>
               <div className="flex flex-wrap gap-2">
                 {(item.status === "CREATED" || item.status === "REVISION_REQUESTED") ? <Button onClick={() => void act("start")}>Start work</Button> : null}
                 {item.status === "IN_PROGRESS" ? <Button onClick={() => void act("submit")}>Submit work</Button> : null}
@@ -45,8 +44,8 @@ export default function FreelancerOrderDetailPage() {
               </div>
             </CardContent></Card>
             <Card><CardContent className="p-6 space-y-3">
-              <p className="text-navy font-semibold">Activity timeline</p>
-              {activities.length === 0 ? <p className="text-muted-foreground text-sm">No activity yet.</p> : activities.map((a)=>(<div key={a.id} className="border-l pl-3 text-sm"><p className="font-medium">{a.action} {a.newStatus ? `→ ${a.newStatus}` : ""}</p><p className="text-muted-foreground text-xs">{new Date(a.createdAt).toLocaleString()} · {a.actor.name ?? a.actor.role}</p>{a.message ? <p className="text-muted-foreground">{a.message}</p> : null}</div>))}
+              <p className="font-semibold text-navy">Activity timeline</p>
+              {activities.length === 0 ? <p className="text-sm text-muted-foreground">No activity yet.</p> : activities.map((a)=>(<div key={a.id} className="rounded-xl border border-border bg-background p-3 text-sm"><p className="font-medium text-navy">{a.action}{a.newStatus ? ` -> ${a.newStatus}` : ""}</p><p className="mt-1 text-xs text-muted-foreground">{new Date(a.createdAt).toLocaleString()} · {a.actor.name ?? a.actor.role}</p>{a.message ? <p className="mt-2 text-muted-foreground">{a.message}</p> : null}</div>))}
             </CardContent></Card>
           </>
         )}
