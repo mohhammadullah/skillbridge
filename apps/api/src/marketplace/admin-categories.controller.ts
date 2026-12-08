@@ -1,4 +1,4 @@
-import { Body, Controller, Post, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Param, ParseUUIDPipe, Post, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { UserRole } from "@skillbridge/prisma";
 import { Roles } from "../auth/decorators/roles.decorator";
@@ -24,5 +24,11 @@ export class AdminCategoriesController {
   public async create(@Body() dto: CreateCategoryDto): Promise<ServiceCategoryResponseDto> {
     const category = await this.marketplaceService.createCategory(dto);
     return { id: category.id, name: category.name, slug: category.slug, description: category.description };
+  }
+
+  @Delete(":id")
+  @ApiOperation({ summary: "Delete an empty service category (admin only)" })
+  public async delete(@Param("id", new ParseUUIDPipe()) id: string): Promise<{ id: string; deleted: true }> {
+    return this.marketplaceService.deleteCategorySafely(id);
   }
 }

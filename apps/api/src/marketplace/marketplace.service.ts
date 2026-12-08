@@ -33,7 +33,10 @@ export class MarketplaceService {
   public constructor(private readonly prisma: PrismaService) {}
 
   public async listCategories() {
-    return this.prisma.serviceCategory.findMany({ orderBy: { name: "asc" } });
+    return this.prisma.serviceCategory.findMany({
+      orderBy: { name: "asc" },
+      include: { _count: { select: { services: true } } },
+    });
   }
 
   public async createCategory(input: { name: string; slug?: string; description?: string }) {
@@ -55,6 +58,24 @@ export class MarketplaceService {
       }
       throw error;
     }
+  }
+
+  public async deleteCategorySafely(id: string): Promise<{ id: string; deleted: true }> {
+    const category = await this.prisma.serviceCategory.findUnique({
+      where: { id },
+      select: { id: true, name: true, slug: true, _count: { select: { services: true } } },
+    });
+    if (!category) {
+      throw new NotFoundException("Category not found");
+    }
+    if (category._count.services > 0) {
+      throw new ConflictException(
+        `Category cannot be deleted because it has ${category._count.services} service(s). Reassign or remove services first.`,
+      );
+    }
+
+    await this.prisma.serviceCategory.delete({ where: { id: category.id } });
+    return { id: category.id, deleted: true };
   }
 
   public async listPublicServices(query: ListServicesQueryDto): Promise<PaginatedResult<ServiceWithRelations>> {
