@@ -213,3 +213,9 @@ Branch: `main` (local working copy)
 - Mobile/tablet viewport automation.
 - Vercel/Render deployed commit SHA confirmation.
 - SSLCommerz sandbox E2E.
+
+## Workflow E2E QA pass (2026-12-08)
+- Added evidence-based workflow report: docs/agent-progress/WORKFLOW-E2E-QA.md.
+- Cross-role workflow coverage (isolated integration DB): booking, product order, appointment, messaging, review eligibility, authorization ownership/role checks = PASS by existing integration suites (22/22 PASS).
+- Production/live mutating E2E: BLOCKED (safety; no real data/financial actions). Local mutating browser E2E: BLOCKED (no known local test-account passwords in session).
+- No new product-code defects fixed this pass; integration runner CWD bug already fixed and verified.
