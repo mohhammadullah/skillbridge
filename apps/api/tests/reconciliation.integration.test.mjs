@@ -116,7 +116,7 @@ async function main() {
   });
 
   await test("review is transactional with audit and concurrent reviews do not duplicate audit", async () => {
-    const clean = await svc.run({ id: adminUser.id, role: "ADMIN" });
+    await svc.run({ id: adminUser.id, role: "ADMIN" });
     // create a synthetic finding by running after making a bad paid payout
     const payout2 = await p.payout.create({ data: { freelancerId: freelancer.id, recipientType: "FREELANCER", amountCents: 777, currency: "BDT", status: "PAID" } });
     const run = await svc.run({ id: adminUser.id, role: "ADMIN" });
