@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 
-type Order = { id:string; orderNumber:string; status:string; startedAt:string|null; submittedAt:string|null; completedAt:string|null; cancelledAt:string|null; contract:{id:string;contractNumber:string;title:string;revisionLimit:number}; customer:{name:string|null} };
+type Order = { id:string; orderNumber:string; status:string; startedAt:string|null; submittedAt:string|null; completedAt:string|null; cancelledAt:string|null; payment:{status:string}|null; contract:{id:string;contractNumber:string;title:string;revisionLimit:number}; customer:{name:string|null} };
 type Activity = { id:string; action:string; previousStatus:string|null; newStatus:string|null; message:string|null; createdAt:string; actor:{name:string|null;role:string} };
 function tone(s:string){ if(s==="COMPLETED") return "bg-emerald-50 text-emerald-700 border-emerald-100"; if(s==="CANCELLED") return "bg-slate-100 text-slate-600 border-slate-200"; if(s==="IN_PROGRESS"||s==="DELIVERED") return "bg-blue-50 text-electric-blue border-blue-100"; return "bg-amber-50 text-amber-700 border-amber-100"; }
 
@@ -39,9 +39,10 @@ export default function FreelancerOrderDetailPage() {
             <Card><CardHeader><div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><div><div className="flex flex-wrap items-center gap-2"><CardTitle className="text-xl">{item.contract.title}</CardTitle><span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${tone(item.status)}`}>{item.status.replaceAll("_"," ")}</span></div><CardDescription className="mt-2">{item.orderNumber} · {item.contract.contractNumber} · Customer: {item.customer.name ?? "Customer"}</CardDescription></div><Button variant="outline" size="sm" onClick={() => void openConversation()}>Message</Button></div></CardHeader><CardContent className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2 text-sm text-muted-foreground"><p><span className="font-medium text-foreground">Started:</span> {item.startedAt ? new Date(item.startedAt).toLocaleString() : "—"}</p><p><span className="font-medium text-foreground">Submitted:</span> {item.submittedAt ? new Date(item.submittedAt).toLocaleString() : "—"}</p><p><span className="font-medium text-foreground">Completed:</span> {item.completedAt ? new Date(item.completedAt).toLocaleString() : "—"}</p><p><span className="font-medium text-foreground">Cancelled:</span> {item.cancelledAt ? new Date(item.cancelledAt).toLocaleString() : "—"}</p></div>
               <div className="space-y-2"><Label>Message (optional for submit/cancel)</Label><textarea className="w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" rows={3} value={message} onChange={(e)=>setMessage(e.target.value)} placeholder="Add context for the customer (optional)" /></div>
+              {item.payment?.status !== "SUCCEEDED" && !["COMPLETED","CANCELLED"].includes(item.status) ? <p className="text-sm text-amber-700">Payment must be successfully settled before work can start or be submitted.</p> : null}
               <div className="flex flex-wrap gap-2 border-t border-border pt-4">
-                {(item.status === "CREATED" || item.status === "REVISION_REQUESTED") ? <Button disabled={busy==="start"} onClick={() => void act("start")}>Start work</Button> : null}
-                {item.status === "IN_PROGRESS" ? <Button disabled={busy==="submit"} onClick={() => void act("submit")}>Submit work</Button> : null}
+                {(item.payment?.status === "SUCCEEDED" && (item.status === "CREATED" || item.status === "REVISION_REQUESTED")) ? <Button disabled={busy==="start"} onClick={() => void act("start")}>Start work</Button> : null}
+                {item.payment?.status === "SUCCEEDED" && item.status === "IN_PROGRESS" ? <Button disabled={busy==="submit"} onClick={() => void act("submit")}>Submit work</Button> : null}
                 {!["COMPLETED","CANCELLED"].includes(item.status) ? <Button variant="outline" disabled={busy==="cancel"} onClick={() => void act("cancel")}>Cancel order</Button> : null}
               </div>
             </CardContent></Card>

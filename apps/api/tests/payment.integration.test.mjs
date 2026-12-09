@@ -260,6 +260,91 @@ async function main() {
     assert.equal(await p.payment.count({ where: { orderId: mism.ord.id } }), 0);
   });
 
+  await test("P-03 fulfillment gate: unpaid contract orders cannot start/submit/revise/complete (15C.3)", async () => {
+    const { OrdersService } = require(path.resolve("apps/api/dist/orders/orders.service.js"));
+    const { PaymentsService } = require(path.resolve("apps/api/dist/payments/payments.service.js"));
+    const orders = new OrdersService(p);
+    const asFree = (id) => ({ id, role: "FREELANCER" });
+    const asCust = (id) => ({ id, role: "CUSTOMER" });
+    const svcRow = await p.service.findFirst();
+    let seq = 700;
+    async function mkFulfillOrder({ contractStatus = "ACTIVE", orderStatus = "CREATED", paymentStatus = null } = {}) {
+      seq += 1;
+      const s = seq;
+      const startAt = new Date(Date.now() + s * 86400000);
+      const booking = await p.booking.create({ data: { customerId: customer.id, freelancerId: freelancer.id, serviceId: svcRow.id, startAt, endAt: new Date(startAt.getTime() + 3600000), timezone: "UTC", status: "ACCEPTED" } });
+      const ctr = await p.contract.create({ data: { contractNumber: `CTR15C3-${s}-${Date.now()}`, bookingId: booking.id, customerId: customer.id, freelancerId: freelancer.id, createdById: freelancer.id, title: "Title", description: "Description long enough", scope: "Scope long enough", deliverables: ["One"], totalAmountCents: 5000, currency: "BDT", startAt: new Date("2026-12-10T00:00:00Z"), dueAt: new Date("2026-12-12T00:00:00Z"), revisionLimit: 2, cancellationPolicy: "Policy", termsSnapshot: "Terms snapshot", status: contractStatus } });
+      const ord = await p.order.create({ data: { orderNumber: `ORD15C3-${s}-${Date.now()}`, contractId: ctr.id, customerId: customer.id, freelancerId: freelancer.id, status: orderStatus } });
+      let pay = null;
+      if (paymentStatus) {
+        pay = await p.payment.create({ data: { orderId: ord.id, customerId: customer.id, freelancerId: freelancer.id, amountCents: 5000, currency: "BDT", status: paymentStatus, provider: "sslcommerz", providerReference: `tran_15c3_${s}`, idempotencyKey: `idem_15c3_${s}`, paidAt: paymentStatus === "SUCCEEDED" ? new Date() : null } });
+      }
+      return { ctr, ord, pay };
+    }
+    const settledMsg = /successfully settled/i;
+    // No payment at all: start blocked, state unchanged.
+    const noPay = await mkFulfillOrder();
+    await assert.rejects(() => orders.start(asFree(freelancer.id), noPay.ord.id), settledMsg);
+    assert.equal((await p.order.findUnique({ where: { id: noPay.ord.id } })).status, "CREATED");
+    // Pending / processing(held) / failed / expired payments do not count as paid.
+    for (const st of ["PENDING", "PROCESSING", "FAILED", "EXPIRED"]) {
+      const c = await mkFulfillOrder({ paymentStatus: st });
+      await assert.rejects(() => orders.start(asFree(freelancer.id), c.ord.id), settledMsg);
+      assert.equal((await p.order.findUnique({ where: { id: c.ord.id } })).status, "CREATED");
+    }
+    // Cancel remains available while unpaid.
+    const cancelCase = await mkFulfillOrder();
+    const cancelled = await orders.cancel(asFree(freelancer.id), cancelCase.ord.id);
+    assert.equal(cancelled.status, "CANCELLED");
+    // Alternate paths on pre-seeded advanced states without payment are also blocked.
+    const seededInProgress = await mkFulfillOrder({ orderStatus: "IN_PROGRESS" });
+    await assert.rejects(() => orders.submit(asFree(freelancer.id), seededInProgress.ord.id), settledMsg);
+    const seededSubmitted = await mkFulfillOrder({ orderStatus: "SUBMITTED" });
+    await assert.rejects(() => orders.complete(asCust(customer.id), seededSubmitted.ord.id), settledMsg);
+    await assert.rejects(() => orders.requestRevision(asCust(customer.id), seededSubmitted.ord.id, "fix it please"), settledMsg);
+    // Non-ACTIVE contract blocks fulfillment even with a SUCCEEDED payment row.
+    for (const st of ["DRAFT", "CANCELLED"]) {
+      const c = await mkFulfillOrder({ contractStatus: st, paymentStatus: "SUCCEEDED" });
+      await assert.rejects(() => orders.start(asFree(freelancer.id), c.ord.id), /ACTIVE/i);
+    }
+    // Authorization preserved: customer cannot start, other freelancer cannot submit.
+    const authCase = await mkFulfillOrder({ paymentStatus: "SUCCEEDED" });
+    await assert.rejects(() => orders.start(asCust(customer.id), authCase.ord.id), /not allowed/i);
+    await assert.rejects(() => orders.submit(asFree(other.id), authCase.ord.id), /(not allowed|do not have access)/i);
+    // Settled payment permits the full valid lifecycle, exactly respecting prior transitions.
+    const paidCase = await mkFulfillOrder({ paymentStatus: "SUCCEEDED" });
+    assert.equal((await orders.start(asFree(freelancer.id), paidCase.ord.id)).status, "IN_PROGRESS");
+    assert.equal((await orders.submit(asFree(freelancer.id), paidCase.ord.id)).status, "SUBMITTED");
+    assert.equal((await orders.requestRevision(asCust(customer.id), paidCase.ord.id, "needs fixes please")).status, "REVISION_REQUESTED");
+    assert.equal((await orders.start(asFree(freelancer.id), paidCase.ord.id)).status, "IN_PROGRESS");
+    assert.equal((await orders.submit(asFree(freelancer.id), paidCase.ord.id)).status, "SUBMITTED");
+    assert.equal((await orders.complete(asCust(customer.id), paidCase.ord.id)).status, "COMPLETED");
+    // Concurrent completion attempts on a paid order: exactly one succeeds.
+    const conc = await mkFulfillOrder({ orderStatus: "SUBMITTED", paymentStatus: "SUCCEEDED" });
+    const results = await Promise.allSettled([orders.complete(asCust(customer.id), conc.ord.id), orders.complete(asCust(customer.id), conc.ord.id), orders.complete(asCust(customer.id), conc.ord.id)]);
+    assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+    assert.equal((await p.order.findUnique({ where: { id: conc.ord.id } })).status, "COMPLETED");
+    // Settlement vs start race invariant: fulfillment only ever proceeds on a SUCCEEDED payment.
+    const race = await mkFulfillOrder({ paymentStatus: "PROCESSING" });
+    const paySvc = new PaymentsService(p);
+    paySvc.provider = { name: "sslcommerz", isConfigured: () => true, initiatePayment: async () => { throw new Error("not used"); }, refund: async () => { throw new Error("not used"); }, verifyWebhook: async () => ({ valid: true, eventId: "val_15c3_race", eventType: "VALID", providerReference: race.pay.providerReference, status: "SUCCEEDED", amountCents: 5000, currency: "BDT", riskLevel: "0", verifySignValid: true }), validateTransaction: async () => ({ valid: true, eventId: "val_15c3_race", eventType: "VALID", providerReference: race.pay.providerReference, status: "SUCCEEDED", amountCents: 5000, currency: "BDT", riskLevel: "0", verifySignValid: true }) };
+    const settlePromise = paySvc.handleWebhook("sslcommerz", "{}", {}, {});
+    const startPromise = orders.start(asFree(freelancer.id), race.ord.id).then((v) => ({ ok: v }), (e) => ({ err: e }));
+    const [settleRes, startRes] = await Promise.all([settlePromise, startPromise]);
+    assert.equal(settleRes.ok, true);
+    const payAfter = await p.payment.findUnique({ where: { id: race.pay.id } });
+    const ordAfter = await p.order.findUnique({ where: { id: race.ord.id } });
+    if (startRes.ok) {
+      assert.equal(payAfter.status, "SUCCEEDED");
+      assert.equal(ordAfter.status, "IN_PROGRESS");
+    } else {
+      assert.match(String(startRes.err?.message ?? startRes.err), /successfully settled/i);
+      assert.equal(ordAfter.status, "CREATED");
+      // Retry after settlement now succeeds.
+      assert.equal((await orders.start(asFree(freelancer.id), race.ord.id)).status, "IN_PROGRESS");
+    }
+  });
+
   await p.$disconnect();
   const cleanup = new PrismaClient({ datasources: { db: { url: baseUrl } } });
   await cleanup.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);

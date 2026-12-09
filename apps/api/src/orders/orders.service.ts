@@ -1,5 +1,5 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { NotificationType, OrderStatus, UserRole } from "@skillbridge/prisma";
+import { ContractStatus, NotificationType, OrderStatus, PaymentStatus, UserRole } from "@skillbridge/prisma";
 import type { Prisma } from "@skillbridge/prisma";
 import type { User } from "@skillbridge/prisma";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
@@ -9,6 +9,7 @@ const orderInclude = {
   contract: { select: { id: true, contractNumber: true, title: true, revisionLimit: true, status: true } },
   customer: { select: { id: true, name: true, role: true } },
   freelancer: { select: { id: true, name: true, role: true } },
+  payment: { select: { status: true } },
 } satisfies Prisma.OrderInclude;
 
 type OrderWithRelations = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
@@ -77,6 +78,21 @@ export class OrdersService {
 
       if (!opts.from.includes(order.status)) {
         throw new ConflictException(`Cannot transition order from ${order.status} to ${opts.to}`);
+      }
+
+      // P-03 fulfillment gate (15C.3): every Order is contract-linked (contractId is required).
+      // Start/submit/revise/complete require an ACTIVE contract and a payment whose persisted
+      // status is SUCCEEDED (verified settlement) — PENDING/PROCESSING/FAILED/EXPIRED/absent or
+      // manual-review holds do not count. Cancel remains available while unpaid.
+      // The order row is locked above, so this check cannot race initiation/settlement state reads.
+      if (opts.to !== OrderStatus.CANCELLED) {
+        if (order.contract.status !== ContractStatus.ACTIVE) {
+          throw new ConflictException("Contract must be ACTIVE before fulfillment");
+        }
+        const payment = await tx.payment.findUnique({ where: { orderId: order.id }, select: { status: true } });
+        if (!payment || payment.status !== PaymentStatus.SUCCEEDED) {
+          throw new ConflictException("Contract order payment must be successfully settled before work can proceed");
+        }
       }
 
       if (opts.checkRevisionLimit) {

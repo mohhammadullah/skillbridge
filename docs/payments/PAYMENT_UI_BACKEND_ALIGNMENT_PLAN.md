@@ -8,6 +8,8 @@ Companion register decisions: P-01 fee · P-02 appointment timing · P-03 contra
 
 **Phase 15C.2 update:** Issues 1–2 frontend+backend gates are now **implemented** (appointment CONFIRMED+before-start initiation and settlement cutoff hold; contract ACTIVE+pre-work initiation; both UI gates fixed). Issue 3 (fulfillment blocking) remains for Phase 15C.3; Issue 4 hold retained with resolution path still future.
 
+**Phase 15C.3 update:** Issue 3 is now **implemented** — the central order transition gate blocks start/submit/revise/complete unless the linked Payment is persisted `SUCCEEDED` and the contract is `ACTIVE` (cancel exempt); freelancer/customer order UIs hide gated actions while unpaid. Issue 4's hold is retained; its resolution path remains future work. See `PAYMENT_FULFILLMENT_BLOCKING_15C3_REPORT.md`.
+
 ---
 
 ## Issue 1 — Appointment Pay button can never render
