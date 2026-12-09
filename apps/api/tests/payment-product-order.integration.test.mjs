@@ -117,6 +117,25 @@ async function main() {
     assert.equal((await p.productOrder.findUnique({ where: { id: po.id } })).status, "PENDING_PAYMENT"); // untouched
   });
 
+  await test("P-07 expiry: aged product payment cancels order and restores stock exactly once", async () => {
+    const svc = new PaymentsService(p);
+    const product = await p.product.findFirst({ where: { sellerId: seller.id } });
+    await p.product.update({ where: { id: product.id }, data: { stockQuantity: 3, status: "ACTIVE" } });
+    const po = await makeProductOrder(91, "PENDING_PAYMENT", 5000); // single item, qty 1
+    const pay = await p.payment.create({ data: { productOrderId: po.id, customerId: customer.id, freelancerId: seller.id, amountCents: 5000, currency: "BDT", status: "PROCESSING", provider: "sslcommerz", providerReference: `tran_15c7_po_${Date.now()}`, idempotencyKey: `idem_15c7_po_${Date.now()}`, createdAt: new Date(Date.now() - 31 * 60000) } });
+    const r1 = await svc.expireStalePayments(100);
+    assert.ok(r1.expiredCount >= 1);
+    assert.ok(r1.stockRestoredOrderCount >= 1);
+    assert.equal((await p.payment.findUnique({ where: { id: pay.id } })).status, "EXPIRED");
+    assert.equal((await p.productOrder.findUnique({ where: { id: po.id } })).status, "CANCELLED");
+    assert.equal((await p.product.findUnique({ where: { id: product.id } })).stockQuantity, 4);
+    const r2 = await svc.expireStalePayments(100);
+    assert.equal(r2.expiredCount, 0);
+    assert.equal((await p.product.findUnique({ where: { id: product.id } })).stockQuantity, 4);
+    // Initiation stays blocked (order no longer pending-payment).
+    await assert.rejects(() => svc.initiateProductOrderPayment({ id: customer.id, role: "CUSTOMER", email: customer.email, name: "C" }, po.id), /pending unpaid/i);
+  });
+
   await p.$disconnect();
   const cleanup = new PrismaClient({ datasources: { db: { url: baseUrl } } });
   await cleanup.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);

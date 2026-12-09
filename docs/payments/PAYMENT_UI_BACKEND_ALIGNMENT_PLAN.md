@@ -16,6 +16,8 @@ Companion register decisions: P-01 fee · P-02 appointment timing · P-03 contra
 
 **Phase 15C.6 update (P-06):** the BDT 500 minimum is implemented server-side at payout request (all payee types, BDT scope); the weekly schedule remains **undecided** — register wording ("weekly processing schedule") suggests admin processing batches, but day/timezone/cutoff were never established, so no cutoff was invented. Decision needed before any schedule gate is built. See `PAYOUT_POLICY_15C6_IMPLEMENTATION_REPORT.md`.
 
+**Phase 15C.7 update (P-07):** 30-minute checkout expiry is implemented server-side — initiation and settlement enforce the persisted-`createdAt` boundary (late successes held for manual review, never settled), and an idempotent admin sweep (`POST /payments/admin/expire-stale`, external-cron invoked) transitions aged payments to `EXPIRED` (product orders additionally cancel + restore stock exactly once; appointment bookings are not auto-cancelled). No UI countdown exists or is relied upon. See `PAYMENT_EXPIRY_15C7_IMPLEMENTATION_REPORT.md`.
+
 ---
 
 ## Issue 1 — Appointment Pay button can never render

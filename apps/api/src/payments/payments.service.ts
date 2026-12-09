@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { createHash } from "node:crypto";
-import { AppointmentBookingStatus, ContractStatus, LedgerEntryType, OrderStatus, PaymentStatus, PayoutRecipientType, PayoutStatus, Prisma, ProductOrderStatus, RefundStatus, UserRole } from "@skillbridge/prisma";
+import { AppointmentBookingStatus, ContractStatus, LedgerEntryType, OrderStatus, PaymentStatus, PayoutRecipientType, PayoutStatus, Prisma, ProductOrderStatus, ProductStatus, RefundStatus, UserRole } from "@skillbridge/prisma";
 import type { User } from "@skillbridge/prisma";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { PrismaService } from "../prisma/prisma.service";
@@ -39,6 +39,16 @@ export function getPlatformFeeBps(): number {
     throw new ServiceUnavailableException("Invalid PLATFORM_FEE_BPS configuration");
   }
   return n;
+}
+
+/** P-07 checkout expiry (approved 15B.1.2, implemented 15C.7): a pending checkout
+ *  expires 30 minutes after the persisted Payment creation instant. Boundary is
+ *  inclusive: at exactly +30min the payment is expired. Absolute-ms arithmetic —
+ *  timezone/DST independent; never client-supplied. */
+export const PAYMENT_EXPIRY_MS = 30 * 60 * 1000;
+
+export function isPaymentExpired(createdAt: Date, now: Date = new Date()): boolean {
+  return now.getTime() - createdAt.getTime() >= PAYMENT_EXPIRY_MS;
 }
 
 export function calculatePlatformFee(amountCents: number, feeBps: number): { grossAmountCents: number; platformFeeCents: number; netAmountCents: number; platformFeeBps: number } {
@@ -104,6 +114,7 @@ export class PaymentsService {
       const existing = await tx.payment.findUnique({ where: { orderId: order.id }, include: paymentInclude });
       if (existing) {
         if (existing.status === PaymentStatus.SUCCEEDED) throw new ConflictException("Payment already completed for this order");
+        if (existing.status === PaymentStatus.EXPIRED || isPaymentExpired(existing.createdAt)) throw new ConflictException("Payment has expired; a new checkout cannot reuse this payment");
         if (existing.amountCents !== amountCents || existing.currency !== currency) throw new ConflictException("Stored payment amount does not match order amount");
         return existing;
       }
@@ -158,6 +169,7 @@ export class PaymentsService {
       const existing = await tx.payment.findUnique({ where: { productOrderId: po.id }, include: paymentInclude });
       if (existing) {
         if (existing.status === PaymentStatus.SUCCEEDED) throw new ConflictException("Payment already completed for this product order");
+        if (existing.status === PaymentStatus.EXPIRED || isPaymentExpired(existing.createdAt)) throw new ConflictException("Payment has expired; a new checkout cannot reuse this payment");
         if (existing.amountCents !== amountCents || existing.currency !== currency) throw new ConflictException("Stored payment amount does not match product order amount");
         return existing;
       }
@@ -218,6 +230,7 @@ export class PaymentsService {
       const existing = await tx.payment.findUnique({ where: { appointmentBookingId: appt.id }, include: paymentInclude });
       if (existing) {
         if (existing.status === PaymentStatus.SUCCEEDED) throw new ConflictException("Payment already completed for this appointment");
+        if (existing.status === PaymentStatus.EXPIRED || isPaymentExpired(existing.createdAt)) throw new ConflictException("Payment has expired; a new checkout cannot reuse this payment");
         if (existing.amountCents !== amountCents || existing.currency !== currency) throw new ConflictException("Stored payment amount does not match appointment amount");
         return existing;
       }
@@ -442,6 +455,60 @@ export class PaymentsService {
     };
   }
 
+  /**
+   * P-07 idempotent expiry sweep (15C.7). Transitions PENDING/PROCESSING payments aged
+   * >= 30 minutes to EXPIRED under the payment row lock; safe to run concurrently and
+   * repeatedly (each payment transitions at most once). For product orders still
+   * PENDING_PAYMENT, expiry also cancels the order and restores stock exactly once
+   * (order row locked after the payment row, mirroring settlement lock order; later
+   * cancel attempts see CANCELLED and cannot restore again). Appointment bookings and
+   * contract orders are not auto-cancelled — their slots/work remain governed by their
+   * own lifecycles, and the 15C.2/15C.3 gates already block payment/fulfillment.
+   * No scheduler is assumed: invoke operationally (e.g. external cron) via the admin
+   * endpoint; correctness never depends on the sweep having run (initiation and
+   * settlement enforce the same boundary independently).
+   */
+  public async expireStalePayments(limit = 100) {
+    const take = Math.min(500, Math.max(1, Math.floor(limit) || 100));
+    const cutoff = new Date(Date.now() - PAYMENT_EXPIRY_MS);
+    const stale = await this.prisma.payment.findMany({
+      where: { status: { in: [PaymentStatus.PENDING, PaymentStatus.PROCESSING] }, createdAt: { lte: cutoff } },
+      orderBy: { createdAt: "asc" },
+      take,
+      select: { id: true },
+    });
+    let expiredCount = 0;
+    let stockRestoredOrderCount = 0;
+    for (const candidate of stale) {
+      const outcome = await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "payments" WHERE id = ${candidate.id} FOR UPDATE`;
+        const payment = await tx.payment.findUnique({ where: { id: candidate.id } });
+        if (!payment) return "skip";
+        if (payment.status !== PaymentStatus.PENDING && payment.status !== PaymentStatus.PROCESSING) return "skip";
+        if (!isPaymentExpired(payment.createdAt)) return "skip";
+        await tx.payment.update({ where: { id: payment.id }, data: { status: PaymentStatus.EXPIRED, failureReason: "Expired: checkout exceeded 30-minute limit" } });
+        if (payment.productOrderId) {
+          await tx.$queryRaw`SELECT id FROM "product_orders" WHERE id = ${payment.productOrderId} FOR UPDATE`;
+          const po = await tx.productOrder.findUnique({ where: { id: payment.productOrderId }, include: { items: true } });
+          if (po && po.status === ProductOrderStatus.PENDING_PAYMENT) {
+            await tx.productOrder.update({ where: { id: po.id }, data: { status: ProductOrderStatus.CANCELLED, cancelledAt: new Date() } });
+            for (const item of po.items) {
+              const product = await tx.product.findUnique({ where: { id: item.productId } });
+              if (!product) continue;
+              const next = product.stockQuantity + item.quantity;
+              await tx.product.update({ where: { id: product.id }, data: { stockQuantity: next, status: product.status === ProductStatus.ARCHIVED ? ProductStatus.ARCHIVED : next > 0 ? ProductStatus.ACTIVE : ProductStatus.OUT_OF_STOCK } });
+            }
+            return "expired+stock";
+          }
+        }
+        return "expired";
+      });
+      if (outcome === "expired" || outcome === "expired+stock") expiredCount += 1;
+      if (outcome === "expired+stock") stockRestoredOrderCount += 1;
+    }
+    return { expiredCount, stockRestoredOrderCount, cutoff: cutoff.toISOString(), scanned: stale.length };
+  }
+
   public async handleBrowserCallback(providerName: string, outcome: "success" | "fail" | "cancel", payload: unknown) {
     // Browser redirect is not authoritative. Never trust browser-supplied status/amount/currency as authoritative.
     const provider = this.provider.name === providerName ? this.provider : (providerName === "sslcommerz" ? createPaymentProvider({ ...process.env, PAYMENT_PROVIDER: "sslcommerz" }) : null);
@@ -565,6 +632,20 @@ export class PaymentsService {
 
         const fee = calculatePlatformFee(locked.amountCents, getPlatformFeeBps());
         const now = new Date();
+
+        // P-07 (15C.7): a verified success arriving at/after the 30-minute expiry must
+        // never silently revive an expired payment or create earnings. Route to the
+        // durable manual-review hold (same pattern as risk/ineligible holds): the payment
+        // is marked/stays EXPIRED, no ledger or earning rows are created, and the webhook
+        // event is recorded as processed with the hold reason. Duplicate late callbacks
+        // re-enter here idempotently with the same outcome.
+        if (locked.status === PaymentStatus.EXPIRED || isPaymentExpired(locked.createdAt, now)) {
+          if (locked.status !== PaymentStatus.EXPIRED) {
+            await tx.payment.update({ where: { id: locked.id }, data: { status: PaymentStatus.EXPIRED, failureReason: "Expired: verified payment arrived after 30-minute checkout window; manual review required" } });
+          }
+          await tx.webhookEvent.update({ where: { id: event.id }, data: { paymentId: locked.id, processedAt: now, processingError: "Manual review: verified payment arrived after expiry" } });
+          return { ok: true, status: PaymentStatus.EXPIRED, manualReview: true };
+        }
 
         if (locked.orderId) {
           // Existing contract/service Order settlement (preserved).

@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import test from "node:test";
 import { BadRequestException, ServiceUnavailableException } from "@nestjs/common";
-import { APPROVED_PLATFORM_FEE_BPS, calculatePlatformFee, getPlatformFeeBps } from "./payments.service";
+import { APPROVED_PLATFORM_FEE_BPS, PAYMENT_EXPIRY_MS, calculatePlatformFee, getPlatformFeeBps, isPaymentExpired } from "./payments.service";
 
 void test("calculatePlatformFee uses integer arithmetic and rounds half up", () => {
   assert.deepEqual(calculatePlatformFee(10000, 1000), { grossAmountCents: 10000, platformFeeCents: 1000, netAmountCents: 9000, platformFeeBps: 1000 });
@@ -51,4 +51,13 @@ void test("getPlatformFeeBps: approved 200 default, strict env override, no sile
     if (saved === undefined) delete process.env.PLATFORM_FEE_BPS;
     else process.env.PLATFORM_FEE_BPS = saved;
   }
+});
+
+void test("P-07 expiry boundary: before 30m eligible, at/after 30m expired (absolute ms)", () => {
+  assert.equal(PAYMENT_EXPIRY_MS, 30 * 60 * 1000);
+  const created = new Date("2026-03-08T04:30:00.000Z"); // DST-transition date in some zones; ms arithmetic is DST-independent
+  assert.equal(isPaymentExpired(created, new Date(created.getTime() + PAYMENT_EXPIRY_MS - 1)), false);
+  assert.equal(isPaymentExpired(created, new Date(created.getTime() + PAYMENT_EXPIRY_MS)), true);
+  assert.equal(isPaymentExpired(created, new Date(created.getTime() + PAYMENT_EXPIRY_MS + 1)), true);
+  assert.equal(isPaymentExpired(created, created), false);
 });

@@ -345,6 +345,59 @@ async function main() {
     }
   });
 
+  await test("P-07 expiry: aged contract payment expires idempotently, blocks initiation/fulfillment, late success held", async () => {
+    const { PaymentsService } = require(path.resolve("apps/api/dist/payments/payments.service.js"));
+    const { OrdersService } = require(path.resolve("apps/api/dist/orders/orders.service.js"));
+    const ordersSvc = new OrdersService(p);
+    const svcRow = await p.service.findFirst();
+    let seq = 900;
+    async function mkAged() {
+      seq += 1;
+      const s = seq;
+      const startAt = new Date(Date.now() + s * 86400000);
+      const booking = await p.booking.create({ data: { customerId: customer.id, freelancerId: freelancer.id, serviceId: svcRow.id, startAt, endAt: new Date(startAt.getTime() + 3600000), timezone: "UTC", status: "ACCEPTED" } });
+      const ctr = await p.contract.create({ data: { contractNumber: `CTR15C7-${s}-${Date.now()}`, bookingId: booking.id, customerId: customer.id, freelancerId: freelancer.id, createdById: freelancer.id, title: "Title", description: "Description long enough", scope: "Scope long enough", deliverables: ["One"], totalAmountCents: 5000, currency: "BDT", startAt: new Date("2026-12-10T00:00:00Z"), dueAt: new Date("2026-12-12T00:00:00Z"), revisionLimit: 1, cancellationPolicy: "Policy", termsSnapshot: "Terms snapshot", status: "ACTIVE" } });
+      const ord = await p.order.create({ data: { orderNumber: `ORD15C7-${s}-${Date.now()}`, contractId: ctr.id, customerId: customer.id, freelancerId: freelancer.id, status: "CREATED" } });
+      const pay = await p.payment.create({ data: { orderId: ord.id, customerId: customer.id, freelancerId: freelancer.id, amountCents: 5000, currency: "BDT", status: "PROCESSING", provider: "sslcommerz", providerReference: `tran_15c7_${s}`, idempotencyKey: `idem_15c7_${s}`, createdAt: new Date(Date.now() - 31 * 60000) } });
+      return { ctr, ord, pay };
+    }
+    const paysvc = new PaymentsService(p);
+    paysvc.provider = { name: "sslcommerz", isConfigured: () => false, initiatePayment: async () => { throw new Error("not used"); }, refund: async () => { throw new Error("not used"); }, verifyWebhook: async () => ({ valid: false, eventId: "", eventType: "x" }), validateTransaction: async () => ({ valid: false, eventId: "", eventType: "x" }) };
+    const asCust = (id) => ({ id, role: "CUSTOMER", email: "c@t.local", name: "C" });
+    const aged = await mkAged();
+    const sweep1 = await paysvc.expireStalePayments(100);
+    assert.ok(sweep1.expiredCount >= 1);
+    assert.equal((await p.payment.findUnique({ where: { id: aged.pay.id } })).status, "EXPIRED");
+    const sweep2 = await paysvc.expireStalePayments(100);
+    assert.equal(sweep2.expiredCount, 0);
+    await assert.rejects(() => paysvc.initiateOrderPayment(asCust(customer.id), aged.ord.id), /expired/i);
+    await assert.rejects(() => ordersSvc.start({ id: freelancer.id, role: "FREELANCER" }, aged.ord.id), /successfully settled/i);
+    // Late verified success after expiry: held for manual review, no earning/ledger, payment stays EXPIRED.
+    const lateSvc = new PaymentsService(p);
+    lateSvc.provider = { name: "sslcommerz", isConfigured: () => true, initiatePayment: async () => { throw new Error("not used"); }, refund: async () => { throw new Error("not used"); }, verifyWebhook: async () => ({ valid: true, eventId: "val_15c7_late", eventType: "VALID", providerReference: aged.pay.providerReference, status: "SUCCEEDED", amountCents: 5000, currency: "BDT", riskLevel: "0", verifySignValid: true }), validateTransaction: async () => ({ valid: true, eventId: "val_15c7_late", eventType: "VALID", providerReference: aged.pay.providerReference, status: "SUCCEEDED", amountCents: 5000, currency: "BDT", riskLevel: "0", verifySignValid: true }) };
+    const late1 = await lateSvc.handleWebhook("sslcommerz", "{}", {}, {});
+    assert.equal(late1.manualReview, true);
+    assert.equal(late1.status, "EXPIRED");
+    assert.equal((await p.payment.findUnique({ where: { id: aged.pay.id } })).status, "EXPIRED");
+    assert.equal(await p.freelancerEarning.count({ where: { paymentId: aged.pay.id } }), 0);
+    assert.equal(await p.ledgerEntry.count({ where: { paymentId: aged.pay.id } }), 0);
+    // Duplicate late success (new event id) also held, still no effects.
+    lateSvc.provider = { ...lateSvc.provider, verifyWebhook: async () => ({ valid: true, eventId: "val_15c7_late2", eventType: "VALID", providerReference: aged.pay.providerReference, status: "SUCCEEDED", amountCents: 5000, currency: "BDT", riskLevel: "0", verifySignValid: true }) };
+    const late2 = await lateSvc.handleWebhook("sslcommerz", "{}", {}, {});
+    assert.equal(late2.manualReview, true);
+    assert.equal(await p.freelancerEarning.count({ where: { paymentId: aged.pay.id } }), 0);
+    // Boundary: 29-minute-old payment is not expired by the sweep.
+    const fresh = await mkAged();
+    await p.payment.update({ where: { id: fresh.pay.id }, data: { createdAt: new Date(Date.now() - 29 * 60000) } });
+    await paysvc.expireStalePayments(100);
+    assert.equal((await p.payment.findUnique({ where: { id: fresh.pay.id } })).status, "PROCESSING");
+    // Concurrent sweeps transition exactly once.
+    const conc = await mkAged();
+    const [c1, c2] = await Promise.all([paysvc.expireStalePayments(100), paysvc.expireStalePayments(100)]);
+    assert.equal(c1.expiredCount + c2.expiredCount, 1);
+    assert.equal((await p.payment.findUnique({ where: { id: conc.pay.id } })).status, "EXPIRED");
+  });
+
   await p.$disconnect();
   const cleanup = new PrismaClient({ datasources: { db: { url: baseUrl } } });
   await cleanup.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);

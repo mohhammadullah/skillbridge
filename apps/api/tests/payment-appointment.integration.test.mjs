@@ -161,6 +161,32 @@ async function main() {
     assert.equal(await p.appointmentProviderEarning.count({ where: { paymentId: payment.id } }), 0);
   });
 
+  await test("P-07: aged appointment payment expires, booking unchanged, late success held", async () => {
+    const appt = await makeBooking(9, "CONFIRMED");
+    const pay = await p.payment.create({ data: { appointmentBookingId: appt.id, customerId: customer.id, freelancerId: provider.id, amountCents: 5000, currency: "BDT", status: "PROCESSING", provider: "sslcommerz", providerReference: `tran_15c7_ap_${Date.now()}`, idempotencyKey: `idem_15c7_ap_${Date.now()}`, createdAt: new Date(Date.now() - 31 * 60000) } });
+    const sweepSvc = new PaymentsService(p);
+    const swept = await sweepSvc.expireStalePayments(100);
+    assert.ok(swept.expiredCount >= 1);
+    assert.equal((await p.payment.findUnique({ where: { id: pay.id } })).status, "EXPIRED");
+    // Booking is not auto-cancelled by payment expiry (slot release stays with cancel transitions).
+    assert.equal((await p.appointmentBooking.findUnique({ where: { id: appt.id } })).status, "CONFIRMED");
+    // Re-initiation blocked as expired.
+    const offSvc = new PaymentsService(p);
+    offSvc.provider = { name: "sslcommerz", isConfigured: () => false, initiatePayment: async () => { throw new Error("not used"); }, refund: async () => { throw new Error("not used"); }, verifyWebhook: async () => ({ valid: false, eventId: "", eventType: "x" }), validateTransaction: async () => ({ valid: false, eventId: "", eventType: "x" }) };
+    await assert.rejects(() => offSvc.initiateAppointmentPayment({ id: customer.id, role: "CUSTOMER", email: "c@t.local", name: "C" }, appt.id), /expired/i);
+    // Late verified success held for manual review; duplicate late success also held. No earning either time.
+    const lateSvc = makeSvc(PaymentsService, p, { valid: true, eventId: "val_15c7_late", eventType: "VALID", providerReference: pay.providerReference, status: "SUCCEEDED", amountCents: 5000, currency: "BDT", riskLevel: "0", verifySignValid: true });
+    const late1 = await lateSvc.handleWebhook("sslcommerz", "{}", {}, {});
+    assert.equal(late1.manualReview, true);
+    assert.equal((await p.payment.findUnique({ where: { id: pay.id } })).status, "EXPIRED");
+    assert.equal(await p.appointmentProviderEarning.count({ where: { paymentId: pay.id } }), 0);
+    assert.equal(await p.ledgerEntry.count({ where: { paymentId: pay.id } }), 0);
+    const lateSvc2 = makeSvc(PaymentsService, p, { valid: true, eventId: "val_15c7_late2", eventType: "VALID", providerReference: pay.providerReference, status: "SUCCEEDED", amountCents: 5000, currency: "BDT", riskLevel: "0", verifySignValid: true });
+    const late2 = await lateSvc2.handleWebhook("sslcommerz", "{}", {}, {});
+    assert.equal(late2.manualReview, true);
+    assert.equal(await p.appointmentProviderEarning.count({ where: { paymentId: pay.id } }), 0);
+  });
+
   await p.$disconnect();
   const cleanup = new PrismaClient({ datasources: { db: { url: baseUrl } } });
   await cleanup.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);

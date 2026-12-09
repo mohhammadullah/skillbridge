@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, ForbiddenException, Get, Headers, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { UserRole } from "@skillbridge/prisma";
 import type { Request } from "express";
@@ -123,6 +123,17 @@ export class PaymentsController {
   public async adminPayments(@CurrentUser() user: AuthenticatedUser, @Query("status") status?: string, @Query("source") source?: string, @Query("provider") provider?: string, @Query("search") search?: string, @Query("from") from?: string, @Query("to") to?: string, @Query("page") page = "1", @Query("pageSize") pageSize = "20") {
     const u = await this.authService.getAuthenticatedUser(user.id);
     return this.paymentsService.adminListPayments(u, { status, source, provider, search, from, to, page: Number(page), pageSize: Number(pageSize) });
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Post("admin/expire-stale")
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: "Expire pending checkouts older than 30 minutes (idempotent sweep; invoke operationally via external scheduler)" })
+  public async expireStale(@CurrentUser() user: AuthenticatedUser, @Body() body: { limit?: number }) {
+    const u = await this.authService.getAuthenticatedUser(user.id);
+    if (u.role !== UserRole.ADMIN) throw new ForbiddenException("Admin access required");
+    return this.paymentsService.expireStalePayments(body?.limit ?? 100);
   }
 
   @ApiBearerAuth()
