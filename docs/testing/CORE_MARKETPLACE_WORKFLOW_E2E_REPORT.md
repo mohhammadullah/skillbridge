@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-09  
 **Phase:** 15A (booking browser lifecycle completed in Phase 15A.1 — see addendum)  
-**Status:** PARTIAL — service-booking lifecycle BROWSER-VERIFIED (15A.1); seller product/cart/order lifecycle BROWSER-VERIFIED to unpaid PENDING_PAYMENT (15A.2); appointment, project/proposal, and contract browser flows still NOT RUN
+**Status:** COMPLETE for browser verification scope — booking (15A.1), seller/cart/order (15A.2), appointment + project/proposal/contract (15A.3) all BROWSER-VERIFIED. Payment-boundary stops apply (orders unpaid; no payment initiation anywhere).
 
 ## Safety gate (PASS before mutation)
 - DB config inspected without exposing URL/credentials.
@@ -57,8 +57,20 @@ Full evidence: `docs/testing/SELLER_PRODUCT_CART_ORDER_E2E_REPORT.md`. Regressio
 **Browser-verified (15A.2):** seller product create/publish, public visibility rules, customer discovery/cart/checkout to unpaid order, seller order visibility, ownership + persistence.
 **API/integration-only (unchanged):** payment initiation/IPN, seller fulfillment transitions, product archive/edit flows, cart quantity-edit/remove endpoints (no corresponding cart-page UI controls — genuine UI gap).
 
+## Addendum — Phase 15A.3 appointment + project/proposal/contract browser E2E (2026-12-09)
+
+**Appointment:** provider creates service via UI (DRAFT → public 404), sets all-week availability via UI, activates; real slots API verified (16 slots, first 09:00 Asia/Dhaka); customer books via UI (PENDING, slot then gone), duplicate 409; provider confirms (CONFIRMED) and completes (COMPLETED) via UI; second booking customer-cancelled via UI; invalid/past/outside-window/cross-user/unauthenticated negatives verified with DB unchanged. Three UI defects found and fixed: provider actions gated on never-occurring `REQUESTED` status (→`PENDING`), customer cancel used PATCH vs POST-only BFF (→POST), client manage page loaded projects via the public endpoint so DRAFT projects (and Publish) were unreachable (→owner list). See `docs/testing/APPOINTMENT_WORKFLOW_E2E_REPORT.md`.
+
+**Project/proposal/contract:** customer creates+p publishes project via UI (DRAFT public-404 verified); freelancer discovers and submits proposal (201; duplicate 409 via DB unique constraint); customer shortlists (invalid re-shortlist 409 via UI alert) and accepts → project AWARDED + contract created `PENDING_ACCEPTANCE`; freelancer accepts, customer accepts → contract ACTIVE + Order CREATED (no payment row). Cross-user/role/invalid-payload negatives verified. See `docs/testing/PROJECT_PROPOSAL_CONTRACT_E2E_REPORT.md`.
+
+Regression: appointment spec 2/2, project/proposal/contract spec 2/2, full Playwright **34 passed / 0 failed / 0 skipped**, Vitest 3/3, web typecheck + production build PASS.
+
+**Browser-verified (15A.3):** appointment publish/availability/booking/confirm/complete/customer-cancel; project publish, proposal submit/shortlist/accept, contract creation + both-party acceptance to ACTIVE with order.
+**API/integration-only (unchanged):** reschedule/no-show flows, booking-sourced contract creation, project pause/close/cancel, proposal withdraw/reject UI paths, order fulfillment beyond CREATED, all payment initiation/IPN.
+
 ## Not completed (blocked/gap)
 - Browser UI reject-from-REQUESTED and customer-cancel booking actions: covered at API/integration level only; not exercised in the browser lifecycle above.
+- Appointment reschedule/reject/no-show and project pause/close/withdraw browser paths: backend-enforced and integration-covered; not exercised via UI in 15A.3 (documented in the 15A.3 reports).
 - Appointment browser booking flow: NOT RUN.
 - Project/proposal browser flow: NOT RUN.
 - Contract browser lifecycle: NOT RUN.
