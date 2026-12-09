@@ -120,7 +120,7 @@ function DashboardShellInner({ children }: { children: ReactNode }): React.JSX.E
       <header className="sticky top-0 z-30 border-b border-border/70 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/85">
         <div className="mx-auto flex h-16 max-w-[1400px] items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex items-center gap-4">
-            <Link href="/" className="flex items-center gap-2.5" aria-label="Go to SkillBridge homepage">
+            <Link href="/" className="flex items-center gap-2.5">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-navy text-sm font-bold text-white shadow-sm">SB</span>
               <span className="text-navy text-lg font-bold tracking-tight">{APP.name}</span>
             </Link>

@@ -25,7 +25,7 @@ export function SiteHeader(): React.JSX.Element {
     <header className="sticky top-0 z-40 border-b border-border/70 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/85">
       <div className="container-page flex h-16 items-center justify-between gap-4">
         <div className="flex items-center gap-8">
-          <Link href="/" className="flex items-center gap-2.5" aria-label="SkillBridge home">
+          <Link href="/" className="flex items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-navy text-sm font-bold text-white shadow-sm">SB</span>
             <span className="text-navy text-lg font-bold tracking-tight">{APP.name}</span>
           </Link>
