@@ -21,7 +21,7 @@
 | 2. Product/architecture completeness | PASS (docs reconciled) | Product docs exist; decisions still required | `989de88` |
 | 3. Auth/security | PARTIAL | Guards/role/capability present on protected controllers (health/categories public by design). Password reset/email verify/session revocation/CSRF/full IDOR audit incomplete. No missing-guard controllers except intended public health/categories. | needs code+tests |
 | 4. Public marketplace | PARTIAL | Public pages/routes exist; full E2E/SEO/a11y not complete |  |
-| 5. Customer experience | PARTIAL | Core flows exist; mutating E2E on safe env incomplete |  |
+| 5. Customer experience | PARTIAL | Core flows exist; API integration PASS. Real browser booking attempt executed (local, synthetic) but skipped due no available slot; no mutation. Full browser lifecycle E2E incomplete. |  |
 | 6. Freelancer experience | PARTIAL | Core flows exist |  |
 | 7. Seller capability | PARTIAL | Core flows exist; no production profile on test acct |  |
 | 8. Provider capability | PARTIAL | Core flows exist; no production profile on test acct |  |
