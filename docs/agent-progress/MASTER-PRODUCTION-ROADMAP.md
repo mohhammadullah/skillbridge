@@ -26,11 +26,11 @@
 | 7. Seller capability | PARTIAL | Core flows exist; no production profile on test acct |  |
 | 8. Provider capability | PARTIAL | Core flows exist; no production profile on test acct |  |
 | 9. Admin operations | PARTIAL | Admin pages/APIs exist; full ops audit incomplete |  |
-| 10. Payment/finance completeness | PARTIAL | SSLCommerz adapter+tests PASS; local sandbox configured; real gateway E2E blocked | `540e6f9` |
+| 10. Payment/finance completeness | PARTIAL | SSLCommerz adapter+tests PASS; local sandbox configured; prod provider-status none/configured=false; real gateway E2E blocked | `540e6f9` |
 | 11. Communication/notifications | PARTIAL | Socket/chat/notifications exist; full E2E incomplete |  |
 | 12. Dashboard UX completion | PARTIAL | Dashboards exist; full UX/a11y/responsive verification incomplete |  |
 | 13. Security/regression audit | PARTIAL | Some negative tests exist; full endpoint matrix/IDOR/CSRF/rate-limit audit pending |  |
-| 14. Automated testing | PARTIAL | API integration 22/22 PASS; frontend runner/E2E missing |  |
+| 14. Automated testing | PARTIAL | API integration 22/22 PASS (clean run 2026-12-09). Frontend runner/E2E missing. |  |
 | 15. Responsive/a11y QA | NOT TESTED/BLOCKED | Viewport automation not executed |  |
 | 16. Product decision gate | BLOCKED | Owner decisions required (fees/refunds/payouts/payment timing/project model) | see product decisions doc |
 | 17. Staging environment | BLOCKED | No authorized cloud dashboard session; no paid/disruptive resource approval | `33da9ce` |
@@ -59,4 +59,6 @@
 - Controller guard scan: only public-by-design controllers lack guards (health/liveness, health/readiness, marketplace/categories).
 - Targeted security/payment negative tests rerun: payment-webhook-hardening.integration.test.mjs 7/7 PASS; payment-callback-ipn.integration.test.mjs 5/5 PASS.
 - Full endpoint IDOR matrix still pending.
+
+
 
