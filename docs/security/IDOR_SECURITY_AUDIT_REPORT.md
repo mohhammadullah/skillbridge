@@ -11,7 +11,8 @@
 ## Evidence reviewed
 - Controller guards/roles scan (25 controllers).
 - Services/tests for ownership-sensitive domains: booking, chat, product orders, payments, appointments, projects/proposals, reviews/reports/disputes, payouts, refunds, reconciliation.
-- Full API integration suite: **22/22 PASS** (isolated DB, 2026-12-09).
+- Full API integration suite: **23/23 PASS** (isolated DB, 2026-12-09), includes new `authorization-idor.integration.test.mjs`.
+- New negative test (service-level, isolated DB): notifications cross-user markRead blocked (403) + no mutation; payouts cross-user cancelOwn blocked (403) + no mutation; owner cancel allowed; payment initiation for another user's order blocked + no payment row created; admin audit list works for admin context (service lacks role arg).
 - Payment security suites: webhook hardening 7/7 PASS; callback/IPN 5/5 PASS.
 
 ## Areas checked
@@ -31,8 +32,9 @@
 | Public endpoints | only health/categories + explicit auth public routes + provider-status (non-secret) | static scan | PASS (reviewed) |
 
 ## Not fully tested / gaps
-- Runtime 401/403 matrix for every endpoint (HTTP).
-- Cross-tenant IDOR attempts for notifications, contracts, orders, local-business member actions, file/image URLs, admin detail endpoints.
+- Runtime 401/403 matrix for every endpoint (HTTP, in-process Nest app). Current new tests are service-level.
+- Cross-tenant IDOR attempts still needed for: contracts, orders (all endpoints), local-business member actions, file/image URLs, admin detail endpoints, profile updates, reviews/reports/disputes full HTTP surface.
+- Defense-in-depth gap: `AdminAuditService.list` and `PayoutsService.adminList` do not enforce role at service layer (controllers do enforce ADMIN). Low risk if controllers remain guarded; consider adding service-level role checks.
 - Rate limiting / brute-force protection.
 - CSRF/session-cookie hardening (SameSite/Secure/Domain/path) review in deployed config.
 - CORS allowed origins verification.
