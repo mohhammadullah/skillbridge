@@ -96,3 +96,27 @@ Also present in `prisma/.env` (not printed): `DATABASE_URL` (present/non-empty).
 - No financial transactions performed.
 - No production DB mutated.
 - Temporary local API process started for verification was stopped after checks.
+## 9) Local sandbox configuration fix (executed 2026-12-09)
+
+### Authorized local change
+- Modified **only** prisma/.env (local). No other env files changed.
+- Added PAYMENT_PROVIDER=sslcommerz (key was missing).
+- Added/kept SSLCOMMERZ_IS_LIVE=false (key present).
+- PLATFORM_FEE_BPS unchanged.
+- All existing environment variables/credentials preserved.
+- No secret values printed.
+
+### Post-fix verification (actual)
+| Check | Result | Evidence |
+|---|---|---|
+| /api/payments/provider-status | PASS | {"provider":"sslcommerz","configured":true,"platformFeeBps":0} |
+| Provider is sslcommerz | PASS | response provider=sslcommerz |
+| Configured is true | PASS | response configured=true |
+| Sandbox mode (code-level) | PASS | SSLCOMMERZ_IS_LIVE=false in local env; provider code uses sandbox base URL when not live (https://sandbox.sslcommerz.com) |
+| API health | PASS | /health 200 status ok |
+| DB readiness | PASS | /api/health/ready 200 database up |
+| Checkout/payment created | NOT RUN | no financial transaction performed |
+
+### Notes
+- The first fix attempt added SSLCOMMERZ_IS_LIVE but PAYMENT_PROVIDER was missing after append; detected by presence-only check and corrected immediately.
+- .env file not committed.
