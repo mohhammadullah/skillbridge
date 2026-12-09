@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import test from "node:test";
-import { BadRequestException, ForbiddenException, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import { ServiceStatus, UserRole } from "@skillbridge/prisma";
 import { MarketplaceService } from "./marketplace.service";
 
@@ -25,11 +25,28 @@ class FakePrisma {
   ];
   public services: ServiceRow[] = [];
   public images: ImageRow[] = [];
+  public bookings: Array<{ id: string; serviceId: string }> = [];
+  public failDeleteWithP2003 = false;
   private idSeq = 1;
+
+  public booking = {
+    count: async ({ where }: { where: { serviceId: string } }) => this.bookings.filter((b) => b.serviceId === where.serviceId).length,
+  };
 
   public serviceCategory = {
     findMany: async () => [...this.categories].sort((a, b) => a.name.localeCompare(b.name)),
-    findUnique: async ({ where }: { where: { id?: string; slug?: string } }) => this.categories.find((c) => c.id === where.id || c.slug === where.slug) ?? null,
+    findUnique: async (args: { where: { id?: string; slug?: string }; select?: unknown }) => {
+      const row = this.categories.find((c) => c.id === args.where.id || c.slug === args.where.slug) ?? null;
+      if (!row) return null;
+      if (args.select) return { ...row, _count: { services: this.services.filter((s) => s.categoryId === row.id).length } };
+      return row;
+    },
+    delete: async ({ where }: { where: { id: string } }) => {
+      const idx = this.categories.findIndex((c) => c.id === where.id);
+      if (idx < 0) throw new Error("not found");
+      const [row] = this.categories.splice(idx, 1);
+      return row;
+    },
     create: async ({ data }: { data: { name: string; slug: string; description: string | null } }) => {
       const row: Category = { id: `cat-${++this.idSeq}`, ...data, createdAt: new Date(), updatedAt: new Date() };
       this.categories.push(row); return row;
@@ -96,6 +113,10 @@ class FakePrisma {
       return this.hydrate(row);
     },
     delete: async ({ where }: { where: { id: string } }) => {
+      if (this.failDeleteWithP2003) {
+        const { Prisma } = await import("@skillbridge/prisma");
+        throw new Prisma.PrismaClientKnownRequestError("Foreign key constraint failed", { code: "P2003", clientVersion: "test" });
+      }
       const idx = this.services.findIndex((s) => s.id === where.id);
       if (idx < 0) throw new Error("not found");
       const [row] = this.services.splice(idx, 1);
@@ -114,7 +135,17 @@ class FakePrisma {
 
   public async $transaction<T>(arg: ((tx: FakePrisma) => Promise<T>) | Array<Promise<unknown>>): Promise<T> {
     if (Array.isArray(arg)) return Promise.all(arg) as Promise<T>;
-    return arg(this);
+    const servicesSnap = this.services.map((s) => ({ ...s }));
+    const categoriesSnap = this.categories.map((c) => ({ ...c }));
+    const imagesSnap = this.images.map((i) => ({ ...i }));
+    try {
+      return await arg(this);
+    } catch (e) {
+      this.services = servicesSnap;
+      this.categories = categoriesSnap;
+      this.images = imagesSnap;
+      throw e;
+    }
   }
 
   private hydrate(row: ServiceRow) {
@@ -183,11 +214,24 @@ class FakePrisma {
   }
 }
 
+type AuditCall = { actorId: string; action: string; entityType: string; entityId: string; summary: string; metadata?: Record<string, unknown> | null };
+
 function makeService() {
   const prisma = new FakePrisma();
-  const service = new MarketplaceService(prisma as unknown as ConstructorParameters<typeof MarketplaceService>[0]);
-  return { prisma, service };
+  const audit = {
+    logs: [] as AuditCall[],
+    failNext: false,
+    log: async (_tx: unknown, input: AuditCall) => {
+      if (audit.failNext) { audit.failNext = false; throw new Error("audit down"); }
+      audit.logs.push(input);
+      return input;
+    },
+  };
+  const service = new MarketplaceService(prisma as unknown as ConstructorParameters<typeof MarketplaceService>[0], audit as never);
+  return { prisma, service, audit };
 }
+
+const ADMIN = { id: "admin-1" };
 
 async function createApproved(_prisma: FakePrisma, svc: MarketplaceService, overrides: Partial<{ title: string; priceCents: number; city: string; type: "DIGITAL" | "PHYSICAL"; deliveryMode: "REMOTE" | "ONSITE" | "HYBRID" }> = {}) {
   const created = await svc.createService({ id: "freelancer-1", role: UserRole.FREELANCER }, {
@@ -201,7 +245,7 @@ async function createApproved(_prisma: FakePrisma, svc: MarketplaceService, over
     deliveryTimeDays: 5,
     locationCity: overrides.city,
   } as never);
-  await svc.approveService(created.id);
+  await svc.approveService({ id: "admin-1" }, created.id);
   return created;
 }
 
@@ -279,7 +323,7 @@ void test("public visibility only shows approved active services", async () => {
   assert.equal(before.items.length, 0);
   await assert.rejects(() => service.getPublicServiceBySlug(pending.slug), NotFoundException);
 
-  await service.approveService(pending.id);
+  await service.approveService(ADMIN, pending.id);
   const after = await service.listPublicServices({ page: 1, limit: 20, sort: "newest" } as never);
   assert.equal(after.items.length, 1);
   assert.equal(after.items[0].status, ServiceStatus.APPROVED);
@@ -298,9 +342,9 @@ void test("admin approve/reject updates status", async () => {
     deliveryTimeDays: 3,
   } as never);
 
-  const rejected = await service.rejectService(created.id);
+  const rejected = await service.rejectService(ADMIN, created.id);
   assert.equal(rejected.status, ServiceStatus.REJECTED);
-  const approved = await service.approveService(created.id);
+  const approved = await service.approveService(ADMIN, created.id);
   assert.equal(approved.status, ServiceStatus.APPROVED);
 });
 
@@ -322,4 +366,103 @@ void test("search filters and pagination work", async () => {
   assert.equal(paged.meta.total, 3);
   assert.equal(paged.meta.totalPages, 2);
   assert.equal(paged.items[0].priceCents, 30000);
+});
+
+async function createPending(svc: MarketplaceService, title: string) {
+  return svc.createService({ id: "freelancer-1", role: UserRole.FREELANCER }, {
+    title,
+    description: "A detailed service description that is long enough to pass validation.",
+    categoryId: "cat-1",
+    type: "DIGITAL",
+    deliveryMode: "REMOTE",
+    priceCents: 1000,
+    currency: "BDT",
+    deliveryTimeDays: 3,
+  } as never);
+}
+
+void test("F-1 hard delete with zero bookings removes the service", async () => {
+  const { prisma, service } = makeService();
+  const created = await createPending(service, "Deletable test service");
+  await service.deleteService({ id: "freelancer-1", role: UserRole.FREELANCER }, created.id);
+  assert.equal(prisma.services.some((s) => s.id === created.id), false);
+});
+
+void test("F-1 service with bookings is archived, not hard-deleted, and hidden publicly", async () => {
+  const { prisma, service } = makeService();
+  const created = await createPending(service, "Booked test service");
+  await service.approveService(ADMIN, created.id);
+  prisma.bookings.push({ id: "booking-1", serviceId: created.id });
+
+  await service.deleteService({ id: "freelancer-1", role: UserRole.FREELANCER }, created.id);
+
+  const row = prisma.services.find((s) => s.id === created.id);
+  assert.ok(row, "service row must survive (archived, not deleted)");
+  assert.equal(row.status, ServiceStatus.ARCHIVED);
+  assert.equal(row.isActive, false);
+  assert.equal(prisma.bookings.length, 1, "historical booking stays intact");
+
+  const pub = await service.listPublicServices({ page: 1, limit: 20, sort: "newest" } as never);
+  assert.equal(pub.items.some((s) => s.id === created.id), false);
+  await assert.rejects(() => service.getPublicServiceBySlug(created.slug), NotFoundException);
+});
+
+void test("F-1 FK race on hard delete surfaces as 409, never an unhandled 500", async () => {
+  const { prisma, service } = makeService();
+  const created = await createPending(service, "Race condition service");
+  prisma.failDeleteWithP2003 = true;
+  await assert.rejects(
+    () => service.deleteService({ id: "freelancer-1", role: UserRole.FREELANCER }, created.id),
+    ConflictException,
+  );
+});
+
+void test("F-2 approve writes exactly one audit event; repeat approve writes none", async () => {
+  const { service, audit } = makeService();
+  const created = await createPending(service, "Audit approve service");
+  await service.approveService(ADMIN, created.id);
+  assert.equal(audit.logs.length, 1);
+  assert.equal(audit.logs[0].action, "SERVICE_APPROVED");
+  assert.equal(audit.logs[0].actorId, "admin-1");
+  assert.equal(audit.logs[0].entityType, "SERVICE");
+  assert.equal(audit.logs[0].entityId, created.id);
+
+  await service.approveService(ADMIN, created.id);
+  assert.equal(audit.logs.length, 1, "idempotent re-approve must not duplicate the audit row");
+});
+
+void test("F-2 reject writes exactly one audit event", async () => {
+  const { service, audit } = makeService();
+  const created = await createPending(service, "Audit reject service");
+  await service.rejectService(ADMIN, created.id);
+  assert.equal(audit.logs.length, 1);
+  assert.equal(audit.logs[0].action, "SERVICE_REJECTED");
+  assert.equal(audit.logs[0].actorId, "admin-1");
+});
+
+void test("F-2 audit failure rolls back the approval mutation", async () => {
+  const { prisma, service, audit } = makeService();
+  const created = await createPending(service, "Rollback approve service");
+  audit.failNext = true;
+  await assert.rejects(() => service.approveService(ADMIN, created.id), /audit down/);
+  const row = prisma.services.find((s) => s.id === created.id);
+  assert.equal(row?.status, ServiceStatus.PENDING_APPROVAL, "status change must roll back with the failed audit write");
+});
+
+void test("F-2 category create/delete write audit events; guarded delete writes none", async () => {
+  const { prisma, service, audit } = makeService();
+  const created = await service.createCategory(ADMIN, { name: "Audit Category" });
+  assert.equal(audit.logs.length, 1);
+  assert.equal(audit.logs[0].action, "SERVICE_CATEGORY_CREATED");
+  assert.equal(audit.logs[0].actorId, "admin-1");
+
+  // Non-empty category (cat-1 has no services in this fake, so attach one first via a service)
+  await createPending(service, "Category blocker service");
+  await assert.rejects(() => service.deleteCategorySafely(ADMIN, "cat-1"), ConflictException);
+  assert.equal(audit.logs.length, 1, "rejected delete must not audit");
+
+  await service.deleteCategorySafely(ADMIN, created.id);
+  assert.equal(audit.logs.length, 2);
+  assert.equal(audit.logs[1].action, "SERVICE_CATEGORY_DELETED");
+  assert.equal(prisma.categories.some((c) => c.id === created.id), false);
 });

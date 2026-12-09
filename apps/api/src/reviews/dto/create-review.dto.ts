@@ -1,8 +1,15 @@
 import { IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from "class-validator";
 
 export class CreateReviewDto {
+  // Exactly one source must be supplied (enforced again in the service):
+  // a completed contract order (orderId) or a completed service booking (bookingId).
+  @IsOptional()
   @IsUUID()
-  public orderId!: string;
+  public orderId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  public bookingId?: string;
 
   @IsInt()
   @Min(1)

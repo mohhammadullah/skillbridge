@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { RequireAuth } from "@/components/auth/require-auth";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -16,10 +17,11 @@ function statusClass(status: string): string {
 
 export default function CustomerBookingsPage() {
   const [items, setItems] = useState<Booking[]>([]);
+  const [reviewedBookingIds, setReviewedBookingIds] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const load = async () => { setLoading(true); setError(null); try { const r = await fetch("/api/booking/bookings/me", { cache: "no-store" }); const d = await r.json().catch(()=>null); if (!r.ok) throw new Error((d as {message?:string}|null)?.message ?? "Failed to load bookings"); setItems(((d as {items?:Booking[]}|null)?.items) ?? []); } catch (e) { setError(e instanceof Error ? e.message : "Failed to load bookings"); } finally { setLoading(false); } };
+  const load = async () => { setLoading(true); setError(null); try { const r = await fetch("/api/booking/bookings/me", { cache: "no-store" }); const d = await r.json().catch(()=>null); if (!r.ok) throw new Error((d as {message?:string}|null)?.message ?? "Failed to load bookings"); setItems(((d as {items?:Booking[]}|null)?.items) ?? []); try { const rr = await fetch("/api/reviews/me", { cache: "no-store" }); const rd = await rr.json().catch(()=>null); const revs = ((rd as {items?: Array<{bookingId?: string | null}>}|null)?.items) ?? []; setReviewedBookingIds(new Set(revs.map((x) => x.bookingId).filter((x): x is string => typeof x === "string"))); } catch { /* review state is best-effort; bookings list still renders */ } } catch (e) { setError(e instanceof Error ? e.message : "Failed to load bookings"); } finally { setLoading(false); } };
   useEffect(() => { void load(); }, []);
   const cancel = async (id: string) => { if (!confirm("Cancel this booking?")) return; setBusyId(id); const r = await fetch(`/api/booking/bookings/${id}/cancel`, { method: "PATCH" }); if (!r.ok) { const d = await r.json().catch(()=>null); setError((d as {message?:string}|null)?.message ?? "Cancel failed"); } await load(); setBusyId(null); };
   return (
@@ -47,7 +49,11 @@ export default function CustomerBookingsPage() {
               <p className="mt-2 text-sm text-muted-foreground">{new Date(b.startAt).toLocaleString()} — {new Date(b.endAt).toLocaleString()}</p>
               {b.customerNotes ? <p className="mt-3 text-sm leading-6 text-muted-foreground">{b.customerNotes}</p> : null}
             </div>
-            <div className="shrink-0">{(b.status === "REQUESTED" || b.status === "ACCEPTED") ? <Button variant="outline" size="sm" disabled={busyId===b.id} onClick={() => void cancel(b.id)}>{busyId===b.id?"Cancelling...":"Cancel booking"}</Button> : null}</div>
+            <div className="shrink-0 flex flex-col items-end gap-2">
+              {(b.status === "REQUESTED" || b.status === "ACCEPTED") ? <Button variant="outline" size="sm" disabled={busyId===b.id} onClick={() => void cancel(b.id)}>{busyId===b.id?"Cancelling...":"Cancel booking"}</Button> : null}
+              {b.status === "COMPLETED" && reviewedBookingIds.has(b.id) ? <span className="inline-flex rounded-full border border-emerald-100 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">Reviewed</span> : null}
+              {b.status === "COMPLETED" && !reviewedBookingIds.has(b.id) ? <Button variant="outline" size="sm" asChild><Link href={`/dashboard/customer/reviews?bookingId=${b.id}`}>Review</Link></Button> : null}
+            </div>
           </CardContent></Card>
         ))}</div> : null}
       </div>

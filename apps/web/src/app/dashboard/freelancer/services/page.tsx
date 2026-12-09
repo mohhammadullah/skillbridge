@@ -14,6 +14,7 @@ function statusBadge(status: string): string {
     case "APPROVED": return "bg-emerald-50 text-emerald-700 border-emerald-200";
     case "PENDING_APPROVAL": return "bg-amber-50 text-amber-800 border-amber-200";
     case "REJECTED": return "bg-red-50 text-red-700 border-red-200";
+    case "ARCHIVED": return "bg-slate-200 text-slate-700 border-slate-300";
     default: return "bg-muted text-muted-foreground border-border";
   }
 }
@@ -40,7 +41,7 @@ export default function MyServicesPage(): React.JSX.Element {
   useEffect(() => { void load(); }, []);
 
   const onDelete = async (id: string): Promise<void> => {
-    if (!confirm("Delete this service? This cannot be undone.")) return;
+    if (!confirm("Delete this service? This cannot be undone. Services with bookings are archived (hidden from the public catalog) instead of deleted, and their booking history is preserved.")) return;
     setBusyId(id);
     try {
       await deleteService(id);

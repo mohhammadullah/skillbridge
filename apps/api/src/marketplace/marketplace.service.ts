@@ -10,6 +10,8 @@ import type { DeliveryMode, ServiceType, User } from "@skillbridge/prisma";
 // Runtime import required: NestJS uses emitDecoratorMetadata for constructor DI.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { PrismaService } from "../prisma/prisma.service";
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { AdminAuditService } from "../admin-audit/admin-audit.service";
 import type { CreateServiceDto } from "./dto/create-service.dto";
 import type { ListServicesQueryDto } from "./dto/list-services-query.dto";
 import { ServiceSort } from "./dto/list-services-query.dto";
@@ -30,7 +32,10 @@ export interface PaginatedResult<T> {
 
 @Injectable()
 export class MarketplaceService {
-  public constructor(private readonly prisma: PrismaService) {}
+  public constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AdminAuditService,
+  ) {}
 
   public async listCategories() {
     return this.prisma.serviceCategory.findMany({
@@ -39,7 +44,7 @@ export class MarketplaceService {
     });
   }
 
-  public async createCategory(input: { name: string; slug?: string; description?: string }) {
+  public async createCategory(actor: Pick<User, "id">, input: { name: string; slug?: string; description?: string }) {
     const name = input.name.trim();
     if (!name) {
       throw new BadRequestException("Category name is required");
@@ -49,8 +54,12 @@ export class MarketplaceService {
       throw new BadRequestException("Category slug is invalid");
     }
     try {
-      return await this.prisma.serviceCategory.create({
-        data: { name, slug, description: this.nullable(input.description) },
+      return await this.prisma.$transaction(async (tx) => {
+        const category = await tx.serviceCategory.create({
+          data: { name, slug, description: this.nullable(input.description) },
+        });
+        await this.audit.log(tx, { actorId: actor.id, action: "SERVICE_CATEGORY_CREATED", entityType: "ServiceCategory", entityId: category.id, summary: `Service category ${category.id} created`, metadata: { name: category.name, slug: category.slug } });
+        return category;
       });
     } catch (error: unknown) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
@@ -60,22 +69,25 @@ export class MarketplaceService {
     }
   }
 
-  public async deleteCategorySafely(id: string): Promise<{ id: string; deleted: true }> {
-    const category = await this.prisma.serviceCategory.findUnique({
-      where: { id },
-      select: { id: true, name: true, slug: true, _count: { select: { services: true } } },
-    });
-    if (!category) {
-      throw new NotFoundException("Category not found");
-    }
-    if (category._count.services > 0) {
-      throw new ConflictException(
-        `Category cannot be deleted because it has ${category._count.services} service(s). Reassign or remove services first.`,
-      );
-    }
+  public async deleteCategorySafely(actor: Pick<User, "id">, id: string): Promise<{ id: string; deleted: true }> {
+    return this.prisma.$transaction(async (tx) => {
+      const category = await tx.serviceCategory.findUnique({
+        where: { id },
+        select: { id: true, name: true, slug: true, _count: { select: { services: true } } },
+      });
+      if (!category) {
+        throw new NotFoundException("Category not found");
+      }
+      if (category._count.services > 0) {
+        throw new ConflictException(
+          `Category cannot be deleted because it has ${category._count.services} service(s). Reassign or remove services first.`,
+        );
+      }
 
-    await this.prisma.serviceCategory.delete({ where: { id: category.id } });
-    return { id: category.id, deleted: true };
+      await tx.serviceCategory.delete({ where: { id: category.id } });
+      await this.audit.log(tx, { actorId: actor.id, action: "SERVICE_CATEGORY_DELETED", entityType: "ServiceCategory", entityId: category.id, summary: `Service category ${category.id} deleted`, metadata: { name: category.name, slug: category.slug, serviceCount: category._count.services } });
+      return { id: category.id, deleted: true as const };
+    });
   }
 
   public async listPublicServices(query: ListServicesQueryDto): Promise<PaginatedResult<ServiceWithRelations>> {
@@ -216,7 +228,29 @@ export class MarketplaceService {
 
   public async deleteService(owner: Pick<User, "id" | "role">, serviceId: string): Promise<void> {
     const existing = await this.getOwnedServiceOrThrow(owner, serviceId);
-    await this.prisma.service.delete({ where: { id: existing.id } });
+    // F-1: Booking.serviceId is onDelete: Restrict — a service with booking
+    // history must never be hard-deleted (the DB would reject it anyway).
+    // Archive instead: ARCHIVED + isActive=false removes it from every public
+    // query (public where requires APPROVED + isActive) while historical
+    // bookings stay readable. Zero-booking services hard-delete as before.
+    const bookingCount = await this.prisma.booking.count({ where: { serviceId: existing.id } });
+    if (bookingCount > 0) {
+      await this.prisma.service.update({
+        where: { id: existing.id },
+        data: { status: ServiceStatus.ARCHIVED, isActive: false },
+      });
+      return;
+    }
+    try {
+      await this.prisma.service.delete({ where: { id: existing.id } });
+    } catch (error: unknown) {
+      // Backstop for the count/delete race (a booking created in between):
+      // surface a meaningful 409, never an unhandled 500.
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+        throw new ConflictException("Service has bookings and cannot be deleted; archive it instead");
+      }
+      throw error;
+    }
   }
 
   public async listPendingAdminServices(query: ListServicesQueryDto): Promise<PaginatedResult<ServiceWithRelations>> {
@@ -224,33 +258,41 @@ export class MarketplaceService {
     return this.listWhere(where, query);
   }
 
-  public async approveService(serviceId: string): Promise<ServiceWithRelations> {
-    const service = await this.prisma.service.findUnique({ where: { id: serviceId }, include: serviceInclude });
-    if (!service) {
-      throw new NotFoundException("Service not found");
-    }
-    if (service.status === ServiceStatus.APPROVED) {
-      return service;
-    }
-    return this.prisma.service.update({
-      where: { id: serviceId },
-      data: { status: ServiceStatus.APPROVED, isActive: true },
-      include: serviceInclude,
+  public async approveService(actor: Pick<User, "id">, serviceId: string): Promise<ServiceWithRelations> {
+    return this.prisma.$transaction(async (tx) => {
+      const service = await tx.service.findUnique({ where: { id: serviceId }, include: serviceInclude });
+      if (!service) {
+        throw new NotFoundException("Service not found");
+      }
+      if (service.status === ServiceStatus.APPROVED) {
+        return service;
+      }
+      const updated = await tx.service.update({
+        where: { id: serviceId },
+        data: { status: ServiceStatus.APPROVED, isActive: true },
+        include: serviceInclude,
+      });
+      await this.audit.log(tx, { actorId: actor.id, action: "SERVICE_APPROVED", entityType: "SERVICE", entityId: serviceId, summary: `Service ${serviceId} approved`, metadata: { fromStatus: service.status, toStatus: ServiceStatus.APPROVED, ownerId: service.ownerId } });
+      return updated;
     });
   }
 
-  public async rejectService(serviceId: string): Promise<ServiceWithRelations> {
-    const service = await this.prisma.service.findUnique({ where: { id: serviceId }, include: serviceInclude });
-    if (!service) {
-      throw new NotFoundException("Service not found");
-    }
-    if (service.status === ServiceStatus.REJECTED) {
-      return service;
-    }
-    return this.prisma.service.update({
-      where: { id: serviceId },
-      data: { status: ServiceStatus.REJECTED },
-      include: serviceInclude,
+  public async rejectService(actor: Pick<User, "id">, serviceId: string): Promise<ServiceWithRelations> {
+    return this.prisma.$transaction(async (tx) => {
+      const service = await tx.service.findUnique({ where: { id: serviceId }, include: serviceInclude });
+      if (!service) {
+        throw new NotFoundException("Service not found");
+      }
+      if (service.status === ServiceStatus.REJECTED) {
+        return service;
+      }
+      const updated = await tx.service.update({
+        where: { id: serviceId },
+        data: { status: ServiceStatus.REJECTED },
+        include: serviceInclude,
+      });
+      await this.audit.log(tx, { actorId: actor.id, action: "SERVICE_REJECTED", entityType: "SERVICE", entityId: serviceId, summary: `Service ${serviceId} rejected`, metadata: { fromStatus: service.status, toStatus: ServiceStatus.REJECTED, ownerId: service.ownerId } });
+      return updated;
     });
   }
 

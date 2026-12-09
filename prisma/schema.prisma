@@ -32,6 +32,7 @@ enum ServiceStatus {
   PENDING_APPROVAL
   APPROVED
   REJECTED
+  ARCHIVED
 }
 
 enum BookingStatus {
@@ -253,6 +254,7 @@ model Booking {
 
   contract     Contract?
   conversation Conversation?
+  reviews      Review[]
 
   @@index([customerId, startAt])
   @@index([freelancerId, startAt])
@@ -851,8 +853,10 @@ enum ReviewStatus {
 
 model Review {
   id            String       @id @default(uuid())
-  orderId       String
-  order         Order        @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  orderId       String?
+  order         Order?       @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  bookingId     String?
+  booking       Booking?     @relation(fields: [bookingId], references: [id], onDelete: Restrict)
   reviewerId    String
   reviewer      User         @relation("ReviewsGiven", fields: [reviewerId], references: [id], onDelete: Restrict)
   revieweeId    String
@@ -866,6 +870,7 @@ model Review {
   updatedAt     DateTime     @updatedAt
 
   @@unique([orderId, reviewerId])
+  @@unique([bookingId, reviewerId])
   @@index([revieweeId, status, createdAt])
   @@index([reviewerId, createdAt])
   @@index([orderId])

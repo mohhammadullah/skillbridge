@@ -2,18 +2,21 @@
 import { strict as assert } from "node:assert";
 import test from "node:test";
 import { BadRequestException, ConflictException, ForbiddenException } from "@nestjs/common";
-import { OrderStatus, Prisma, ReviewStatus, UserRole } from "@skillbridge/prisma";
+import { BookingStatus, OrderStatus, Prisma, ReviewStatus, UserRole } from "@skillbridge/prisma";
 import { ReviewsService } from "./reviews.service";
 
 type Order = { id: string; orderNumber: string; status: OrderStatus; customerId: string; freelancerId: string };
-type Review = { id: string; orderId: string; reviewerId: string; revieweeId: string; rating: number; comment: string | null; status: ReviewStatus; createdAt: Date; moderatedAt: Date | null; moderatedById: string | null };
+type Booking = { id: string; status: BookingStatus; customerId: string; freelancerId: string; serviceId: string };
+type Review = { id: string; orderId: string | null; bookingId: string | null; reviewerId: string; revieweeId: string; rating: number; comment: string | null; status: ReviewStatus; createdAt: Date; moderatedAt: Date | null; moderatedById: string | null };
 
 class FakePrisma {
   public orders: Order[] = [{ id: "o1", orderNumber: "ORD-1", status: OrderStatus.COMPLETED, customerId: "cust-1", freelancerId: "free-1" }];
+  public bookings: Booking[] = [{ id: "b1", status: BookingStatus.COMPLETED, customerId: "cust-1", freelancerId: "free-1", serviceId: "svc-1" }];
   public reviews: Review[] = [];
   public order = { findUnique: async ({ where }: { where: { id: string } }) => this.orders.find((o) => o.id === where.id) ?? null };
+  public booking = { findUnique: async ({ where }: { where: { id: string } }) => this.bookings.find((b) => b.id === where.id) ?? null };
   public review = {
-    create: async ({ data }: any) => { if (this.reviews.some((r) => r.orderId === data.orderId && r.reviewerId === data.reviewerId)) { throw new Prisma.PrismaClientKnownRequestError("P2002", { code: "P2002", clientVersion: "test" } as any); } const row: Review = { id: `r-${this.reviews.length + 1}`, createdAt: new Date(), moderatedAt: null, moderatedById: null, ...data }; this.reviews.push(row); return this.hydrate(row); },
+    create: async ({ data }: any) => { const dup = this.reviews.some((r) => r.reviewerId === data.reviewerId && ((data.orderId && r.orderId === data.orderId) || (data.bookingId && r.bookingId === data.bookingId))); if (dup) { throw new Prisma.PrismaClientKnownRequestError("P2002", { code: "P2002", clientVersion: "test" } as any); } const row: Review = { id: `r-${this.reviews.length + 1}`, orderId: null, bookingId: null, createdAt: new Date(), moderatedAt: null, moderatedById: null, ...data }; this.reviews.push(row); return this.hydrate(row); },
     findMany: async () => this.reviews.map((r) => this.hydrate(r)),
     count: async ({ where }: any) => this.reviews.filter((r) => (!where.revieweeId || r.revieweeId === where.revieweeId) && (!where.status || r.status === where.status) && (!where.reviewerId || r.reviewerId === where.reviewerId)).length,
     aggregate: async ({ where }: any) => { const rows = this.reviews.filter((r) => (!where.revieweeId || r.revieweeId === where.revieweeId) && (!where.status || r.status === where.status)); return { _avg: { rating: rows.length ? rows.reduce((s, r) => s + r.rating, 0) / rows.length : null }, _count: { _all: rows.length } }; },
@@ -21,7 +24,7 @@ class FakePrisma {
     update: async ({ where, data }: any) => { const r = this.reviews.find((x) => x.id === where.id)!; Object.assign(r, data); return this.hydrate(r); },
   };
   public async $transaction<T>(fn: (tx: this) => Promise<T>): Promise<T> { return fn(this); }
-  private hydrate(r: Review) { return { ...r, reviewer: { id: r.reviewerId, name: "C", role: "CUSTOMER" }, reviewee: { id: r.revieweeId, name: "F", role: "FREELANCER" }, order: { id: r.orderId, orderNumber: "ORD-1", status: OrderStatus.COMPLETED } }; }
+  private hydrate(r: Review) { return { ...r, reviewer: { id: r.reviewerId, name: "C", role: "CUSTOMER" }, reviewee: { id: r.revieweeId, name: "F", role: "FREELANCER" }, order: r.orderId ? { id: r.orderId, orderNumber: "ORD-1", status: OrderStatus.COMPLETED } : null, booking: r.bookingId ? { id: r.bookingId, status: BookingStatus.COMPLETED, serviceId: "svc-1" } : null }; }
 }
 
 function make() {
@@ -58,6 +61,60 @@ void test("duplicate review is rejected", async () => {
 void test("invalid rating rejected", async () => {
   const { svc } = make();
   await assert.rejects(() => svc.create({ id: "cust-1", role: UserRole.CUSTOMER }, { orderId: "o1", rating: 6 }), BadRequestException);
+});
+
+void test("F-5 eligible customer can review completed own booking; parties derived from booking", async () => {
+  const { svc } = make();
+  const r = await svc.create({ id: "cust-1", role: UserRole.CUSTOMER }, { bookingId: "b1", rating: 4, comment: "Good service" });
+  assert.equal(r.reviewerId, "cust-1");
+  assert.equal(r.revieweeId, "free-1");
+  assert.equal(r.bookingId, "b1");
+  assert.equal(r.orderId, null);
+});
+
+void test("F-5 incomplete booking cannot be reviewed", async () => {
+  const { prisma, svc } = make();
+  prisma.bookings[0].status = BookingStatus.ACCEPTED;
+  await assert.rejects(() => svc.create({ id: "cust-1", role: UserRole.CUSTOMER }, { bookingId: "b1", rating: 5 }), ConflictException);
+});
+
+void test("F-5 cross-customer cannot review someone else's booking (IDOR)", async () => {
+  const { svc } = make();
+  await assert.rejects(() => svc.create({ id: "other-1", role: UserRole.CUSTOMER }, { bookingId: "b1", rating: 5 }), ForbiddenException);
+});
+
+void test("F-5 duplicate booking review is rejected", async () => {
+  const { svc } = make();
+  await svc.create({ id: "cust-1", role: UserRole.CUSTOMER }, { bookingId: "b1", rating: 5 });
+  await assert.rejects(() => svc.create({ id: "cust-1", role: UserRole.CUSTOMER }, { bookingId: "b1", rating: 3 }), ConflictException);
+});
+
+void test("F-5 exactly one source is required (both or neither rejected)", async () => {
+  const { svc } = make();
+  await assert.rejects(() => svc.create({ id: "cust-1", role: UserRole.CUSTOMER }, { orderId: "o1", bookingId: "b1", rating: 5 }), BadRequestException);
+  await assert.rejects(() => svc.create({ id: "cust-1", role: UserRole.CUSTOMER }, { rating: 5 }), BadRequestException);
+});
+
+void test("F-5 spoofed reviewer/target fields cannot override booking-derived identities", async () => {
+  const { svc } = make();
+  const forged = { bookingId: "b1", rating: 5, reviewerId: "evil-1", revieweeId: "evil-2" } as any;
+  const r = await svc.create({ id: "cust-1", role: UserRole.CUSTOMER }, forged);
+  assert.equal(r.reviewerId, "cust-1");
+  assert.equal(r.revieweeId, "free-1");
+});
+
+void test("F-5 freelancer cannot review own booking (self-review guard)", async () => {
+  const { svc } = make();
+  await assert.rejects(() => svc.create({ id: "free-1", role: UserRole.ADMIN }, { bookingId: "b1", rating: 5 }), BadRequestException);
+});
+
+void test("F-5 provider rating aggregation includes booking-source reviews", async () => {
+  const { svc } = make();
+  await svc.create({ id: "cust-1", role: UserRole.CUSTOMER }, { orderId: "o1", rating: 5 });
+  await svc.create({ id: "cust-1", role: UserRole.CUSTOMER }, { bookingId: "b1", rating: 3 });
+  const agg = await svc.listForProvider("free-1", 1, 20);
+  assert.equal(agg.summary.totalReviews, 2);
+  assert.equal(agg.summary.averageRating, 4);
 });
 
 void test("only admin can moderate", async () => {
