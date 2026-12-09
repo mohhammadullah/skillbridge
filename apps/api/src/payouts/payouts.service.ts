@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { createHash } from "node:crypto";
-import { LedgerEntryType, PayoutRecipientType, PayoutStatus, Prisma, UserRole } from "@skillbridge/prisma";
+import { DisputeStatus, LedgerEntryType, PayoutRecipientType, PayoutStatus, Prisma, RefundStatus, UserRole } from "@skillbridge/prisma";
 import type { User } from "@skillbridge/prisma";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { PrismaService } from "../prisma/prisma.service";
@@ -10,6 +10,22 @@ import { AdminAuditService } from "../admin-audit/admin-audit.service";
 type AuthUser = Pick<User, "id" | "role">;
 
 const RESERVE_STATUSES: PayoutStatus[] = [PayoutStatus.REQUESTED, PayoutStatus.APPROVED, PayoutStatus.PROCESSING, PayoutStatus.PAID];
+
+/** P-04 earnings hold (approved 15B.1.2, implemented 15C.4): earnings become
+ *  payout-available 7 calendar days after verified completion. Absolute-millisecond
+ *  arithmetic on persisted completion instants — timezone/DST independent. */
+export const EARNING_HOLD_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function earningReleaseAt(completionAt: Date | null): Date | null {
+  return completionAt ? new Date(completionAt.getTime() + EARNING_HOLD_MS) : null;
+}
+
+export function isEarningReleased(completionAt: Date | null, now: Date = new Date()): boolean {
+  const release = earningReleaseAt(completionAt);
+  return release !== null && now.getTime() >= release.getTime();
+}
+
+const UNRESOLVED_DISPUTE_STATUSES: DisputeStatus[] = [DisputeStatus.OPEN, DisputeStatus.UNDER_REVIEW, DisputeStatus.AWAITING_CUSTOMER, DisputeStatus.AWAITING_PROVIDER];
 
 function normalizeCurrency(currency?: string): string {
   const c = (currency ?? "BDT").trim().toUpperCase();
@@ -29,17 +45,66 @@ export class PayoutsService {
     throw new BadRequestException("Invalid recipient type");
   }
 
-  private async computeAvailable(tx: Prisma.TransactionClient, userId: string, recipientType: PayoutRecipientType, currency: string): Promise<{ totalEarnedCents: number; reversedCents: number; reservedCents: number; availableCents: number }> {
-    let totalEarnedCents = 0;
+  /**
+   * Payout-available balance with the P-04 seven-day hold (15C.4).
+   * Hold start is each earning's authoritative persisted completion instant
+   * (Order.completedAt / ProductOrder.deliveredAt / AppointmentBooking.completedAt);
+   * settlement time alone never releases an earning. Unreleased earnings are held.
+   * Released earnings are frozen (excluded) while an unresolved refund
+   * (REQUESTED/PROCESSING, prorated to the net portion) or an unresolved dispute
+   * (contract orders; full earning) affects them. Completed reversals are then
+   * subtracted once via ledger ADJUSTMENT entries (no double-count with freezes,
+   * which only cover not-yet-completed refunds). Runs inside the caller's
+   * advisory-locked transaction, so payout decisions cannot race refund completion.
+   */
+  private async computeAvailable(tx: Prisma.TransactionClient, userId: string, recipientType: PayoutRecipientType, currency: string): Promise<{ totalEarnedCents: number; reversedCents: number; reservedCents: number; availableCents: number; heldCents: number; frozenCents: number }> {
+    type EarningRef = { paymentId: string; grossAmountCents: number; netAmountCents: number; completionAt: Date | null; orderId: string | null };
+    let earnings: EarningRef[] = [];
     if (recipientType === PayoutRecipientType.FREELANCER) {
-      const agg = await tx.freelancerEarning.aggregate({ where: { freelancerId: userId, currency }, _sum: { netAmountCents: true } });
-      totalEarnedCents = agg._sum.netAmountCents ?? 0;
+      const rows = await tx.freelancerEarning.findMany({ where: { freelancerId: userId, currency }, select: { paymentId: true, grossAmountCents: true, netAmountCents: true, orderId: true, order: { select: { completedAt: true } } } });
+      earnings = rows.map((r) => ({ paymentId: r.paymentId, grossAmountCents: r.grossAmountCents, netAmountCents: r.netAmountCents, completionAt: r.order.completedAt, orderId: r.orderId }));
     } else if (recipientType === PayoutRecipientType.SELLER) {
-      const agg = await tx.sellerEarning.aggregate({ where: { sellerId: userId, currency }, _sum: { netAmountCents: true } });
-      totalEarnedCents = agg._sum.netAmountCents ?? 0;
+      const rows = await tx.sellerEarning.findMany({ where: { sellerId: userId, currency }, select: { paymentId: true, grossAmountCents: true, netAmountCents: true, productOrder: { select: { deliveredAt: true } } } });
+      earnings = rows.map((r) => ({ paymentId: r.paymentId, grossAmountCents: r.grossAmountCents, netAmountCents: r.netAmountCents, completionAt: r.productOrder.deliveredAt, orderId: null }));
     } else {
-      const agg = await tx.appointmentProviderEarning.aggregate({ where: { providerUserId: userId, currency }, _sum: { netAmountCents: true } });
-      totalEarnedCents = agg._sum.netAmountCents ?? 0;
+      const rows = await tx.appointmentProviderEarning.findMany({ where: { providerUserId: userId, currency }, select: { paymentId: true, grossAmountCents: true, netAmountCents: true, appointmentBooking: { select: { completedAt: true } } } });
+      earnings = rows.map((r) => ({ paymentId: r.paymentId, grossAmountCents: r.grossAmountCents, netAmountCents: r.netAmountCents, completionAt: r.appointmentBooking.completedAt, orderId: null }));
+    }
+    const totalEarnedCents = earnings.reduce((s, e) => s + e.netAmountCents, 0);
+
+    // Unresolved refund freeze: prorated to the net portion of the affected earning.
+    const unresolvedByPayment = new Map<string, number>();
+    if (earnings.length > 0) {
+      const refunds = await tx.refund.findMany({ where: { paymentId: { in: earnings.map((e) => e.paymentId) }, status: { in: [RefundStatus.REQUESTED, RefundStatus.PROCESSING] } }, select: { paymentId: true, amountCents: true } });
+      for (const r of refunds) unresolvedByPayment.set(r.paymentId, (unresolvedByPayment.get(r.paymentId) ?? 0) + r.amountCents);
+    }
+    // Unresolved dispute freeze (contract orders only — Dispute links via Order).
+    const disputedOrderIds = new Set<string>();
+    const orderIds = earnings.map((e) => e.orderId).filter((x): x is string => x !== null);
+    if (orderIds.length > 0) {
+      const disputes = await tx.dispute.findMany({ where: { orderId: { in: orderIds }, status: { in: UNRESOLVED_DISPUTE_STATUSES } }, select: { orderId: true } });
+      for (const d of disputes) disputedOrderIds.add(d.orderId);
+    }
+
+    const now = new Date();
+    let heldCents = 0;
+    let frozenCents = 0;
+    let releasedNetCents = 0;
+    for (const e of earnings) {
+      if (!isEarningReleased(e.completionAt, now)) {
+        heldCents += e.netAmountCents;
+        continue;
+      }
+      releasedNetCents += e.netAmountCents;
+      if (e.orderId !== null && disputedOrderIds.has(e.orderId)) {
+        frozenCents += e.netAmountCents;
+        continue;
+      }
+      const requested = unresolvedByPayment.get(e.paymentId) ?? 0;
+      if (requested > 0) {
+        const prorated = e.grossAmountCents > 0 ? Math.floor((requested * e.netAmountCents) / e.grossAmountCents) : e.netAmountCents;
+        frozenCents += Math.min(e.netAmountCents, Math.max(0, prorated));
+      }
     }
 
     // Subtract successful earning reversals (refund adjustments) from available balance.
@@ -55,8 +120,19 @@ export class PayoutsService {
       _sum: { amountCents: true },
     });
     const reservedCents = reservedAgg._sum.amountCents ?? 0;
-    const availableCents = totalEarnedCents - reversedCents - reservedCents;
-    return { totalEarnedCents, reversedCents, reservedCents, availableCents };
+    const availableCents = releasedNetCents - frozenCents - reversedCents - reservedCents;
+    return { totalEarnedCents, reversedCents, reservedCents, availableCents, heldCents, frozenCents };
+  }
+
+  /**
+   * Idempotent hold-release evaluation (15C.4 Phase 6): availability is derived from
+   * persisted completion timestamps, so there is no mutable release state to transition
+   * and no release ledger entries to duplicate. Safe to invoke repeatedly (e.g. from a
+   * future scheduler for reporting); payout creation re-evaluates independently inside
+   * its own locked transaction, so correctness never depends on this having run.
+   */
+  public async evaluateReleasedBalance(user: AuthUser, recipientTypeRaw: string, currencyRaw?: string) {
+    return this.getMyBalance(user, recipientTypeRaw, currencyRaw);
   }
 
   public async getMyBalance(user: AuthUser, recipientTypeRaw: string, currencyRaw?: string) {

@@ -30,32 +30,36 @@ async function main() {
   const other = await p.user.create({ data: { email: `ot_${Date.now()}@test.local`, name: "Ot", passwordHash: "hash", role: "CUSTOMER" } });
 
   // create minimal payment + earning fixtures
-  const mkOrderEarning = async (userId, cents) => {
+  const EIGHT_DAYS_AGO = () => new Date(Date.now() - 8 * 86400000);
+  const mkOrderEarning = async (userId, cents, completedAt = EIGHT_DAYS_AGO()) => {
     const customer = other;
     const cat = await p.serviceCategory.create({ data: { name: `C${Math.random()}`, slug: `c-${Date.now()}-${Math.random()}` } });
     const svc = await p.service.create({ data: { title: "S", slug: `s-${Date.now()}-${Math.random()}`, description: "Desc long enough", categoryId: cat.id, ownerId: userId, type: "DIGITAL", deliveryMode: "REMOTE", status: "APPROVED", isActive: true, priceCents: cents, currency: "BDT", deliveryTimeDays: 2 } });
     const booking = await p.booking.create({ data: { customerId: customer.id, freelancerId: userId, serviceId: svc.id, startAt: new Date("2026-12-08T09:00:00.000Z"), endAt: new Date("2026-12-08T10:00:00.000Z"), timezone: "UTC", status: "ACCEPTED" } });
     const contract = await p.contract.create({ data: { contractNumber: `CTR-${Date.now()}-${Math.random()}`, bookingId: booking.id, customerId: customer.id, freelancerId: userId, createdById: userId, title: "T", description: "Description long enough", scope: "Scope long enough", deliverables: ["One"], totalAmountCents: cents, currency: "BDT", startAt: new Date("2026-12-10T00:00:00Z"), dueAt: new Date("2026-12-12T00:00:00Z"), revisionLimit: 1, cancellationPolicy: "Policy", termsSnapshot: "Terms snapshot", status: "ACTIVE" } });
-    const order = await p.order.create({ data: { orderNumber: `ORD-${Date.now()}-${Math.random()}`, contractId: contract.id, customerId: customer.id, freelancerId: userId, status: "CREATED" } });
+    const order = await p.order.create({ data: { orderNumber: `ORD-${Date.now()}-${Math.random()}`, contractId: contract.id, customerId: customer.id, freelancerId: userId, status: completedAt ? "COMPLETED" : "CREATED", completedAt } });
     const payment = await p.payment.create({ data: { orderId: order.id, customerId: customer.id, freelancerId: userId, amountCents: cents, currency: "BDT", status: "SUCCEEDED", provider: "sslcommerz", idempotencyKey: `idem-${Date.now()}-${Math.random()}`, paidAt: new Date() } });
     await p.freelancerEarning.create({ data: { paymentId: payment.id, orderId: order.id, freelancerId: userId, grossAmountCents: cents, platformFeeCents: 0, netAmountCents: cents, currency: "BDT", platformFeeBps: 0 } });
+    return { order, payment };
   };
 
-  const mkSellerEarning = async (sellerUserId, cents) => {
+  const mkSellerEarning = async (sellerUserId, cents, deliveredAt = EIGHT_DAYS_AGO()) => {
     const profile = await p.sellerProfile.create({ data: { userId: sellerUserId, displayName: "S", slug: `sp-${Date.now()}-${Math.random()}` } });
     const product = await p.product.create({ data: { sellerId: sellerUserId, sellerProfileId: profile.id, title: "P", slug: `p-${Date.now()}-${Math.random()}`, description: "d", priceCents: cents, currency: "BDT", stockQuantity: 10, status: "ACTIVE" } });
-    const po = await p.productOrder.create({ data: { orderNumber: `PO-${Date.now()}-${Math.random()}`, customerId: other.id, sellerId: sellerUserId, sellerProfileId: profile.id, status: "PAID", currency: "BDT", subtotalCents: cents, totalCents: cents, shippingName: "N", shippingPhone: "1", shippingAddressLine1: "A", shippingCity: "Dhaka", items: { create: [{ productId: product.id, sellerProfileId: profile.id, productTitle: "P", unitPriceCents: cents, quantity: 1, lineTotalCents: cents, currency: "BDT" }] } } });
+    const po = await p.productOrder.create({ data: { orderNumber: `PO-${Date.now()}-${Math.random()}`, customerId: other.id, sellerId: sellerUserId, sellerProfileId: profile.id, status: deliveredAt ? "DELIVERED" : "PAID", deliveredAt, currency: "BDT", subtotalCents: cents, totalCents: cents, shippingName: "N", shippingPhone: "1", shippingAddressLine1: "A", shippingCity: "Dhaka", items: { create: [{ productId: product.id, sellerProfileId: profile.id, productTitle: "P", unitPriceCents: cents, quantity: 1, lineTotalCents: cents, currency: "BDT" }] } } });
     const payment = await p.payment.create({ data: { productOrderId: po.id, customerId: other.id, freelancerId: sellerUserId, amountCents: cents, currency: "BDT", status: "SUCCEEDED", provider: "sslcommerz", idempotencyKey: `idem-${Date.now()}-${Math.random()}`, paidAt: new Date() } });
     await p.sellerEarning.create({ data: { paymentId: payment.id, productOrderId: po.id, sellerId: sellerUserId, grossAmountCents: cents, platformFeeCents: 0, netAmountCents: cents, currency: "BDT", platformFeeBps: 0 } });
+    return { po, payment };
   };
 
-  const mkProviderEarning = async (providerUserId, cents) => {
+  const mkProviderEarning = async (providerUserId, cents, completedAt = EIGHT_DAYS_AGO()) => {
     const profile = await p.appointmentProviderProfile.create({ data: { userId: providerUserId, displayName: "P", slug: `ap-${Date.now()}-${Math.random()}`, timezone: "Asia/Dhaka" } });
     const svc = await p.appointmentService.create({ data: { providerUserId, providerProfileId: profile.id, title: "A", slug: `as-${Date.now()}-${Math.random()}`, description: "d", durationMin: 30, priceMinor: cents, currency: "BDT", mode: "ONLINE", status: "ACTIVE" } });
     const start = new Date(Date.UTC(2026, 11, 25, 9, 0, 0)); const end = new Date(start.getTime() + 30*60000);
-    const booking = await p.appointmentBooking.create({ data: { bookingNumber: `AB-${Date.now()}-${Math.random()}`, customerId: other.id, providerUserId, providerProfileId: profile.id, serviceId: svc.id, startAt: start, endAt: end, timezoneSnapshot: "Asia/Dhaka", mode: "ONLINE", priceMinorSnapshot: cents, currencySnapshot: "BDT", durationMinSnapshot: 30, status: "CONFIRMED" } });
+    const booking = await p.appointmentBooking.create({ data: { bookingNumber: `AB-${Date.now()}-${Math.random()}`, customerId: other.id, providerUserId, providerProfileId: profile.id, serviceId: svc.id, startAt: start, endAt: end, timezoneSnapshot: "Asia/Dhaka", mode: "ONLINE", priceMinorSnapshot: cents, currencySnapshot: "BDT", durationMinSnapshot: 30, status: completedAt ? "COMPLETED" : "CONFIRMED", completedAt } });
     const payment = await p.payment.create({ data: { appointmentBookingId: booking.id, customerId: other.id, freelancerId: providerUserId, amountCents: cents, currency: "BDT", status: "SUCCEEDED", provider: "sslcommerz", idempotencyKey: `idem-${Date.now()}-${Math.random()}`, paidAt: new Date() } });
     await p.appointmentProviderEarning.create({ data: { paymentId: payment.id, appointmentBookingId: booking.id, providerUserId, grossAmountCents: cents, platformFeeCents: 0, netAmountCents: cents, currency: "BDT", platformFeeBps: 0 } });
+    return { booking, payment };
   };
 
   await mkOrderEarning(freelancer.id, 10000);
@@ -130,6 +134,81 @@ async function main() {
     await svc.markFailed({ id: adminUser.id, role: "ADMIN" }, req2.id, "bank error");
     const after = await svc.getMyBalance({ id: provider.id, role: "FREELANCER" }, "APPOINTMENT_PROVIDER", "BDT");
     assert.equal(after.availableCents, before.availableCents + 1000);
+  });
+
+  await test("P-04 seven-day hold: timing boundaries, refund/dispute freezes, payout enforcement", async () => {
+    const { PaymentsService } = require(path.resolve("apps/api/dist/payments/payments.service.js"));
+    const paymentsSvc = new PaymentsService(p, audit);
+    const asFree = (id) => ({ id, role: "FREELANCER" });
+    const freshUser = async (role) => p.user.create({ data: { email: `hold_${Date.now()}_${Math.random()}@test.local`, name: "H", passwordHash: "hash", role } });
+    const DAY = 86400000;
+    // Held: completed just now -> unavailable, heldCents reports the full net.
+    const heldUser = await freshUser("FREELANCER");
+    await mkOrderEarning(heldUser.id, 10000, new Date());
+    let bal = await svc.getMyBalance(asFree(heldUser.id), "FREELANCER", "BDT");
+    assert.equal(bal.availableCents, 0);
+    assert.equal(bal.heldCents, 10000);
+    assert.equal(bal.totalEarnedCents, 10000);
+    await assert.rejects(() => svc.requestPayout(asFree(heldUser.id), { recipientType: "FREELANCER", amountCents: 1000, currency: "BDT", idempotencyKey: `hold-${heldUser.id}` }), /exceeds available/i);
+    // No authoritative completion (null) -> held indefinitely, never released by settlement time.
+    const noCompUser = await freshUser("FREELANCER");
+    await mkOrderEarning(noCompUser.id, 5000, null);
+    bal = await svc.getMyBalance(asFree(noCompUser.id), "FREELANCER", "BDT");
+    assert.equal(bal.availableCents, 0);
+    assert.equal(bal.heldCents, 5000);
+    // Boundary: exactly 7 days after completion -> released; 7d minus 1s -> still held.
+    const edgeUser = await freshUser("FREELANCER");
+    await mkOrderEarning(edgeUser.id, 7000, new Date(Date.now() - 7 * DAY));
+    bal = await svc.getMyBalance(asFree(edgeUser.id), "FREELANCER", "BDT");
+    assert.equal(bal.availableCents, 7000);
+    assert.equal(bal.heldCents, 0);
+    const beforeEdgeUser = await freshUser("FREELANCER");
+    await mkOrderEarning(beforeEdgeUser.id, 7000, new Date(Date.now() - 7 * DAY + 1000));
+    bal = await svc.getMyBalance(asFree(beforeEdgeUser.id), "FREELANCER", "BDT");
+    assert.equal(bal.availableCents, 0);
+    assert.equal(bal.heldCents, 7000);
+    // Seller + provider sources held/eligible symmetrically.
+    const heldSeller = await freshUser("FREELANCER");
+    await mkSellerEarning(heldSeller.id, 8000, new Date());
+    bal = await svc.getMyBalance(asFree(heldSeller.id), "SELLER", "BDT");
+    assert.equal(bal.availableCents, 0);
+    assert.equal(bal.heldCents, 8000);
+    const heldProvider = await freshUser("FREELANCER");
+    await mkProviderEarning(heldProvider.id, 6000, new Date());
+    bal = await svc.getMyBalance(asFree(heldProvider.id), "APPOINTMENT_PROVIDER", "BDT");
+    assert.equal(bal.availableCents, 0);
+    assert.equal(bal.heldCents, 6000);
+    // Refund freeze: REQUESTED partial refund freezes the prorated portion; rejecting it restores availability.
+    const refundUser = await freshUser("FREELANCER");
+    const { payment: refundPayment } = await mkOrderEarning(refundUser.id, 10000);
+    bal = await svc.getMyBalance(asFree(refundUser.id), "FREELANCER", "BDT");
+    assert.equal(bal.availableCents, 10000);
+    const refund = await paymentsSvc.requestRefund({ id: other.id, role: "CUSTOMER" }, refundPayment.id, 4000, "hold freeze test");
+    bal = await svc.getMyBalance(asFree(refundUser.id), "FREELANCER", "BDT");
+    assert.equal(bal.frozenCents, 4000);
+    assert.equal(bal.availableCents, 6000);
+    await assert.rejects(() => svc.requestPayout(asFree(refundUser.id), { recipientType: "FREELANCER", amountCents: 6001, currency: "BDT", idempotencyKey: `hold-refund-${refundUser.id}` }), /exceeds available/i);
+    await paymentsSvc.adminRejectRefund({ id: adminUser.id, role: "ADMIN" }, refund.id, "not justified");
+    bal = await svc.getMyBalance(asFree(refundUser.id), "FREELANCER", "BDT");
+    assert.equal(bal.frozenCents, 0);
+    assert.equal(bal.availableCents, 10000);
+    // Dispute freeze: unresolved dispute on the order freezes the full earning; resolution restores it.
+    const disputeUser = await freshUser("FREELANCER");
+    const { order: disputeOrder } = await mkOrderEarning(disputeUser.id, 9000);
+    const dispute = await p.dispute.create({ data: { orderId: disputeOrder.id, openedById: other.id, againstUserId: disputeUser.id, reason: "QUALITY_ISSUE", description: "hold freeze test dispute" } });
+    bal = await svc.getMyBalance(asFree(disputeUser.id), "FREELANCER", "BDT");
+    assert.equal(bal.availableCents, 0);
+    assert.equal(bal.frozenCents, 9000);
+    await assert.rejects(() => svc.requestPayout(asFree(disputeUser.id), { recipientType: "FREELANCER", amountCents: 1000, currency: "BDT", idempotencyKey: `hold-dispute-${disputeUser.id}` }), /exceeds available/i);
+    await p.dispute.update({ where: { id: dispute.id }, data: { status: "RESOLVED" } });
+    bal = await svc.getMyBalance(asFree(disputeUser.id), "FREELANCER", "BDT");
+    assert.equal(bal.frozenCents, 0);
+    assert.equal(bal.availableCents, 9000);
+    // Release evaluation is idempotent/read-only: repeated calls agree and create nothing.
+    const eval1 = await svc.evaluateReleasedBalance(asFree(heldUser.id), "FREELANCER", "BDT");
+    const eval2 = await svc.evaluateReleasedBalance(asFree(heldUser.id), "FREELANCER", "BDT");
+    assert.deepEqual(eval1, eval2);
+    assert.equal(await p.payout.count({ where: { freelancerId: heldUser.id } }), 0);
   });
 
   await p.$disconnect();
