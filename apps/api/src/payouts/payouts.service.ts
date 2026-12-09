@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { createHash } from "node:crypto";
-import { DisputeStatus, LedgerEntryType, PayoutRecipientType, PayoutStatus, Prisma, RefundStatus, UserRole } from "@skillbridge/prisma";
+import { ChargebackStatus, DisputeStatus, LedgerEntryType, PayoutRecipientType, PayoutStatus, Prisma, RefundStatus, UserRole } from "@skillbridge/prisma";
 import type { User } from "@skillbridge/prisma";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { PrismaService } from "../prisma/prisma.service";
@@ -31,6 +31,18 @@ export function isEarningReleased(completionAt: Date | null, now: Date = new Dat
 }
 
 const UNRESOLVED_DISPUTE_STATUSES: DisputeStatus[] = [DisputeStatus.OPEN, DisputeStatus.UNDER_REVIEW, DisputeStatus.AWAITING_CUSTOMER, DisputeStatus.AWAITING_PROVIDER];
+
+/** P-08 (15C.8): chargebacks in these statuses freeze the affected earning portion. */
+export const UNRESOLVED_CHARGEBACK_STATUSES: ChargebackStatus[] = [ChargebackStatus.OPEN, ChargebackStatus.UNDER_REVIEW];
+
+/** Prorated freeze portion (net terms) of a gross disputed/refunded amount against an
+ *  earning snapshot. Capped to [0, net]; gross<=0 freezes the full net (defensive). */
+export function proratedFreezePortion(amountCents: number, grossAmountCents: number, netAmountCents: number): number {
+  if (!amountCents || amountCents <= 0) return 0;
+  if (grossAmountCents <= 0) return Math.max(0, netAmountCents);
+  const portion = Math.floor((amountCents * netAmountCents) / grossAmountCents);
+  return Math.min(netAmountCents, Math.max(0, portion));
+}
 
 function normalizeCurrency(currency?: string): string {
   const c = (currency ?? "BDT").trim().toUpperCase();
@@ -83,6 +95,12 @@ export class PayoutsService {
       const refunds = await tx.refund.findMany({ where: { paymentId: { in: earnings.map((e) => e.paymentId) }, status: { in: [RefundStatus.REQUESTED, RefundStatus.PROCESSING] } }, select: { paymentId: true, amountCents: true } });
       for (const r of refunds) unresolvedByPayment.set(r.paymentId, (unresolvedByPayment.get(r.paymentId) ?? 0) + r.amountCents);
     }
+    // Unresolved chargeback freeze (P-08, 15C.8): same prorated treatment per payment.
+    const chargebackByPayment = new Map<string, number>();
+    if (earnings.length > 0) {
+      const chargebacks = await tx.chargeback.findMany({ where: { paymentId: { in: earnings.map((e) => e.paymentId) }, status: { in: UNRESOLVED_CHARGEBACK_STATUSES } }, select: { paymentId: true, amountCents: true } });
+      for (const c of chargebacks) chargebackByPayment.set(c.paymentId, (chargebackByPayment.get(c.paymentId) ?? 0) + c.amountCents);
+    }
     // Unresolved dispute freeze (contract orders only — Dispute links via Order).
     const disputedOrderIds = new Set<string>();
     const orderIds = earnings.map((e) => e.orderId).filter((x): x is string => x !== null);
@@ -105,11 +123,10 @@ export class PayoutsService {
         frozenCents += e.netAmountCents;
         continue;
       }
-      const requested = unresolvedByPayment.get(e.paymentId) ?? 0;
-      if (requested > 0) {
-        const prorated = e.grossAmountCents > 0 ? Math.floor((requested * e.netAmountCents) / e.grossAmountCents) : e.netAmountCents;
-        frozenCents += Math.min(e.netAmountCents, Math.max(0, prorated));
-      }
+      // Refund and chargeback freezes cover the same funds: freeze the larger portion only.
+      const refundPortion = proratedFreezePortion(unresolvedByPayment.get(e.paymentId) ?? 0, e.grossAmountCents, e.netAmountCents);
+      const chargebackPortion = proratedFreezePortion(chargebackByPayment.get(e.paymentId) ?? 0, e.grossAmountCents, e.netAmountCents);
+      frozenCents += Math.max(refundPortion, chargebackPortion);
     }
 
     // Subtract successful earning reversals (refund adjustments) from available balance.

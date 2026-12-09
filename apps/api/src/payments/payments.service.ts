@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { createHash } from "node:crypto";
-import { AppointmentBookingStatus, ContractStatus, LedgerEntryType, OrderStatus, PaymentStatus, PayoutRecipientType, PayoutStatus, Prisma, ProductOrderStatus, ProductStatus, RefundStatus, UserRole } from "@skillbridge/prisma";
+import { AppointmentBookingStatus, ChargebackStatus, ContractStatus, LedgerEntryType, OrderStatus, PaymentStatus, PayoutRecipientType, PayoutStatus, Prisma, ProductOrderStatus, ProductStatus, RefundStatus, UserRole } from "@skillbridge/prisma";
 import type { User } from "@skillbridge/prisma";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { PrismaService } from "../prisma/prisma.service";
@@ -824,6 +824,201 @@ export class PaymentsService {
       return Date.now() >= appt.startAt.getTime() ? "STARTED" : "PRE_START";
     }
     throw new ConflictException("Unsupported payment source for refund");
+  }
+
+  /**
+   * P-08 chargeback recording (15C.8). Admin-recorded from an externally supplied
+   * provider event — no gateway API is called and no provider payload is trusted as
+   * authoritative beyond the recorded identifiers. The payment row lock serializes
+   * against settlement/payout accounting; duplicate (provider, providerEventId)
+   * returns the existing case. Currency/amount ceilings come from the persisted
+   * payment, never from the caller.
+   */
+  public async createChargeback(user: Pick<User, "id" | "role">, dto: { paymentId: string; amountCents: number; providerEventId?: string; providerReference?: string; reason?: string; evidenceNote?: string }) {
+    if (user.role !== UserRole.ADMIN) throw new ForbiddenException("Admin access required");
+    if (!Number.isInteger(dto.amountCents) || dto.amountCents <= 0) throw new BadRequestException("Invalid chargeback amount");
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "payments" WHERE id = ${dto.paymentId} FOR UPDATE`;
+      const payment = await tx.payment.findUnique({ where: { id: dto.paymentId }, select: { id: true, status: true, amountCents: true, currency: true, provider: true, providerReference: true } });
+      if (!payment) throw new NotFoundException("Payment not found");
+      const providerEventId = dto.providerEventId?.trim() || null;
+      if (providerEventId) {
+        const existing = await tx.chargeback.findUnique({ where: { provider_providerEventId: { provider: payment.provider, providerEventId } } });
+        if (existing) {
+          if (existing.paymentId !== payment.id) throw new ConflictException("Provider event already recorded for a different payment");
+          return existing;
+        }
+      }
+      if (payment.status !== PaymentStatus.SUCCEEDED) throw new ConflictException("Only succeeded payments can be charged back");
+      if (dto.amountCents > payment.amountCents) throw new ConflictException("Chargeback amount exceeds payment amount");
+      const created = await tx.chargeback.create({
+        data: {
+          paymentId: payment.id,
+          provider: payment.provider,
+          providerEventId,
+          providerReference: dto.providerReference?.trim() || payment.providerReference || null,
+          amountCents: dto.amountCents,
+          currency: payment.currency,
+          status: ChargebackStatus.OPEN,
+          reason: dto.reason?.trim() || null,
+          evidenceNote: dto.evidenceNote?.trim() || null,
+        },
+      });
+      await this.requireAdminAudit().log(tx, { actorId: user.id, action: "CHARGEBACK_CREATED", entityType: "CHARGEBACK", entityId: created.id, summary: `Chargeback recorded ${created.id} for payment ${payment.id}`, metadata: { chargebackId: created.id, paymentId: payment.id, provider: payment.provider, providerEventId, amountCents: dto.amountCents, currency: payment.currency, hasEvidence: Boolean(dto.evidenceNote?.trim()) } });
+      return created;
+    });
+  }
+
+  public async listAdminChargebacks(user: Pick<User, "id" | "role">, status?: string) {
+    if (user.role !== UserRole.ADMIN) throw new ForbiddenException("Admin access required");
+    const where: Prisma.ChargebackWhereInput = {};
+    if (status && Object.values(ChargebackStatus).includes(status as ChargebackStatus)) where.status = status as ChargebackStatus;
+    return this.prisma.chargeback.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      take: 100,
+      include: { payment: { select: { id: true, amountCents: true, currency: true, status: true, provider: true, providerReference: true, customerId: true, freelancerId: true } } },
+    });
+  }
+
+  /**
+   * P-08 admin resolution (15C.8). PAYEE_WON/DUPLICATE/INVALID lift the derived freeze
+   * with no accounting. PAYEE_LOST records a capped CHARGEBACK_DEBIT plus the prorated
+   * earning reversal — never duplicating a completed refund's reversal (amounts are
+   * bounded by the payment's remaining unrefunded/un-debited balance and the earning's
+   * remaining net, under payment + payout locks). Terminal resolutions are idempotent.
+   */
+  public async resolveChargeback(user: Pick<User, "id" | "role">, id: string, dto: { outcome: string; resolutionNote?: string; evidenceNote?: string }) {
+    if (user.role !== UserRole.ADMIN) throw new ForbiddenException("Admin access required");
+    const note = (dto.resolutionNote ?? "").trim();
+    const evidence = (dto.evidenceNote ?? "").trim();
+    const outcome = dto.outcome;
+    if (outcome !== "UNDER_REVIEW" && !note && !evidence) throw new BadRequestException("Resolution note or evidence is required");
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"chargeback-resolve:" + id}))`;
+      await tx.$queryRaw`SELECT id FROM "chargebacks" WHERE id = ${id} FOR UPDATE`;
+      const cb = await tx.chargeback.findUnique({ where: { id } });
+      if (!cb) throw new NotFoundException("Chargeback not found");
+      const terminal: ChargebackStatus[] = [ChargebackStatus.RESOLVED_PAYEE, ChargebackStatus.RESOLVED_CUSTOMER, ChargebackStatus.CLOSED_DUPLICATE, ChargebackStatus.CLOSED_INVALID];
+      if (terminal.includes(cb.status)) return cb; // idempotent: never re-apply accounting
+
+      if (outcome === "UNDER_REVIEW") {
+        const updated = await tx.chargeback.update({ where: { id: cb.id }, data: { status: ChargebackStatus.UNDER_REVIEW, reviewedById: user.id, reviewedAt: new Date(), resolutionNote: note || cb.resolutionNote, evidenceNote: evidence || cb.evidenceNote } });
+        await this.requireAdminAudit().log(tx, { actorId: user.id, action: "CHARGEBACK_UNDER_REVIEW", entityType: "CHARGEBACK", entityId: cb.id, summary: `Chargeback ${cb.id} moved to under review`, metadata: { chargebackId: cb.id, paymentId: cb.paymentId, from: cb.status, to: ChargebackStatus.UNDER_REVIEW, amountCents: cb.amountCents, currency: cb.currency } });
+        return updated;
+      }
+
+      if (outcome === "PAYEE_WON" || outcome === "DUPLICATE" || outcome === "INVALID") {
+        const next = outcome === "PAYEE_WON" ? ChargebackStatus.RESOLVED_PAYEE : outcome === "DUPLICATE" ? ChargebackStatus.CLOSED_DUPLICATE : ChargebackStatus.CLOSED_INVALID;
+        const updated = await tx.chargeback.update({ where: { id: cb.id }, data: { status: next, resolvedAt: new Date(), reviewedById: user.id, reviewedAt: new Date(), resolutionNote: note || cb.resolutionNote, evidenceNote: evidence || cb.evidenceNote } });
+        await this.requireAdminAudit().log(tx, { actorId: user.id, action: "CHARGEBACK_RESOLVED", entityType: "CHARGEBACK", entityId: cb.id, summary: `Chargeback ${cb.id} resolved (${outcome})`, metadata: { chargebackId: cb.id, paymentId: cb.paymentId, from: cb.status, to: next, amountCents: cb.amountCents, currency: cb.currency, hasEvidence: Boolean(evidence) } });
+        return updated;
+      }
+
+      if (outcome !== "PAYEE_LOST") throw new BadRequestException("Invalid chargeback resolution outcome");
+
+      // PAYEE_LOST accounting (mirrors manual refund completion guards).
+      await tx.$queryRaw`SELECT id FROM "payments" WHERE id = ${cb.paymentId} FOR UPDATE`;
+      const payment = await tx.payment.findUnique({ where: { id: cb.paymentId }, include: { refunds: true } });
+      if (!payment) throw new NotFoundException("Payment not found");
+      if (payment.status !== PaymentStatus.SUCCEEDED) throw new ConflictException("Only succeeded payments can be charged back");
+      if (payment.currency !== cb.currency) throw new ConflictException("Chargeback currency mismatch");
+
+      const recipientType: PayoutRecipientType | null = payment.orderId ? PayoutRecipientType.FREELANCER : payment.productOrderId ? PayoutRecipientType.SELLER : payment.appointmentBookingId ? PayoutRecipientType.APPOINTMENT_PROVIDER : null;
+      if (!recipientType) throw new ConflictException("Unsupported payment source for chargeback");
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"payout:" + payment.freelancerId + ":" + recipientType + ":" + payment.currency}))`;
+
+      const otherRefunded = payment.refunds.filter((r) => r.status === RefundStatus.SUCCEEDED).reduce((s, r) => s + r.amountCents, 0);
+      const priorDebitAgg = await tx.ledgerEntry.aggregate({ where: { paymentId: payment.id, type: LedgerEntryType.CHARGEBACK_DEBIT }, _sum: { amountCents: true } });
+      const priorDebits = priorDebitAgg._sum.amountCents ?? 0;
+      const remainingGross = payment.amountCents - otherRefunded - priorDebits;
+      const effectiveDebit = Math.min(cb.amountCents, Math.max(0, remainingGross));
+
+      let originalNet = 0;
+      let originalGross = 0;
+      if (payment.orderId) {
+        const e = await tx.freelancerEarning.findUnique({ where: { paymentId: payment.id } });
+        if (!e) throw new ConflictException("Earning snapshot not found for chargeback");
+        originalNet = e.netAmountCents; originalGross = e.grossAmountCents;
+      } else if (payment.productOrderId) {
+        const e = await tx.sellerEarning.findUnique({ where: { paymentId: payment.id } });
+        if (!e) throw new ConflictException("Earning snapshot not found for chargeback");
+        originalNet = e.netAmountCents; originalGross = e.grossAmountCents;
+      } else if (payment.appointmentBookingId) {
+        const e = await tx.appointmentProviderEarning.findUnique({ where: { paymentId: payment.id } });
+        if (!e) throw new ConflictException("Earning snapshot not found for chargeback");
+        originalNet = e.netAmountCents; originalGross = e.grossAmountCents;
+      }
+      if (originalGross !== payment.amountCents) throw new ConflictException("Earning/payment amount mismatch");
+
+      const reversalRefType = `EARNING_REVERSAL_${recipientType}`;
+      const priorRevAgg = await tx.ledgerEntry.aggregate({ where: { paymentId: payment.id, type: LedgerEntryType.ADJUSTMENT, referenceType: reversalRefType }, _sum: { amountCents: true } });
+      const priorReversals = priorRevAgg._sum.amountCents ?? 0;
+      const remainingNet = originalNet - priorReversals;
+      if (remainingNet < 0) throw new ConflictException("Earning reversal state is inconsistent");
+
+      const isFullRemaining = effectiveDebit > 0 && effectiveDebit === remainingGross;
+      let reversalCents = effectiveDebit === 0 ? 0 : isFullRemaining ? remainingNet : Math.floor((effectiveDebit * originalNet) / originalGross);
+      if (reversalCents < 0) reversalCents = 0;
+      if (reversalCents > remainingNet) reversalCents = remainingNet;
+
+      const reserveStatuses = [PayoutStatus.REQUESTED, PayoutStatus.APPROVED, PayoutStatus.PROCESSING, PayoutStatus.PAID] as const;
+      let allEarned = 0;
+      if (recipientType === "FREELANCER") { const a = await tx.freelancerEarning.aggregate({ where: { freelancerId: payment.freelancerId, currency: payment.currency }, _sum: { netAmountCents: true } }); allEarned = a._sum.netAmountCents ?? 0; }
+      else if (recipientType === "SELLER") { const a = await tx.sellerEarning.aggregate({ where: { sellerId: payment.freelancerId, currency: payment.currency }, _sum: { netAmountCents: true } }); allEarned = a._sum.netAmountCents ?? 0; }
+      else { const a = await tx.appointmentProviderEarning.aggregate({ where: { providerUserId: payment.freelancerId, currency: payment.currency }, _sum: { netAmountCents: true } }); allEarned = a._sum.netAmountCents ?? 0; }
+      const allReversals = await tx.ledgerEntry.aggregate({ where: { freelancerId: payment.freelancerId, currency: payment.currency, type: LedgerEntryType.ADJUSTMENT, referenceType: reversalRefType }, _sum: { amountCents: true } });
+      const allReserved = await tx.payout.aggregate({ where: { freelancerId: payment.freelancerId, recipientType: recipientType as PayoutRecipientType, currency: payment.currency, status: { in: [...reserveStatuses] } }, _sum: { amountCents: true } });
+      const availableBefore = allEarned - (allReversals._sum.amountCents ?? 0) - (allReserved._sum.amountCents ?? 0);
+      if (availableBefore - reversalCents < 0) {
+        throw new ConflictException("Chargeback resolution would make payout-reserved balance negative. Resolve outstanding payouts first.");
+      }
+
+      if (effectiveDebit > 0) {
+        await tx.ledgerEntry.create({
+          data: {
+            paymentId: payment.id,
+            orderId: payment.orderId,
+            productOrderId: payment.productOrderId,
+            appointmentBookingId: payment.appointmentBookingId,
+            customerId: payment.customerId,
+            freelancerId: payment.freelancerId,
+            type: LedgerEntryType.CHARGEBACK_DEBIT,
+            amountCents: effectiveDebit,
+            currency: cb.currency,
+            referenceType: "CHARGEBACK",
+            referenceId: cb.id,
+            metadata: { chargebackId: cb.id, requestedAmountCents: cb.amountCents, provider: cb.provider, providerEventId: cb.providerEventId, recipientType } as Prisma.InputJsonValue,
+          },
+        });
+      }
+      if (reversalCents > 0) {
+        const existingRev = await tx.ledgerEntry.findFirst({ where: { referenceType: reversalRefType, referenceId: cb.id, type: LedgerEntryType.ADJUSTMENT } });
+        if (!existingRev) {
+          await tx.ledgerEntry.create({
+            data: {
+              paymentId: payment.id,
+              orderId: payment.orderId,
+              productOrderId: payment.productOrderId,
+              appointmentBookingId: payment.appointmentBookingId,
+              customerId: payment.customerId,
+              freelancerId: payment.freelancerId,
+              type: LedgerEntryType.ADJUSTMENT,
+              amountCents: reversalCents,
+              currency: cb.currency,
+              referenceType: reversalRefType,
+              referenceId: cb.id,
+              metadata: { kind: "CHARGEBACK_REVERSAL", refundAmountCents: effectiveDebit, requestedAmountCents: cb.amountCents, originalNetCents: originalNet, originalGrossCents: originalGross, recipientType } as Prisma.InputJsonValue,
+            },
+          });
+        }
+      }
+
+      const updated = await tx.chargeback.update({ where: { id: cb.id }, data: { status: ChargebackStatus.RESOLVED_CUSTOMER, resolvedAt: new Date(), reviewedById: user.id, reviewedAt: new Date(), resolutionNote: note || cb.resolutionNote, evidenceNote: evidence || cb.evidenceNote } });
+      await this.requireAdminAudit().log(tx, { actorId: user.id, action: "CHARGEBACK_RESOLVED_CUSTOMER", entityType: "CHARGEBACK", entityId: cb.id, summary: `Chargeback ${cb.id} resolved against payee (debit ${effectiveDebit}, reversal ${reversalCents})`, metadata: { chargebackId: cb.id, paymentId: payment.id, from: cb.status, to: ChargebackStatus.RESOLVED_CUSTOMER, amountCents: cb.amountCents, effectiveDebitCents: effectiveDebit, reversalCents, currency: cb.currency, recipientType, hasEvidence: Boolean(evidence) } });
+      return updated;
+    });
   }
 
   public async requestRefund(user: Pick<User, "id" | "role">, paymentId: string, amountCents: number, reason?: string) {

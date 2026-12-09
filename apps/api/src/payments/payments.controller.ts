@@ -10,6 +10,10 @@ import { Roles } from "../auth/decorators/roles.decorator";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { RolesGuard } from "../auth/guards/roles.guard";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { CreateChargebackDto } from "./dto/create-chargeback.dto";
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { ResolveChargebackDto } from "./dto/resolve-chargeback.dto";
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { CreateRefundDto } from "./dto/create-refund.dto";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { CompleteRefundDto } from "./dto/complete-refund.dto";
@@ -205,6 +209,36 @@ export class PaymentsController {
   public async rejectRefund(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Body() dto: CompleteRefundDto) {
     const u = await this.authService.getAuthenticatedUser(user.id);
     return this.paymentsService.adminRejectRefund(u, id, dto.reason);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Post("admin/chargebacks")
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: "Admin: record a provider chargeback against a succeeded payment" })
+  public async createChargeback(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateChargebackDto) {
+    const u = await this.authService.getAuthenticatedUser(user.id);
+    return this.paymentsService.createChargeback(u, dto);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Get("admin/chargebacks")
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: "Admin: list chargebacks" })
+  public async adminChargebacks(@CurrentUser() user: AuthenticatedUser, @Query("status") status?: string) {
+    const u = await this.authService.getAuthenticatedUser(user.id);
+    return this.paymentsService.listAdminChargebacks(u, status);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Post("admin/chargebacks/:id/resolve")
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: "Admin: resolve a chargeback (payee won / payee lost / duplicate / invalid / under review)" })
+  public async resolveChargeback(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Body() dto: ResolveChargebackDto) {
+    const u = await this.authService.getAuthenticatedUser(user.id);
+    return this.paymentsService.resolveChargeback(u, id, dto);
   }
 
   @ApiBearerAuth()

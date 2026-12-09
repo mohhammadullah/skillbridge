@@ -18,6 +18,8 @@ Companion register decisions: P-01 fee · P-02 appointment timing · P-03 contra
 
 **Phase 15C.7 update (P-07):** 30-minute checkout expiry is implemented server-side — initiation and settlement enforce the persisted-`createdAt` boundary (late successes held for manual review, never settled), and an idempotent admin sweep (`POST /payments/admin/expire-stale`, external-cron invoked) transitions aged payments to `EXPIRED` (product orders additionally cancel + restore stock exactly once; appointment bookings are not auto-cancelled). No UI countdown exists or is relied upon. See `PAYMENT_EXPIRY_15C7_IMPLEMENTATION_REPORT.md`.
 
+**Phase 15C.8 update (P-08):** chargebacks are now modeled (payment-linked, provider-event idempotent) with prorated payout freezes for all payee types and admin resolution (won = freeze release only; lost = capped `CHARGEBACK_DEBIT` + prorated reversal, never double-reversing refunds). Manual recording only — no gateway dispute API was invented or called. Admin payments UI gained a chargebacks section. See `CHARGEBACK_HARDENING_15C8_REPORT.md`.
+
 ---
 
 ## Issue 1 — Appointment Pay button can never render

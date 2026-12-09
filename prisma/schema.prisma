@@ -81,6 +81,7 @@ model User {
   appointmentProviderEarnings AppointmentProviderEarning[]   @relation("AppointmentProviderEarnings")
   payouts                   Payout[]
   payoutsReviewed           Payout[]                  @relation("PayoutReviewedBy")
+  chargebacksReviewed       Chargeback[]              @relation("ChargebackReviewedBy")
   reconciliationRunsTriggered ReconciliationRun[]     @relation("ReconciliationRunsTriggered")
   reconciliationFindingsReviewed ReconciliationFinding[] @relation("ReconciliationFindingsReviewed")
   reviewsGiven              Review[]                          @relation("ReviewsGiven")
@@ -542,8 +543,18 @@ enum LedgerEntryType {
   SELLER_EARNING
   APPOINTMENT_PROVIDER_EARNING
   REFUND_DEBIT
+  CHARGEBACK_DEBIT
   PAYOUT_DEBIT
   ADJUSTMENT
+}
+
+enum ChargebackStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED_PAYEE
+  RESOLVED_CUSTOMER
+  CLOSED_DUPLICATE
+  CLOSED_INVALID
 }
 
 model Payment {
@@ -576,6 +587,7 @@ model Payment {
 
   attempts      PaymentAttempt[]
   refunds       Refund[]
+  chargebacks   Chargeback[]
   webhookEvents WebhookEvent[]
   ledgerEntries LedgerEntry[]
   earning       FreelancerEarning?
@@ -635,6 +647,35 @@ model Refund {
   @@index([status, createdAt])
   @@index([reviewedById, createdAt])
   @@map("refunds")
+}
+
+/// Provider-originated chargeback case (P-08, 15C.8). Created only by admins recording an
+/// externally supplied provider event (no gateway API integration exists); freezes the
+/// affected earning via PayoutsService.computeAvailable while unresolved.
+model Chargeback {
+  id               String           @id @default(uuid())
+  paymentId        String
+  payment          Payment          @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  provider         String           @default("sslcommerz")
+  providerEventId  String?
+  providerReference String?
+  amountCents      Int
+  currency         String
+  status           ChargebackStatus @default(OPEN)
+  reason           String?
+  evidenceNote     String?
+  resolutionNote   String?
+  reviewedById     String?
+  reviewedBy       User?            @relation("ChargebackReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+  reviewedAt       DateTime?
+  resolvedAt       DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@unique([provider, providerEventId])
+  @@index([paymentId, status])
+  @@index([status, createdAt])
+  @@map("chargebacks")
 }
 
 model WebhookEvent {

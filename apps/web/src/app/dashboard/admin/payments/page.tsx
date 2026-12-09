@@ -24,13 +24,16 @@ export default function AdminPaymentsPage() {
   const [data,setData]=useState<Summary|null>(null); const [refunds,setRefunds]=useState<Refund[]>([]); const [payouts,setPayouts]=useState<Payout[]>([]); const [payments,setPayments]=useState<AdminPayment[]>([]); const [payTotal,setPayTotal]=useState(0); const [payPage,setPayPage]=useState(1); const [payStatusFilter,setPayStatusFilter]=useState(""); const [paySourceFilter,setPaySourceFilter]=useState(""); const [paySearch,setPaySearch]=useState(""); const [payProvider,setPayProvider]=useState(""); const [payFrom,setPayFrom]=useState(""); const [payTo,setPayTo]=useState(""); const [paymentDetail,setPaymentDetail]=useState<AdminPayment|null>(null);
   const [error,setError]=useState<string|null>(null); const [busy,setBusy]=useState<string|null>(null);
   const [reason,setReason]=useState<Record<string,string>>({}); const [ref,setRef]=useState<Record<string,string>>({}); const [evidence,setEvidence]=useState<Record<string,string>>({}); const [approved,setApproved]=useState<Record<string,string>>({});
+  const [chargebacks,setChargebacks]=useState<Array<{id:string;paymentId:string;provider:string;providerEventId:string|null;amountCents:number;currency:string;status:string;reason:string|null;createdAt:string;payment?:{amountCents:number;currency:string;status:string}|null}>>([]);
+  const [cbForm,setCbForm]=useState({paymentId:"",amountCents:"",providerEventId:"",evidenceNote:""}); const [cbNote,setCbNote]=useState<Record<string,string>>({});
   const [refundDetail,setRefundDetail]=useState<RefundDetail|null>(null);
 
   async function load(){ try{
     const qs = new URLSearchParams({ page: String(payPage), pageSize: "10" });
     if(payStatusFilter) qs.set("status", payStatusFilter); if(paySourceFilter) qs.set("source", paySourceFilter); if(paySearch.trim()) qs.set("search", paySearch.trim()); if(payProvider.trim()) qs.set("provider", payProvider.trim()); if(payFrom) qs.set("from", payFrom); if(payTo) qs.set("to", payTo);
-    const [sRes,rRes,pRes,payRes]=await Promise.all([fetch("/api/payments/admin/summary",{cache:"no-store"}),fetch("/api/payments/admin/refunds",{cache:"no-store"}),fetch("/api/payouts/admin",{cache:"no-store"}),fetch(`/api/payments/admin/payments?${qs.toString()}`,{cache:"no-store"})]);
-    const s=await sRes.json().catch(()=>null); const r=await rRes.json().catch(()=>null); const p=await pRes.json().catch(()=>null); const pay=await payRes.json().catch(()=>null);
+    const [sRes,rRes,pRes,payRes,cbRes]=await Promise.all([fetch("/api/payments/admin/summary",{cache:"no-store"}),fetch("/api/payments/admin/refunds",{cache:"no-store"}),fetch("/api/payouts/admin",{cache:"no-store"}),fetch(`/api/payments/admin/payments?${qs.toString()}`,{cache:"no-store"}),fetch("/api/payments/admin/chargebacks",{cache:"no-store"})]);
+    const s=await sRes.json().catch(()=>null); const r=await rRes.json().catch(()=>null); const p=await pRes.json().catch(()=>null); const pay=await payRes.json().catch(()=>null); const cb=await cbRes.json().catch(()=>null);
+    setChargebacks(Array.isArray(cb)?cb:[]);
     if(!sRes.ok) throw new Error((s as {message?:string}|null)?.message||"Failed to load finance summary");
     setData(s as Summary);
     setRefunds(Array.isArray(r)?r as Refund[]:[]);
@@ -97,6 +100,32 @@ export default function AdminPaymentsPage() {
             <p className="text-xs text-muted-foreground">Requested: {new Date(refundDetail.createdAt).toLocaleString()}{refundDetail.reviewedAt ? ` · Reviewed: ${new Date(refundDetail.reviewedAt).toLocaleString()}` : ""}{refundDetail.processedAt ? ` · Processed: ${new Date(refundDetail.processedAt).toLocaleString()}` : ""}</p>
             <p className="text-xs text-muted-foreground">Evidence/reference: {refundDetail.manualReference ? "reference present" : "no reference"} · {refundDetail.evidenceNote ? "evidence present" : "no evidence"}</p>
           </div> : null}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle className="text-lg">Chargebacks</CardTitle><CardDescription>Record provider chargebacks manually (no gateway API is called). Open cases freeze the affected earning until resolved. Payee-lost resolutions debit + reverse the earning once, capped by any completed refunds.</CardDescription></CardHeader>
+        <CardContent className="space-y-3">
+          <div className="grid gap-3 lg:grid-cols-[1fr_1fr_1fr_1fr_auto] lg:items-end">
+            <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Payment ID</label><Input placeholder="Payment UUID" value={cbForm.paymentId} onChange={e=>setCbForm({...cbForm,paymentId:e.target.value})} /></div>
+            <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Amount (minor units)</label><Input placeholder="e.g. 50000" value={cbForm.amountCents} onChange={e=>setCbForm({...cbForm,amountCents:e.target.value})} /></div>
+            <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Provider event ID (optional)</label><Input placeholder="Provider event" value={cbForm.providerEventId} onChange={e=>setCbForm({...cbForm,providerEventId:e.target.value})} /></div>
+            <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Evidence note</label><Input placeholder="Evidence note" value={cbForm.evidenceNote} onChange={e=>setCbForm({...cbForm,evidenceNote:e.target.value})} /></div>
+            <Button size="sm" disabled={busy==="cb-create" || !cbForm.paymentId.trim() || !cbForm.amountCents} onClick={()=>void act("cb-create","/api/payments/admin/chargebacks",{paymentId:cbForm.paymentId.trim(),amountCents:Number(cbForm.amountCents),providerEventId:cbForm.providerEventId.trim()||undefined,evidenceNote:cbForm.evidenceNote||undefined},"Record this chargeback? The affected earning will be frozen while it is unresolved.")}>Record chargeback</Button>
+          </div>
+          {chargebacks.length===0?<div className="rounded-xl border border-dashed border-border bg-slate-50 p-8 text-center text-sm text-muted-foreground">No chargebacks.</div>:chargebacks.map(c=>(
+            <div key={c.id} className="rounded-xl border border-border p-4 space-y-3">
+              <div><div className="flex flex-wrap items-center gap-2"><p className="text-sm font-semibold text-navy">{money(c.amountCents,c.currency)}</p><StatusPill status={c.status} /></div><p className="mt-1 text-xs text-muted-foreground">Chargeback {c.id.slice(0,8)} · Payment {c.paymentId.slice(0,8)} · {c.provider}{c.providerEventId?` · Event ${c.providerEventId}`:""}{c.reason?` · ${c.reason}`:""}</p></div>
+              {(c.status==="OPEN"||c.status==="UNDER_REVIEW") ? <div className="flex flex-wrap items-end gap-2 border-t border-border pt-3">
+                <div className="space-y-1 flex-1 min-w-52"><label className="text-xs font-medium text-muted-foreground">Resolution note / evidence</label><Input placeholder="Resolution note (required)" value={cbNote[c.id]??""} onChange={e=>setCbNote(s=>({...s,[c.id]:e.target.value}))} /></div>
+                <Button size="sm" variant="outline" disabled={busy===c.id+"review"} onClick={()=>void act(c.id+"review",`/api/payments/admin/chargebacks/${encodeURIComponent(c.id)}/resolve`,{outcome:"UNDER_REVIEW",resolutionNote:cbNote[c.id]||undefined})}>Under review</Button>
+                <Button size="sm" disabled={busy===c.id+"won"} onClick={()=>void act(c.id+"won",`/api/payments/admin/chargebacks/${encodeURIComponent(c.id)}/resolve`,{outcome:"PAYEE_WON",resolutionNote:cbNote[c.id]||undefined},"Resolve in favor of the payee? The freeze will lift with no accounting effect.")}>Payee won</Button>
+                <Button size="sm" variant="outline" disabled={busy===c.id+"lost"} onClick={()=>void act(c.id+"lost",`/api/payments/admin/chargebacks/${encodeURIComponent(c.id)}/resolve`,{outcome:"PAYEE_LOST",resolutionNote:cbNote[c.id]||undefined},"Resolve against the payee? This records a debit and earning reversal and is irreversible.")}>Payee lost</Button>
+                <Button size="sm" variant="outline" disabled={busy===c.id+"dup"} onClick={()=>void act(c.id+"dup",`/api/payments/admin/chargebacks/${encodeURIComponent(c.id)}/resolve`,{outcome:"DUPLICATE",resolutionNote:cbNote[c.id]||undefined},"Close as duplicate?")}>Duplicate</Button>
+                <Button size="sm" variant="outline" disabled={busy===c.id+"inv"} onClick={()=>void act(c.id+"inv",`/api/payments/admin/chargebacks/${encodeURIComponent(c.id)}/resolve`,{outcome:"INVALID",resolutionNote:cbNote[c.id]||undefined},"Close as invalid?")}>Invalid</Button>
+              </div> : null}
+            </div>
+          ))}
         </CardContent>
       </Card>
 
