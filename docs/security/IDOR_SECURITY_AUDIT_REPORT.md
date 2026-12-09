@@ -11,7 +11,8 @@
 ## Evidence reviewed
 - Controller guards/roles scan (25 controllers).
 - Services/tests for ownership-sensitive domains: booking, chat, product orders, payments, appointments, projects/proposals, reviews/reports/disputes, payouts, refunds, reconciliation.
-- Full API integration suite: **23/23 PASS** (isolated DB, 2026-12-09), includes new `authorization-idor.integration.test.mjs`.
+- Full API integration suite: **24/24 PASS** (isolated DB, 2026-12-09), includes `authorization-idor.integration.test.mjs` and `http-authorization.integration.test.mjs`.
+- New HTTP-level negative test (in-process NestJS app + real HTTP fetch, isolated DB): 6/6 PASS. Verified 401 for unauthenticated protected endpoints (/auth/me, /notifications, /payments/mine, /admin/audit-logs, /payouts/admin/list); 403 for CUSTOMER on admin endpoints (/admin/audit-logs, /admin/reconciliation/runs, /payments/admin/summary); owner 200 for /auth/me and /notifications; cross-user PATCH /notifications/:id/read denied (403/404) and DB readAt unchanged; admin 200 / customer 403 for /admin/audit-logs; wrong-customer POST /payments/orders/:id/initiate denied and no wrong-customer payment row created.
 - New negative test (service-level, isolated DB): notifications cross-user markRead blocked (403) + no mutation; payouts cross-user cancelOwn blocked (403) + no mutation; owner cancel allowed; payment initiation for another user's order blocked + no payment row created; admin audit list works for admin context (service lacks role arg).
 - Payment security suites: webhook hardening 7/7 PASS; callback/IPN 5/5 PASS.
 
@@ -32,7 +33,7 @@
 | Public endpoints | only health/categories + explicit auth public routes + provider-status (non-secret) | static scan | PASS (reviewed) |
 
 ## Not fully tested / gaps
-- Runtime 401/403 matrix for every endpoint (HTTP, in-process Nest app). Current new tests are service-level.
+- Runtime 401/403 matrix for every endpoint is still incomplete. HTTP-level coverage now exists for a critical subset (auth, notifications, payments initiate, admin audit/reconciliation/payments summary, payouts admin list). Remaining endpoints still need HTTP negative tests (contracts/orders/disputes/reports/reviews/profile updates/seller/provider/admin mutations).
 - Cross-tenant IDOR attempts still needed for: contracts, orders (all endpoints), local-business member actions, file/image URLs, admin detail endpoints, profile updates, reviews/reports/disputes full HTTP surface.
 - Defense-in-depth gap: `AdminAuditService.list` and `PayoutsService.adminList` do not enforce role at service layer (controllers do enforce ADMIN). Low risk if controllers remain guarded; consider adding service-level role checks.
 - Rate limiting / brute-force protection.

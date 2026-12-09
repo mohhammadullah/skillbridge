@@ -45,7 +45,11 @@
 | Booking ownership | owner/freelancer/admin rules | `booking.integration.test.mjs` PASS (9 tests) | PASS (integration) |
 | Chat conversation ownership | participants only | `chat-notifications.integration.test.mjs` PASS | PASS (integration) |
 | Product order/payment ownership | owner/admin rules | product/payment integration tests PASS | PASS (integration) |
-| IDOR full HTTP matrix | every resource endpoint negative-tested | not completed | BLOCKED/PARTIAL |
+| IDOR full HTTP matrix | every resource endpoint negative-tested | partial: service-level + HTTP-level subset (6 HTTP cases) | PARTIAL |
+| HTTP 401 protected endpoints | unauth required | http-authorization.integration.test.mjs PASS | PASS |
+| HTTP 403 admin endpoints (customer) | ADMIN only | http-authorization.integration.test.mjs PASS | PASS |
+| HTTP cross-user notification mark-read | owner only | http-authorization.integration.test.mjs PASS + DB unchanged | PASS |
+| HTTP cross-user payment initiation | owner/admin only | http-authorization.integration.test.mjs PASS + no DB mutation | PASS |
 
 ## Gaps
 - No endpoint-by-endpoint 401/403 runtime matrix generated.
