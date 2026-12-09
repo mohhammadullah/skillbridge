@@ -14,7 +14,7 @@ The matrix in §1–§2 records **current implementation** as audited in 15B.1. 
 | Service booking | No direct payment (initial release); contract-mediated path only | Matches current implementation |
 | Fee (all sources) | **2% / 200 BPS, payee-borne only; never charged to customers**; snapshotted at settlement; refunds reverse fee proportionately | **Implemented 15C.1** (code default 200 BPS; strict override validation) |
 | Holds/payouts | 7-calendar-day hold from verified completion; dispute/refund/chargeback freeze; manual weekly payouts, BDT 500 minimum, released-available funds only | **Hold implemented 15C.4** (derived from completion timestamps; refund/dispute freezes; payout-time enforcement). Minimum/schedule (P-06) and chargeback records (P-08) still missing. |
-| Refunds | Tiered by lifecycle stage (full pre-start cancellations; admin-reviewed partial after start; no auto-refund post-acceptance); manual evidence-based initial release; ledger reversals incl. fee | No tiers/windows today; manual channel already exists |
+| Refunds | Tiered by lifecycle stage (full pre-start cancellations; admin-reviewed partial after start; no auto-refund post-acceptance); manual evidence-based initial release; ledger reversals incl. fee | **Implemented 15C.5:** source lifecycle tiers enforced at request (reason required after start) and completion (explicit approved amount after start; prorated fee/earning reversal from snapshots) |
 | Expiry | 30-minute pending-checkout expiry, server-side + idempotent; expired never settles; exactly-once slot/stock semantics to be designed at implementation | No expiry/sweep exists |
 | Currency | BDT-only; reject unsupported currencies server-side | No allowlist |
 

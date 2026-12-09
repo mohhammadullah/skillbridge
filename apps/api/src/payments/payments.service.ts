@@ -717,6 +717,34 @@ export class PaymentsService {
     }
   }
 
+  /**
+   * P-05 lifecycle tier for a payment's source resource (authoritative persisted state):
+   * PRE_START (full refund generally available via manual review), STARTED (work in
+   * progress — admin-reviewed partial only), COMPLETED (accepted work — no automatic
+   * refund; documented admin review only). Source-specific by construction.
+   */
+  private async refundTierForPayment(tx: Prisma.TransactionClient, payment: { orderId: string | null; productOrderId: string | null; appointmentBookingId: string | null }): Promise<"PRE_START" | "STARTED" | "COMPLETED"> {
+    if (payment.orderId) {
+      const order = await tx.order.findUnique({ where: { id: payment.orderId }, select: { status: true, startedAt: true } });
+      if (!order) throw new NotFoundException("Order not found");
+      if (order.status === OrderStatus.COMPLETED) return "COMPLETED";
+      return order.startedAt !== null ? "STARTED" : "PRE_START";
+    }
+    if (payment.productOrderId) {
+      const po = await tx.productOrder.findUnique({ where: { id: payment.productOrderId }, select: { status: true } });
+      if (!po) throw new NotFoundException("Product order not found");
+      if (po.status === ProductOrderStatus.DELIVERED) return "COMPLETED";
+      return po.status === ProductOrderStatus.PROCESSING || po.status === ProductOrderStatus.SHIPPED ? "STARTED" : "PRE_START";
+    }
+    if (payment.appointmentBookingId) {
+      const appt = await tx.appointmentBooking.findUnique({ where: { id: payment.appointmentBookingId }, select: { status: true, startAt: true } });
+      if (!appt) throw new NotFoundException("Appointment booking not found");
+      if (appt.status === AppointmentBookingStatus.COMPLETED || appt.status === AppointmentBookingStatus.NO_SHOW) return "COMPLETED";
+      return Date.now() >= appt.startAt.getTime() ? "STARTED" : "PRE_START";
+    }
+    throw new ConflictException("Unsupported payment source for refund");
+  }
+
   public async requestRefund(user: Pick<User, "id" | "role">, paymentId: string, amountCents: number, reason?: string) {
     if (!Number.isInteger(amountCents) || amountCents <= 0) throw new BadRequestException("Invalid refund amount");
     return this.prisma.$transaction(async (tx) => {
@@ -726,6 +754,12 @@ export class PaymentsService {
       if (!payment) throw new NotFoundException("Payment not found");
       if (payment.customerId !== user.id && user.role !== UserRole.ADMIN) throw new ForbiddenException("You do not have access to this payment");
       if (payment.status !== PaymentStatus.SUCCEEDED) throw new ConflictException("Only successful payments can be refunded");
+      // P-05 (15C.5): refund requests for work that has started or completed must state
+      // a reason (the basis for admin review); pre-start requests may omit it.
+      const tier = await this.refundTierForPayment(tx, payment);
+      if (tier !== "PRE_START" && !(reason ?? "").trim()) {
+        throw new BadRequestException("A reason is required to request a refund after work has started");
+      }
 
       const idempotencyKey = createHash("sha256").update(`refund:${payment.id}:${amountCents}:${(reason ?? "").trim().toLowerCase()}`).digest("hex");
       const existingByKey = await tx.refund.findUnique({ where: { idempotencyKey } });
@@ -795,7 +829,7 @@ export class PaymentsService {
     });
   }
 
-  public async adminCompleteManualRefund(user: Pick<User, "id" | "role">, id: string, dto: { evidenceNote?: string; manualReference?: string; reason?: string }) {
+  public async adminCompleteManualRefund(user: Pick<User, "id" | "role">, id: string, dto: { evidenceNote?: string; manualReference?: string; reason?: string; approvedAmountCents?: number }) {
     if (user.role !== UserRole.ADMIN) throw new ForbiddenException("Admin access required");
     const evidenceNote = (dto.evidenceNote ?? "").trim();
     const manualReference = (dto.manualReference ?? "").trim();
@@ -814,6 +848,18 @@ export class PaymentsService {
       if (payment.status !== PaymentStatus.SUCCEEDED) throw new ConflictException("Only successful payments can be refunded");
       if (payment.currency !== refund.currency) throw new ConflictException("Refund currency mismatch");
 
+      // P-05 completion gate (15C.5): tier is re-evaluated at completion time from
+      // authoritative persisted state. After work has started, the admin must state an
+      // explicit reviewed amount (only the undelivered/deficient portion may be approved);
+      // pre-start completions default to the requested amount.
+      const tier = await this.refundTierForPayment(tx, payment);
+      if (tier !== "PRE_START" && dto.approvedAmountCents === undefined) {
+        throw new BadRequestException("Explicit approvedAmountCents is required to complete a refund after work has started");
+      }
+      const approvedAmountCents = dto.approvedAmountCents ?? refund.amountCents;
+      if (!Number.isInteger(approvedAmountCents) || approvedAmountCents <= 0) throw new BadRequestException("Invalid approved refund amount");
+      if (approvedAmountCents > refund.amountCents) throw new ConflictException("Approved refund amount exceeds requested amount");
+
       // Lock payout balance for this payee/source to prevent concurrent overspend.
       const recipientType: PayoutRecipientType | null = payment.orderId ? PayoutRecipientType.FREELANCER : payment.productOrderId ? PayoutRecipientType.SELLER : payment.appointmentBookingId ? PayoutRecipientType.APPOINTMENT_PROVIDER : null;
       if (!recipientType) throw new ConflictException("Unsupported payment source for refund");
@@ -821,7 +867,7 @@ export class PaymentsService {
 
       const otherRefunded = payment.refunds.filter((r) => r.id !== refund.id && (r.status === RefundStatus.SUCCEEDED || r.status === RefundStatus.PROCESSING)).reduce((s, r) => s + r.amountCents, 0);
       const remainingRefundable = payment.amountCents - otherRefunded;
-      if (refund.amountCents > remainingRefundable) throw new ConflictException("Refund amount exceeds remaining refundable balance");
+      if (approvedAmountCents > remainingRefundable) throw new ConflictException("Refund amount exceeds remaining refundable balance");
 
       // Determine earning snapshot and prior reversals.
       let originalNet = 0;
@@ -847,12 +893,12 @@ export class PaymentsService {
       const remainingNet = originalNet - reversedSoFar;
       if (remainingNet < 0) throw new ConflictException("Earning reversal state is inconsistent");
 
-      const isFullRemainingRefund = refund.amountCents === remainingRefundable;
-      let reversalCents = isFullRemainingRefund ? remainingNet : Math.floor((refund.amountCents * originalNet) / originalGross);
+      const isFullRemainingRefund = approvedAmountCents === remainingRefundable;
+      let reversalCents = isFullRemainingRefund ? remainingNet : Math.floor((approvedAmountCents * originalNet) / originalGross);
       if (reversalCents < 0) reversalCents = 0;
       if (reversalCents > remainingNet) reversalCents = remainingNet;
       // If this completes the full refund of gross, ensure net is fully reversed.
-      if (isFullRemainingRefund && otherRefunded + refund.amountCents === payment.amountCents) {
+      if (isFullRemainingRefund && otherRefunded + approvedAmountCents === payment.amountCents) {
         reversalCents = remainingNet;
       }
 
@@ -870,7 +916,7 @@ export class PaymentsService {
         throw new ConflictException("Refund would make payout-reserved balance negative. Resolve outstanding payouts before completing this refund.");
       }
 
-      const updated = await tx.refund.update({ where: { id: refund.id }, data: { status: RefundStatus.SUCCEEDED, reviewedById: user.id, reviewedAt: new Date(), processedAt: new Date(), evidenceNote, manualReference, failureReason: null } });
+      const updated = await tx.refund.update({ where: { id: refund.id }, data: { status: RefundStatus.SUCCEEDED, amountCents: approvedAmountCents, reviewedById: user.id, reviewedAt: new Date(), processedAt: new Date(), evidenceNote, manualReference, failureReason: null } });
 
       // Immutable ledger entries
       await tx.ledgerEntry.create({
@@ -882,11 +928,11 @@ export class PaymentsService {
           customerId: payment.customerId,
           freelancerId: payment.freelancerId,
           type: LedgerEntryType.REFUND_DEBIT,
-          amountCents: refund.amountCents,
+          amountCents: approvedAmountCents,
           currency: refund.currency,
           referenceType: "REFUND",
           referenceId: refund.id,
-          metadata: { manualReference, evidenceNote, recipientType } as Prisma.InputJsonValue,
+          metadata: { manualReference, evidenceNote, recipientType, requestedAmountCents: refund.amountCents, refundTier: tier } as Prisma.InputJsonValue,
         },
       });
       if (reversalCents > 0) {
@@ -905,14 +951,14 @@ export class PaymentsService {
               currency: refund.currency,
               referenceType: reversalRefType,
               referenceId: refund.id,
-              metadata: { kind: "EARNING_REVERSAL", refundAmountCents: refund.amountCents, originalNetCents: originalNet, originalGrossCents: originalGross, recipientType } as Prisma.InputJsonValue,
+              metadata: { kind: "EARNING_REVERSAL", refundAmountCents: approvedAmountCents, requestedAmountCents: refund.amountCents, refundTier: tier, originalNetCents: originalNet, originalGrossCents: originalGross, recipientType } as Prisma.InputJsonValue,
             },
           });
         }
       }
 
       const resourceType = payment.orderId ? "ORDER" : payment.productOrderId ? "PRODUCT_ORDER" : "APPOINTMENT_BOOKING";
-      await this.requireAdminAudit().log(tx, { actorId: user.id, action: "REFUND_COMPLETED_MANUAL", entityType: "REFUND", entityId: refund.id, summary: `Refund ${refund.id} ${refund.status} -> ${RefundStatus.SUCCEEDED}`, metadata: { refundId: refund.id, paymentId: payment.id, resourceType, from: refund.status, to: RefundStatus.SUCCEEDED, amountCents: refund.amountCents, currency: refund.currency, reversalCents, recipientType, reason: (dto.reason ?? "").trim().slice(0,200) || null, hasEvidence: true, hasManualReference: true } });
+      await this.requireAdminAudit().log(tx, { actorId: user.id, action: "REFUND_COMPLETED_MANUAL", entityType: "REFUND", entityId: refund.id, summary: `Refund ${refund.id} ${refund.status} -> ${RefundStatus.SUCCEEDED}`, metadata: { refundId: refund.id, paymentId: payment.id, resourceType, from: refund.status, to: RefundStatus.SUCCEEDED, amountCents: approvedAmountCents, requestedAmountCents: refund.amountCents, refundTier: tier, currency: refund.currency, reversalCents, recipientType, reason: (dto.reason ?? "").trim().slice(0,200) || null, hasEvidence: true, hasManualReference: true } });
       return updated;
     });
   }

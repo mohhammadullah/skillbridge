@@ -12,6 +12,8 @@ Companion register decisions: P-01 fee · P-02 appointment timing · P-03 contra
 
 **Phase 15C.4 update (P-04):** the 7-day earnings hold is implemented as derived payout-time availability (completion + 7 days; refund/dispute freezes) — earnings pages' payout balances now reflect held/frozen amounts automatically via the balance endpoint; no UI gate changes were needed. See `EARNINGS_HOLD_15C4_IMPLEMENTATION_REPORT.md`.
 
+**Phase 15C.5 update (P-05):** refund lifecycle tiers are implemented server-side (pre-start full via manual review; started/completed require request reason + explicit admin approved amount + evidence; gateway automation remains future). The admin refunds UI gained an optional approved-amount input (defaults to requested amount pre-start). Issue 4's manual-review hold is retained; its resolution path now also covers refund completion with tier metadata. See `REFUND_POLICY_15C5_IMPLEMENTATION_REPORT.md`.
+
 ---
 
 ## Issue 1 — Appointment Pay button can never render

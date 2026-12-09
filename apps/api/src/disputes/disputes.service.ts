@@ -25,13 +25,18 @@ export class DisputesService {
 
   public async create(user: Pick<User, "id" | "role">, dto: { orderId: string; reason: DisputeReason; description: string }): Promise<DisputeWithRelations> {
     const dispute = await this.prisma.$transaction(async (tx) => {
-      const order = await tx.order.findUnique({ where: { id: dto.orderId }, select: { id: true, orderNumber: true, status: true, customerId: true, freelancerId: true } });
+      const order = await tx.order.findUnique({ where: { id: dto.orderId }, select: { id: true, orderNumber: true, status: true, customerId: true, freelancerId: true, contract: { select: { currency: true } } } });
       if (!order) throw new NotFoundException("Order not found");
       const isParty = order.customerId === user.id || order.freelancerId === user.id;
       if (!isParty) throw new ForbiddenException("Only order participants can open disputes");
       if (!ELIGIBLE_ORDER_STATUSES.includes(order.status)) throw new ConflictException("Order is not eligible for dispute in its current state");
       const againstUserId = order.customerId === user.id ? order.freelancerId : order.customerId;
       if (againstUserId === user.id) throw new BadRequestException("Cannot open dispute against yourself");
+
+      // Serialize with payout allocation (same advisory lock PayoutsService uses for
+      // FREELANCER balances): a payout request either commits before this dispute opens
+      // (admin review handles the reservation) or observes the dispute freeze afterwards.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"payout:" + order.freelancerId + ":FREELANCER:" + order.contract.currency}))`;
 
       const existing = await tx.dispute.findFirst({ where: { orderId: order.id, status: { in: ACTIVE_DISPUTE_STATUSES } }, select: { id: true } });
       if (existing) throw new ConflictException("An active dispute already exists for this order");

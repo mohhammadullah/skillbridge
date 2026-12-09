@@ -23,7 +23,7 @@ function StatusPill({status}:{status:string}) {
 export default function AdminPaymentsPage() {
   const [data,setData]=useState<Summary|null>(null); const [refunds,setRefunds]=useState<Refund[]>([]); const [payouts,setPayouts]=useState<Payout[]>([]); const [payments,setPayments]=useState<AdminPayment[]>([]); const [payTotal,setPayTotal]=useState(0); const [payPage,setPayPage]=useState(1); const [payStatusFilter,setPayStatusFilter]=useState(""); const [paySourceFilter,setPaySourceFilter]=useState(""); const [paySearch,setPaySearch]=useState(""); const [payProvider,setPayProvider]=useState(""); const [payFrom,setPayFrom]=useState(""); const [payTo,setPayTo]=useState(""); const [paymentDetail,setPaymentDetail]=useState<AdminPayment|null>(null);
   const [error,setError]=useState<string|null>(null); const [busy,setBusy]=useState<string|null>(null);
-  const [reason,setReason]=useState<Record<string,string>>({}); const [ref,setRef]=useState<Record<string,string>>({}); const [evidence,setEvidence]=useState<Record<string,string>>({});
+  const [reason,setReason]=useState<Record<string,string>>({}); const [ref,setRef]=useState<Record<string,string>>({}); const [evidence,setEvidence]=useState<Record<string,string>>({}); const [approved,setApproved]=useState<Record<string,string>>({});
   const [refundDetail,setRefundDetail]=useState<RefundDetail|null>(null);
 
   async function load(){ try{
@@ -81,12 +81,13 @@ export default function AdminPaymentsPage() {
                 <div><div className="flex flex-wrap items-center gap-2"><p className="text-sm font-semibold text-navy">{money(r.amountCents,r.currency)}</p><StatusPill status={r.status} /></div><p className="mt-1 text-xs text-muted-foreground">Refund {r.id.slice(0,8)} · Payment {r.paymentId.slice(0,8)} · {r.reason ?? "No reason"}</p></div>
                 <Button size="sm" variant="outline" disabled={busy==="view-"+r.id} onClick={()=>void viewRefund(r.id)}>View</Button>
               </div>
-              {(r.status==="REQUESTED"||r.status==="PROCESSING") ? <div className="grid gap-3 border-t border-border pt-3 lg:grid-cols-[1fr_1fr_1fr_auto_auto] lg:items-end">
+              {(r.status==="REQUESTED"||r.status==="PROCESSING") ? <div className="grid gap-3 border-t border-border pt-3 lg:grid-cols-[1fr_1fr_1fr_1fr_auto_auto] lg:items-end">
                 <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Reason / note</label><Input placeholder="Reason / note" value={reason[r.id]??""} onChange={e=>setReason(s=>({...s,[r.id]:e.target.value}))} /></div>
                 <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Manual reference</label><Input placeholder="Manual reference" value={ref[r.id]??""} onChange={e=>setRef(s=>({...s,[r.id]:e.target.value}))} /></div>
                 <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Evidence note</label><Input placeholder="Evidence note" value={evidence[r.id]??""} onChange={e=>setEvidence(s=>({...s,[r.id]:e.target.value}))} /></div>
+                <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Approved amount (minor units, after-start refunds)</label><Input placeholder={String(r.amountCents)} value={approved[r.id]??""} onChange={e=>setApproved(s=>({...s,[r.id]:e.target.value}))} /></div>
                 <Button size="sm" variant="outline" disabled={busy===r.id+"rej"} onClick={()=>void act(r.id+"rej",`/api/payments/admin/refunds/${encodeURIComponent(r.id)}/reject`,{reason:reason[r.id]||"Rejected"},"Reject this refund?")}>Reject</Button>
-                <Button size="sm" disabled={busy===r.id+"ok"} onClick={()=>void act(r.id+"ok",`/api/payments/admin/refunds/${encodeURIComponent(r.id)}/complete-manual`,{manualReference:ref[r.id]||"",evidenceNote:evidence[r.id]||"",reason:reason[r.id]||undefined},"Mark this refund as manually completed? This is irreversible.")}>Mark manual complete</Button>
+                <Button size="sm" disabled={busy===r.id+"ok"} onClick={()=>void act(r.id+"ok",`/api/payments/admin/refunds/${encodeURIComponent(r.id)}/complete-manual`,{manualReference:ref[r.id]||"",evidenceNote:evidence[r.id]||"",reason:reason[r.id]||undefined,approvedAmountCents:approved[r.id]?Number(approved[r.id]):undefined},"Mark this refund as manually completed? This is irreversible.")}>Mark manual complete</Button>
               </div> : null}
             </div>
           ))}

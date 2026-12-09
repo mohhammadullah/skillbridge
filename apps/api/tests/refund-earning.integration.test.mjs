@@ -79,7 +79,7 @@ async function main() {
     const before = await payouts.getMyBalance({ id: freelancer.id, role: "FREELANCER" }, "FREELANCER", "BDT");
     const refund = await payments.requestRefund({ id: customer.id, role: "CUSTOMER" }, payment.id, 10000, "full");
     assert.equal(refund.status, "REQUESTED");
-    const done = await payments.adminCompleteManualRefund({ id: adminUser.id, role: "ADMIN" }, refund.id, { evidenceNote: "bank proof", manualReference: "sslref-1" });
+    const done = await payments.adminCompleteManualRefund({ id: adminUser.id, role: "ADMIN" }, refund.id, { evidenceNote: "bank proof", manualReference: "sslref-1", approvedAmountCents: refund.amountCents });
     assert.equal(done.status, "SUCCEEDED");
     const after = await payouts.getMyBalance({ id: freelancer.id, role: "FREELANCER" }, "FREELANCER", "BDT");
     assert.equal(before.availableCents - after.availableCents, 9500);
@@ -97,9 +97,9 @@ async function main() {
   await test("order partial refunds are proportional and cannot exceed original", async () => {
     const { payment } = await mkOrderPayment(freelancer.id, 10000); // net 9500
     const r1 = await payments.requestRefund({ id: customer.id, role: "CUSTOMER" }, payment.id, 4000, "p1");
-    await payments.adminCompleteManualRefund({ id: adminUser.id, role: "ADMIN" }, r1.id, { evidenceNote: "e1", manualReference: "m1" });
+    await payments.adminCompleteManualRefund({ id: adminUser.id, role: "ADMIN" }, r1.id, { evidenceNote: "e1", manualReference: "m1", approvedAmountCents: r1.amountCents });
     const r2 = await payments.requestRefund({ id: customer.id, role: "CUSTOMER" }, payment.id, 6000, "p2");
-    await payments.adminCompleteManualRefund({ id: adminUser.id, role: "ADMIN" }, r2.id, { evidenceNote: "e2", manualReference: "m2" });
+    await payments.adminCompleteManualRefund({ id: adminUser.id, role: "ADMIN" }, r2.id, { evidenceNote: "e2", manualReference: "m2", approvedAmountCents: r2.amountCents });
     const revs = await p.ledgerEntry.findMany({ where: { paymentId: payment.id, type: "ADJUSTMENT", referenceType: "EARNING_REVERSAL_FREELANCER" }, orderBy: { createdAt: "asc" } });
     assert.equal(revs.length, 2);
     assert.equal(revs[0].amountCents, 3800); // floor(4000*9500/10000)
@@ -112,14 +112,14 @@ async function main() {
   await test("product and appointment refunds reverse correct earning types", async () => {
     const prod = await mkProductPayment(seller.id, 5000);
     const rp = await payments.requestRefund({ id: customer.id, role: "CUSTOMER" }, prod.payment.id, 5000, "prod");
-    await payments.adminCompleteManualRefund({ id: adminUser.id, role: "ADMIN" }, rp.id, { evidenceNote: "e", manualReference: "m" });
+    await payments.adminCompleteManualRefund({ id: adminUser.id, role: "ADMIN" }, rp.id, { evidenceNote: "e", manualReference: "m", approvedAmountCents: rp.amountCents });
     const revS = await p.ledgerEntry.findMany({ where: { paymentId: prod.payment.id, type: "ADJUSTMENT", referenceType: "EARNING_REVERSAL_SELLER" } });
     assert.equal(revS.length, 1);
     assert.equal(revS[0].amountCents, 4750);
 
     const ap = await mkAppointmentPayment(provider.id, 5000);
     const ra = await payments.requestRefund({ id: customer.id, role: "CUSTOMER" }, ap.payment.id, 2500, "appt partial");
-    await payments.adminCompleteManualRefund({ id: adminUser.id, role: "ADMIN" }, ra.id, { evidenceNote: "e", manualReference: "m" });
+    await payments.adminCompleteManualRefund({ id: adminUser.id, role: "ADMIN" }, ra.id, { evidenceNote: "e", manualReference: "m", approvedAmountCents: ra.amountCents });
     const revA = await p.ledgerEntry.findMany({ where: { paymentId: ap.payment.id, type: "ADJUSTMENT", referenceType: "EARNING_REVERSAL_APPOINTMENT_PROVIDER" } });
     assert.equal(revA.length, 1);
     assert.equal(revA[0].amountCents, 2375); // floor(2500*4750/5000)
@@ -132,8 +132,8 @@ async function main() {
     assert.equal(r1.id, r2.id);
     await assert.rejects(() => payments.requestRefund({ id: other.id, role: "CUSTOMER" }, payment.id, 2000, "x"), /access/);
 
-    const done1 = await payments.adminCompleteManualRefund({ id: adminUser.id, role: "ADMIN" }, r1.id, { evidenceNote: "e", manualReference: "m" });
-    const done2 = await payments.adminCompleteManualRefund({ id: adminUser.id, role: "ADMIN" }, r1.id, { evidenceNote: "e", manualReference: "m" });
+    const done1 = await payments.adminCompleteManualRefund({ id: adminUser.id, role: "ADMIN" }, r1.id, { evidenceNote: "e", manualReference: "m", approvedAmountCents: r1.amountCents });
+    const done2 = await payments.adminCompleteManualRefund({ id: adminUser.id, role: "ADMIN" }, r1.id, { evidenceNote: "e", manualReference: "m", approvedAmountCents: r1.amountCents });
     assert.equal(done1.status, "SUCCEEDED");
     assert.equal(done2.status, "SUCCEEDED");
     const revs = await p.ledgerEntry.findMany({ where: { referenceType: "EARNING_REVERSAL_FREELANCER", referenceId: r1.id } });
@@ -161,7 +161,7 @@ async function main() {
     const bal = await payouts.getMyBalance({ id: seller2.id, role: "FREELANCER" }, "SELLER", "BDT");
     await payouts.requestPayout({ id: seller2.id, role: "FREELANCER" }, { recipientType: "SELLER", amountCents: bal.availableCents, currency: "BDT", idempotencyKey: `reserve-${Date.now()}` });
     const r2 = await payments.requestRefund({ id: customer.id, role: "CUSTOMER" }, prod.payment.id, 4000, "after reserve");
-    await assert.rejects(() => payments.adminCompleteManualRefund({ id: adminUser.id, role: "ADMIN" }, r2.id, { evidenceNote: "e", manualReference: "m" }), /payout-reserved balance/);
+    await assert.rejects(() => payments.adminCompleteManualRefund({ id: adminUser.id, role: "ADMIN" }, r2.id, { evidenceNote: "e", manualReference: "m", approvedAmountCents: r2.amountCents }), /payout-reserved balance/);
   });
 
   await test("concurrent refund requests cannot over-refund", async () => {
@@ -177,7 +177,7 @@ async function main() {
   await test("DB unique index rejects duplicate logical earning reversal ledger entry", async () => {
     const { payment } = await mkOrderPayment(freelancer.id, 1000);
     const refund = await payments.requestRefund({ id: customer.id, role: "CUSTOMER" }, payment.id, 1000, "dup-ledger");
-    await payments.adminCompleteManualRefund({ id: adminUser.id, role: "ADMIN" }, refund.id, { evidenceNote: "e", manualReference: "m" });
+    await payments.adminCompleteManualRefund({ id: adminUser.id, role: "ADMIN" }, refund.id, { evidenceNote: "e", manualReference: "m", approvedAmountCents: refund.amountCents });
     await assert.rejects(() => p.ledgerEntry.create({ data: { paymentId: payment.id, orderId: null, productOrderId: null, appointmentBookingId: null, customerId: customer.id, freelancerId: freelancer.id, type: "ADJUSTMENT", amountCents: 1, currency: "BDT", referenceType: "EARNING_REVERSAL_FREELANCER", referenceId: refund.id, metadata: {} } }), /unique|duplicate/i);
   });
 
@@ -195,13 +195,84 @@ async function main() {
     const refund = await payments.requestRefund({ id: customer.id, role: "CUSTOMER" }, payment.id, 1200, "audit-fail");
     const badAudit = { log: async () => { throw new Error("audit down"); } };
     const badSvc = new PaymentsService(p, badAudit);
-    await assert.rejects(() => badSvc.adminCompleteManualRefund({ id: adminUser.id, role: "ADMIN" }, refund.id, { evidenceNote: "e", manualReference: "m" }), /audit down/);
+    await assert.rejects(() => badSvc.adminCompleteManualRefund({ id: adminUser.id, role: "ADMIN" }, refund.id, { evidenceNote: "e", manualReference: "m", approvedAmountCents: refund.amountCents }), /audit down/);
     const stored = await p.refund.findUnique({ where: { id: refund.id } });
     assert.equal(stored.status, "REQUESTED");
     const revs = await p.ledgerEntry.findMany({ where: { paymentId: payment.id, type: "ADJUSTMENT" } });
     assert.equal(revs.length, 0);
     const debits = await p.ledgerEntry.findMany({ where: { paymentId: payment.id, type: "REFUND_DEBIT" } });
     assert.equal(debits.length, 0);
+  });
+
+  await test("P-05 tiers: pre-start full defaults, started/completed require explicit reviewed amount, authorization", async () => {
+    const admin = { id: adminUser.id, role: "ADMIN" };
+    // PRE_START (order reset to CREATED, never started): full completion without explicit amount.
+    const pre = await mkOrderPayment(freelancer.id, 10000);
+    await p.order.update({ where: { id: pre.order.id }, data: { status: "CREATED", startedAt: null, completedAt: null } });
+    const preRefund = await payments.requestRefund({ id: customer.id, role: "CUSTOMER" }, pre.payment.id, 10000, "cancelled before start");
+    const preDone = await payments.adminCompleteManualRefund(admin, preRefund.id, { evidenceNote: "cancel proof", manualReference: "pre-1" });
+    assert.equal(preDone.status, "SUCCEEDED");
+    assert.equal(preDone.amountCents, 10000);
+    const preRev = await p.ledgerEntry.findMany({ where: { paymentId: pre.payment.id, type: "ADJUSTMENT", referenceType: "EARNING_REVERSAL_FREELANCER" } });
+    assert.equal(preRev.length, 1);
+    assert.equal(preRev[0].amountCents, 9500);
+    // STARTED: request with reason ok; completion without explicit amount rejected; partial approved amount reverses prorated.
+    const started = await mkOrderPayment(freelancer.id, 10000);
+    await p.order.update({ where: { id: started.order.id }, data: { status: "IN_PROGRESS", startedAt: new Date(Date.now() - 86400000), completedAt: null } });
+    const startedRefund = await payments.requestRefund({ id: customer.id, role: "CUSTOMER" }, started.payment.id, 10000, "partially delivered");
+    await assert.rejects(() => payments.adminCompleteManualRefund(admin, startedRefund.id, { evidenceNote: "e", manualReference: "m" }), /Explicit approvedAmountCents/);
+    const startedDone = await payments.adminCompleteManualRefund(admin, startedRefund.id, { evidenceNote: "e", manualReference: "m", approvedAmountCents: 3000 });
+    assert.equal(startedDone.status, "SUCCEEDED");
+    assert.equal(startedDone.amountCents, 3000);
+    const startedRev = await p.ledgerEntry.findMany({ where: { paymentId: started.payment.id, type: "ADJUSTMENT", referenceType: "EARNING_REVERSAL_FREELANCER" } });
+    assert.equal(startedRev.length, 1);
+    assert.equal(startedRev[0].amountCents, 2850); // floor(3000*9500/10000)
+    const startedDebit = await p.ledgerEntry.findFirst({ where: { paymentId: started.payment.id, type: "REFUND_DEBIT" } });
+    assert.equal(startedDebit.amountCents, 3000);
+    assert.equal(startedDebit.metadata.requestedAmountCents, 10000);
+    assert.equal(startedDebit.metadata.refundTier, "STARTED");
+    // Approved amount above requested is rejected; over-remaining request rejected at request time.
+    const over = await mkOrderPayment(freelancer.id, 10000);
+    await p.order.update({ where: { id: over.order.id }, data: { status: "IN_PROGRESS", startedAt: new Date(Date.now() - 86400000), completedAt: null } });
+    const overRefund = await payments.requestRefund({ id: customer.id, role: "CUSTOMER" }, over.payment.id, 4000, "started over-approve check");
+    await assert.rejects(() => payments.adminCompleteManualRefund(admin, overRefund.id, { evidenceNote: "e", manualReference: "m", approvedAmountCents: 4001 }), /exceeds requested/i);
+    await assert.rejects(() => payments.requestRefund({ id: customer.id, role: "CUSTOMER" }, over.payment.id, 7000, "exceeds remaining"), /exceeds refundable/i);
+    // COMPLETED: reason required at request; no automatic approval (explicit amount + evidence); payee/customer cannot approve.
+    const done1 = await mkOrderPayment(freelancer.id, 10000);
+    await assert.rejects(() => payments.requestRefund({ id: customer.id, role: "CUSTOMER" }, done1.payment.id, 2000), /reason is required/i);
+    const doneRefund = await payments.requestRefund({ id: customer.id, role: "CUSTOMER" }, done1.payment.id, 4000, "deficient delivery");
+    assert.equal(doneRefund.status, "REQUESTED");
+    assert.equal(await p.ledgerEntry.count({ where: { paymentId: done1.payment.id, type: "REFUND_DEBIT" } }), 0); // request alone moves no money
+    await assert.rejects(() => payments.adminCompleteManualRefund({ id: customer.id, role: "CUSTOMER" }, doneRefund.id, { evidenceNote: "e", manualReference: "m", approvedAmountCents: 4000 }), /Admin access required/);
+    await assert.rejects(() => payments.adminRejectRefund({ id: freelancer.id, role: "FREELANCER" }, doneRefund.id, "self approve"), /Admin access required/);
+    await assert.rejects(() => payments.adminCompleteManualRefund(admin, doneRefund.id, { evidenceNote: "e", manualReference: "m" }), /Explicit approvedAmountCents/);
+    const doneOk = await payments.adminCompleteManualRefund(admin, doneRefund.id, { evidenceNote: "e", manualReference: "m", approvedAmountCents: 4000 });
+    assert.equal(doneOk.status, "SUCCEEDED");
+    const doneRev = await p.ledgerEntry.findMany({ where: { paymentId: done1.payment.id, type: "ADJUSTMENT", referenceType: "EARNING_REVERSAL_FREELANCER" } });
+    assert.equal(doneRev[0].amountCents, 3800); // floor(4000*9500/10000)
+    // Partial completion is idempotent: repeating does not double-reverse.
+    const doneAgain = await payments.adminCompleteManualRefund(admin, doneRefund.id, { evidenceNote: "e", manualReference: "m", approvedAmountCents: 4000 });
+    assert.equal(doneAgain.status, "SUCCEEDED");
+    assert.equal(await p.ledgerEntry.count({ where: { paymentId: done1.payment.id, type: "ADJUSTMENT", referenceType: "EARNING_REVERSAL_FREELANCER" } }), 1);
+    // Authorization: payee cannot request refund of own earning payment; other customer cannot request.
+    const authCase = await mkOrderPayment(freelancer.id, 5000);
+    await assert.rejects(() => payments.requestRefund({ id: freelancer.id, role: "FREELANCER" }, authCase.payment.id, 1000, "payee attempt"), /access/i);
+    await assert.rejects(() => payments.requestRefund({ id: other.id, role: "CUSTOMER" }, authCase.payment.id, 1000, "other attempt"), /access/i);
+  });
+
+  await test("P-05 freeze isolation: rejecting one refund releases only its own freeze", async () => {
+    const { payment } = await mkOrderPayment(freelancer.id, 10000); // net 9500 (seeded 5% snapshot), released (completed 8d ago)
+    const base = await payouts.getMyBalance({ id: freelancer.id, role: "FREELANCER" }, "FREELANCER", "BDT");
+    const rSmall = await payments.requestRefund({ id: customer.id, role: "CUSTOMER" }, payment.id, 3000, "freeze-a");
+    const rLarge = await payments.requestRefund({ id: customer.id, role: "CUSTOMER" }, payment.id, 2000, "freeze-b");
+    let bal = await payouts.getMyBalance({ id: freelancer.id, role: "FREELANCER" }, "FREELANCER", "BDT");
+    assert.equal(bal.frozenCents - base.frozenCents, 4750); // floor(3000*.95)+floor(2000*.95) prorated
+    assert.equal(base.availableCents - bal.availableCents, 4750);
+    await payments.adminRejectRefund({ id: adminUser.id, role: "ADMIN" }, rSmall.id, "not justified");
+    bal = await payouts.getMyBalance({ id: freelancer.id, role: "FREELANCER" }, "FREELANCER", "BDT");
+    assert.equal(bal.frozenCents - base.frozenCents, 1900); // only the rejected refund's freeze released
+    assert.equal(base.availableCents - bal.availableCents, 1900);
+    assert.equal(rLarge.status, "REQUESTED");
   });
 
   await p.$disconnect();

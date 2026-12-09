@@ -95,7 +95,7 @@ The user explicitly approved P-01 (fee). For P-02…P-08 and P-10/P-11 the user 
 4. Ledger implications: holds are currently representable only via payout reservations (REQUESTED payouts reserve balance); explicit hold would likely need earning availability timestamps/status — schema change, future phase.
 
 ## P-05 — Refund policy
-**Status:** `USER_APPROVED_POLICY` (tiered eligibility + manual evidence-based execution — delegated baseline 15B.1.2) · Gateway automation: `FUTURE_CAPABILITY` · Implementation: `IMPLEMENTATION_GAP` (no windows/tiers today)
+**Status:** `USER_APPROVED_POLICY` (tiered eligibility + manual evidence-based execution — delegated baseline 15B.1.2) · Gateway automation: `FUTURE_CAPABILITY` · Implementation: **IMPLEMENTED 15C.5** (lifecycle tiers at request+completion; explicit approved amount for started/completed; manual evidence-based execution retained)
 
 **Currently implemented (observed):**
 - Eligibility: any `SUCCEEDED` payment, requested by paying customer or ADMIN (`requestRefund`); **no time window, no resource-state check** (refunds possible after completion/delivery), partial amounts allowed up to remaining refundable balance (REQUESTED+PROCESSING+SUCCEEDED counted).
@@ -168,7 +168,7 @@ Today a `Booking` cannot be paid; money enters only via contract `Order`. Decide
 | P-02 | Appointment pay timing | USER_APPROVED_POLICY (after CONFIRMED, before start) — **IMPLEMENTED (15C.2)** | Sandbox UI E2E still blocked by P-09 |
 | P-03 | Contract/project pay timing (+milestones) | USER_APPROVED_POLICY (ACTIVE, pay before work; milestones FUTURE_CAPABILITY) — **IMPLEMENTED (15C.2 initiation + 15C.3 fulfillment blocking)** | Sandbox UI E2E still blocked by P-09 |
 | P-04 | Escrow/hold + risk-hold release | USER_APPROVED_POLICY (7-day hold) — **IMPLEMENTED (15C.4)** | Risk-hold manual release path remains future work |
-| P-05 | Refund eligibility/windows/channel | USER_APPROVED_POLICY (tiered, manual initial) | Implementation gap (no windows/tiers today) |
+| P-05 | Refund eligibility/windows/channel | USER_APPROVED_POLICY (tiered, manual initial) — **IMPLEMENTED (15C.5)** | Gateway automation remains FUTURE_CAPABILITY |
 | P-06 | Payout minimums/schedule/automation | USER_APPROVED_POLICY (manual, BDT 500 min, weekly) | Implementation gap (no minimum/schedule today) |
 | P-07 | Payment expiry + sweep | USER_APPROVED_POLICY (30-min server-side expiry) | Implementation gap (no expiry/sweep today) |
 | P-08 | Chargebacks/disputes | USER_APPROVED_POLICY (freeze + manual handling) | Implementation gap (no linkage/freezes today) |

@@ -211,6 +211,24 @@ async function main() {
     assert.equal(await p.payout.count({ where: { freelancerId: heldUser.id } }), 0);
   });
 
+  await test("dispute creation vs payout race: freeze is effective immediately after dispute commits", async () => {
+    const { DisputesService } = require(path.resolve("apps/api/dist/disputes/disputes.service.js"));
+    const { NotificationsService } = require(path.resolve("apps/api/dist/notifications/notifications.service.js"));
+    const disputesSvc = new DisputesService(p, new NotificationsService(p), audit);
+    const raceUser = await p.user.create({ data: { email: `race_${Date.now()}_${Math.random()}@test.local`, name: "R", passwordHash: "hash", role: "FREELANCER" } });
+    const { order } = await mkOrderEarning(raceUser.id, 10000);
+    const [disputeResult, payoutResult] = await Promise.allSettled([
+      disputesSvc.create({ id: other.id, role: "CUSTOMER" }, { orderId: order.id, reason: "QUALITY_ISSUE", description: "race freeze test dispute" }),
+      svc.requestPayout({ id: raceUser.id, role: "FREELANCER" }, { recipientType: "FREELANCER", amountCents: 10000, currency: "BDT", idempotencyKey: `race-${raceUser.id}` }),
+    ]);
+    assert.equal(disputeResult.status, "fulfilled");
+    const bal = await svc.getMyBalance({ id: raceUser.id, role: "FREELANCER" }, "FREELANCER", "BDT");
+    assert.equal(bal.frozenCents, 10000);
+    // Whatever won the race, no further payout can be allocated against the frozen earning.
+    await assert.rejects(() => svc.requestPayout({ id: raceUser.id, role: "FREELANCER" }, { recipientType: "FREELANCER", amountCents: 1, currency: "BDT", idempotencyKey: `race-after-${raceUser.id}` }), /exceeds available/i);
+    void payoutResult;
+  });
+
   await p.$disconnect();
   const cleanup = new PrismaClient({ datasources: { db: { url: baseUrl } } });
   await cleanup.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);

@@ -5,11 +5,11 @@ import { BadRequestException, ConflictException, ForbiddenException } from "@nes
 import { DisputeStatus, OrderStatus, Prisma, UserRole } from "@skillbridge/prisma";
 import { DisputesService } from "./disputes.service";
 
-type Order = { id: string; orderNumber: string; status: OrderStatus; customerId: string; freelancerId: string };
+type Order = { id: string; orderNumber: string; status: OrderStatus; customerId: string; freelancerId: string; contract: { currency: string } };
 type Dispute = { id: string; orderId: string; openedById: string; againstUserId: string; reason: any; description: string; status: DisputeStatus; resolutionNote: string | null; resolvedById: string | null; resolvedAt: Date | null; createdAt: Date };
 
 class FakePrisma {
-  public orders: Order[] = [{ id: "o1", orderNumber: "ORD-1", status: OrderStatus.IN_PROGRESS, customerId: "cust-1", freelancerId: "free-1" }];
+  public orders: Order[] = [{ id: "o1", orderNumber: "ORD-1", status: OrderStatus.IN_PROGRESS, customerId: "cust-1", freelancerId: "free-1", contract: { currency: "BDT" } }];
   public disputes: Dispute[] = [];
   public messages: any[] = [];
   public order = { findUnique: async ({ where }: any) => this.orders.find((o) => o.id === where.id) ?? null };
@@ -23,6 +23,7 @@ class FakePrisma {
   };
   public disputeMessage = { create: async ({ data }: any) => { const row={ id:`m-${this.messages.length+1}`, createdAt:new Date(), ...data }; this.messages.push(row); return row; } };
   public async $transaction<T>(fn: (tx: this) => Promise<T>): Promise<T> { return fn(this); }
+  public $executeRaw = async () => 1;
   private hydrate(d: Dispute) { const o=this.orders.find((x)=>x.id===d.orderId)!; return { ...d, order: { id:o.id, orderNumber:o.orderNumber, status:o.status, customerId:o.customerId, freelancerId:o.freelancerId }, openedBy:{id:d.openedById,name:"U",role:"CUSTOMER"}, againstUser:{id:d.againstUserId,name:"F",role:"FREELANCER"}, messages: this.messages.filter((m)=>m.disputeId===d.id).map((m)=>({ ...m, author:{id:m.authorId,name:"U",role:"CUSTOMER"} })) }; }
 }
 
