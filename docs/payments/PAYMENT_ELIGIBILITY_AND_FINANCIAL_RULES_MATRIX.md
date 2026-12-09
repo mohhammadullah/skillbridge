@@ -2,7 +2,23 @@
 
 **Date:** 2026-12-09 · Companion to `PAYMENT_ARCHITECTURE_AND_READINESS_AUDIT.md`. Read-only audit — all entries from source inspection unless marked otherwise. No payment was initiated for this matrix.
 
-## 1. Payment eligibility matrix
+## 0. Adopted policy baseline (Phase 15B.1.2) — approved policy vs current gaps
+
+The matrix in §1–§2 records **current implementation** as audited in 15B.1. The adopted baseline below (register: `PRODUCT_PAYMENT_POLICY_DECISION_REGISTER.md`) is the approved target; every row is an `IMPLEMENTATION_GAP` until a future implementation phase verifies it. Nothing here is implemented by 15B.1.2.
+
+| Source | Adopted eligibility (USER_APPROVED_POLICY) | Current gap |
+|---|---|---|
+| Appointment | Initiate/settle only when `CONFIRMED`, completed before appointment start; PENDING never charged; post-cancellation verified payment stays in manual-review hold | Backend allows PENDING; UI gate `ACCEPTED` never renders; no start-time cutoff |
+| Product order | Unchanged alignment: unpaid `PENDING_PAYMENT` only; full amount; settlement → `PAID` | None for eligibility (expiry P-07 still missing) |
+| Contract order | Initiate only when contract `ACTIVE` and order unpaid pre-work; **pay before work starts**; start+complete blocked while unpaid | No contract/order-status gate (CANCELLED only); lifecycle ignores payment; UI gate `ACCEPTED` never renders |
+| Service booking | No direct payment (initial release); contract-mediated path only | Matches current implementation |
+| Fee (all sources) | **2% / 200 BPS, payee-borne only; never charged to customers**; snapshotted at settlement; refunds reverse fee proportionately | Env unset → 0 bps today (mechanics already match) |
+| Holds/payouts | 7-calendar-day hold from verified completion; dispute/refund/chargeback freeze; manual weekly payouts, BDT 500 minimum, released-available funds only | Immediate availability; no minimum/schedule/exclusions |
+| Refunds | Tiered by lifecycle stage (full pre-start cancellations; admin-reviewed partial after start; no auto-refund post-acceptance); manual evidence-based initial release; ledger reversals incl. fee | No tiers/windows today; manual channel already exists |
+| Expiry | 30-minute pending-checkout expiry, server-side + idempotent; expired never settles; exactly-once slot/stock semantics to be designed at implementation | No expiry/sweep exists |
+| Currency | BDT-only; reject unsupported currencies server-side | No allowlist |
+
+## 1. Payment eligibility matrix (current implementation, 15B.1 audit)
 
 | Dimension | Service booking (`Booking`) | Product order (`ProductOrder`) | Appointment booking (`AppointmentBooking`) | Project → contract order (`Contract`/`Order`) |
 |---|---|---|---|---|

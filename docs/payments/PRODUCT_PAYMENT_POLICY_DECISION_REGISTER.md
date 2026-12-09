@@ -8,8 +8,28 @@ Status vocabulary: `UNDECIDED` (no policy chosen) · `CURRENT_IMPLEMENTATION` (b
 
 ---
 
+## Adopted policy baseline (Phase 15B.1.2) — selected defaults, NOT implemented behavior
+
+The user explicitly approved P-01 (fee). For P-02…P-08 and P-10/P-11 the user delegated selection of recommended defaults; the values below are recorded as the **USER_APPROVED_POLICY baseline** for future implementation. `IMPLEMENTATION_GAP` marks where current code diverges. Nothing below describes implemented behavior unless explicitly said.
+
+| ID | Adopted baseline (approved policy) | Current implementation gap |
+|---|---|---|
+| P-01 | **Platform fee 2% (200 BPS), borne only by the payee** (freelancer/seller/provider). Customers never pay commission. Calculated on successfully settled eligible amounts; refunds reverse the fee proportionately; fee snapshots + ledger entries preserved. | `PLATFORM_FEE_BPS` unset locally → 0 bps today. Math/bearer/snapshot mechanics already match (fee deducted from earning); only the config value is absent. Setting env is a later implementation step — not done here. |
+| P-02 | **Appointment: pay only after provider CONFIRMED; payment completed before the appointment begins.** Unconfirmed (PENDING) bookings must not be charged. Cancellation before successful payment creates no payable earning. Verified payment arriving after cancellation keeps the existing manual-review hold until an authorized resolution path exists. | Backend currently allows PENDING; UI Pay gate (`ACCEPTED`) never renders. No start-time cutoff check at initiation. |
+| P-03 | **Contract: contract must be ACTIVE before initiation; customer pays before work starts; start and completion blocked while unpaid.** Milestones excluded from initial release (`FUTURE_CAPABILITY`). | Initiation has no contract-status or order-status gate beyond CANCELLED; order lifecycle ignores payment; UI Pay gate (`Order.status==="ACCEPTED"`) never renders. |
+| P-04 | **7-calendar-day earnings hold** after verified completion of the relevant service/order. Held earnings are not payout-available; dispute/refund/chargeback freezes the affected amount; release only after hold ends with no unresolved dispute. | Earnings are payout-available immediately at settlement; no hold fields/timing exist. Completion event per source must be defined at implementation (appointment COMPLETED / product order DELIVERED / contract order COMPLETED). |
+| P-05 | **Refunds:** provider/seller cancellation before delivery/service start → full refund (verified payment); customer cancellation before work/service starts → full refund (per resource cancellation rules); after work/service begins → admin review with evidence, refund only the undelivered/materially deficient portion where objectively supportable; completed+accepted work → no automatic refund (documented dispute review still possible). Initial release: existing manual evidence-based process. Gateway-automated refunds `FUTURE_CAPABILITY`. Reversals must adjust payee earnings and fee ledger entries correctly. | Current request path allows any SUCCEEDED payment anytime with no window/state tiers; execution is manual (matches initial-release channel). Eligibility tiers must be implemented. |
+| P-06 | **Payouts: manual admin-controlled; minimum BDT 500 (50000 minor units); weekly processing schedule; only available+released earnings; held/disputed/refunded/paid amounts excluded.** Automated payouts `FUTURE_CAPABILITY`. | No minimum, no schedule, no hold/dispute exclusion in balance computation today. |
+| P-07 | **Pending checkout expiry: 30 minutes**, enforced server-side and idempotently. Expired attempts never settle or mark resources paid. Slot release (appointments) and stock restoration (product orders) must be exactly-once if/when expiry is tied to those resources; contract work remains blocked if payment expires (per P-03 unpaid block). | No expiry exists (`EXPIRED` never assigned, no sweep/job). Stock is decremented at order creation, not payment initiation — mapping expiry to stock/slot release needs implementation design. |
+| P-08 | **Disputes/chargebacks:** freeze affected available/held earnings and block payout while unresolved; record evidence, provider references, timestamps, decision, and admin audit; release/reverse only after an authorized documented decision. Chargeback handling manual initially; no automatic gateway dispute handling is claimed. | Disputes exist only for contract orders with no payment/ledger linkage; no freezes exist. |
+| P-09 | **Staging isolation remains `BLOCKED_BY_STAGING`. No sandbox transaction is authorized.** | Unchanged (see P-09 section). |
+| P-10 | **BDT-only initial release; reject unsupported currencies server-side.** Multi-currency `FUTURE_CAPABILITY`. | Resource currencies flow through unchecked (payouts validate 3-letter format only). |
+| P-11 | **No direct payment for standalone service bookings in initial release.** Keep booking/proposal → contract → order → payment. | Matches current implementation (no booking payment source). |
+
+**Acceptance criteria for the future implementation phase (derived from the adopted baseline):** 2% fee deducted from payee earnings only with snapshots/ledger preserved · no customer-borne commission in any charge · appointment initiation only when CONFIRMED and settlement before appointment start · contract initiation only when ACTIVE with start/completion blocked while unpaid · 7-day hold enforced in payout-available computation · refund eligibility tiers + proportional fee/earning reversals with ledger entries · manual weekly payouts with BDT 500 minimum over released-available funds only · 30-minute idempotent server-side payment expiry with exactly-once resource release · dispute freeze of affected earnings with audited release/reversal decisions · BDT-only currency rejection server-side.
+
 ## P-01 — Platform fee model, value, and bearer
-**Status:** `UNDECIDED` + `REQUIRES_PRODUCT_APPROVAL` · Current behavior: `CURRENT_IMPLEMENTATION`
+**Status:** `USER_APPROVED_POLICY` (2% / 200 BPS, payee-borne — user-approved 15B.1.2) · Implementation: `CURRENT_IMPLEMENTATION` mechanics match; config value absent (`IMPLEMENTATION_GAP` — env not set in this phase)
 
 **Current implementation (observed):**
 - `getPlatformFeeBps()` (`apps/api/src/payments/payments.service.ts:25`) reads `PLATFORM_FEE_BPS`, default `"0"`; invalid/non-integer/out-of-range → 503. Locally the variable is unset (presence-only check, 15B.1) → **fee is currently 0 bps (0%)**.
@@ -30,7 +50,7 @@ Status vocabulary: `UNDECIDED` (no policy chosen) · `CURRENT_IMPLEMENTATION` (b
 **Consequences to weigh:** margin vs take-rate competitiveness; refund math if fee is refunded or retained on refunds (currently prorated reversal of net; fee portion treatment on partial refunds is implicit in the formula); payout balances shift with any fee change (future settlements only).
 
 ## P-02 — Appointment payment timing
-**Status:** `UNDECIDED` + `REQUIRES_PRODUCT_APPROVAL` · Current behavior: `CURRENT_IMPLEMENTATION` (backend permissive, UI broken)
+**Status:** `USER_APPROVED_POLICY` (pay after CONFIRMED, before appointment start — delegated baseline 15B.1.2) · Implementation: `IMPLEMENTATION_GAP` (backend allows PENDING; UI gate broken)
 
 **Current implementation:**
 - Backend initiation (`initiateAppointmentPayment`) allows `PENDING` or `CONFIRMED` bookings; settlement (`applyVerifiedPaymentTransition`, appointment branch) settles only from those states; a verified payment landing on CANCELLED/REJECTED/NO_SHOW/COMPLETED is diverted to `PROCESSING` "Manual review required" with no earning.
@@ -46,7 +66,7 @@ Status vocabulary: `UNDECIDED` (no policy chosen) · `CURRENT_IMPLEMENTATION` (b
 **Cancellation matrix to decide explicitly:** customer cancel after capture (refund eligibility per P-05); provider reject after capture (current: manual-review hold — keep, automate refund, or release?); verified callback arriving after cancellation (current: hold — keep?). Settlement-side-effects per option must be re-verified against `initiateAppointmentPayment` + appointment settlement branch + customer/provider appointment pages.
 
 ## P-03 — Contract / project payment timing
-**Status:** `UNDECIDED` + `REQUIRES_PRODUCT_APPROVAL` · Milestones: `FUTURE_CAPABILITY` · Current behavior: `CURRENT_IMPLEMENTATION` (uncontrolled)
+**Status:** `USER_APPROVED_POLICY` (ACTIVE contract, pay before work starts, start+complete blocked while unpaid — delegated baseline 15B.1.2) · Milestones: `FUTURE_CAPABILITY` · Implementation: `IMPLEMENTATION_GAP` (uncontrolled today)
 
 **Current implementation:**
 - Contract activation (both parties accept) auto-creates an unpaid `Order` (`CREATED`) and conversation (`contracts.service.ts` `accept`).
@@ -64,7 +84,7 @@ Status vocabulary: `UNDECIDED` (no policy chosen) · `CURRENT_IMPLEMENTATION` (b
 **Impacts to weigh:** contract activation remains payment-independent in all options (order creation at activation is current behavior — decide whether activation itself should require payment initiation); earnings arise only at settlement in all options; customer protection shifts between "don't pay until delivered" and "refund rights" (P-05); completion gating interacts with revision limits.
 
 ## P-04 — Escrow / holding period
-**Status:** `UNDECIDED` + `REQUIRES_PRODUCT_APPROVAL` · Current behavior: `CURRENT_IMPLEMENTATION` (none)
+**Status:** `USER_APPROVED_POLICY` (7-calendar-day hold — delegated baseline 15B.1.2) · Implementation: `IMPLEMENTATION_GAP` (immediate availability today)
 
 **Current implementation:** no escrow or hold. Earnings are created at settlement with `availableForPayout=true` (`FreelancerEarning`) / no hold field (seller/provider earnings) and count toward payout balance immediately, subject only to refund-balance guards. Two ad-hoc holds exist: `risk_level=1` payments held in `PROCESSING` ("Risk hold: …", durable against later callbacks) and verified-but-ineligible appointment payments held for manual review — neither has a release flow ("not implemented in this slice", `payments.service.ts`).
 
@@ -75,7 +95,7 @@ Status vocabulary: `UNDECIDED` (no policy chosen) · `CURRENT_IMPLEMENTATION` (b
 4. Ledger implications: holds are currently representable only via payout reservations (REQUESTED payouts reserve balance); explicit hold would likely need earning availability timestamps/status — schema change, future phase.
 
 ## P-05 — Refund policy
-**Status:** `UNDECIDED` + `REQUIRES_PRODUCT_APPROVAL` · Gateway automation: `FUTURE_CAPABILITY` · Current behavior: `CURRENT_IMPLEMENTATION` (permissive + manual)
+**Status:** `USER_APPROVED_POLICY` (tiered eligibility + manual evidence-based execution — delegated baseline 15B.1.2) · Gateway automation: `FUTURE_CAPABILITY` · Implementation: `IMPLEMENTATION_GAP` (no windows/tiers today)
 
 **Currently implemented (observed):**
 - Eligibility: any `SUCCEEDED` payment, requested by paying customer or ADMIN (`requestRefund`); **no time window, no resource-state check** (refunds possible after completion/delivery), partial amounts allowed up to remaining refundable balance (REQUESTED+PROCESSING+SUCCEEDED counted).
@@ -93,28 +113,28 @@ Status vocabulary: `UNDECIDED` (no policy chosen) · `CURRENT_IMPLEMENTATION` (b
 7. Fee treatment on refund: prorated net reversal (current) vs fee retained/refunded — interacts with P-01.
 
 ## P-06 — Payout policy
-**Status:** `UNDECIDED` + `REQUIRES_PRODUCT_APPROVAL` · Automation: `FUTURE_CAPABILITY` · Current behavior: `CURRENT_IMPLEMENTATION` (manual)
+**Status:** `USER_APPROVED_POLICY` (manual, BDT 500 minimum, weekly schedule — delegated baseline 15B.1.2) · Automation: `FUTURE_CAPABILITY` · Implementation: `IMPLEMENTATION_GAP` (no minimum/schedule/hold exclusion today)
 
 **Currently implemented:** any freelancer/seller/provider may request a payout ≤ available balance (earnings − reversals − reservations, advisory-locked, per recipientType+currency); **no minimum amount, no schedule, no eligibility window**; admin approves → processing → paid manually with evidence+reference; PAID writes `PAYOUT_DEBIT` ledger; requester can cancel own REQUESTED payout; all admin transitions audit-logged. Currency validated as 3-letter code but any currency with balance is allowed.
 
 **Decisions needed:** minimum payout threshold; schedule (on-demand current vs weekly/monthly batches); hold interaction (P-04); manual-ops staffing vs automated rails (requires payout provider/`FUTURE_CAPABILITY`); failed-payout retry/return handling (currently FAILED releases reservation; re-request is manual); tax/KYC prerequisites for payees (none exist today); currency scope (BDT-only vs multi — see P-10).
 
 ## P-07 — Payment expiry
-**Status:** `UNDECIDED` + `REQUIRES_PRODUCT_APPROVAL` · Current behavior: `CURRENT_IMPLEMENTATION` (none)
+**Status:** `USER_APPROVED_POLICY` (30-minute server-side idempotent expiry — delegated baseline 15B.1.2) · Implementation: `IMPLEMENTATION_GAP` (no expiry/sweep today)
 
 **Currently implemented:** `PaymentStatus.EXPIRED` exists in the enum but is **never assigned**; PENDING/PROCESSING payments never expire; re-initiation reuses the existing Payment row (new attempt, same deterministic `tran_id`); no sweeper/job exists; reconciliation has no staleness check. Resource side-effects of unpaid states today: product stock is decremented at checkout (before payment) and only restored on cancel; appointment slots are blocked by PENDING bookings indefinitely; contract orders sit unpaid indefinitely.
 
 **Decisions needed:** expiry window per source (e.g. hours for appointments vs days for orders); what expiry does to the linked resource (release slot? restore stock? cancel order? — each is a business rule with its own side effects); retry behavior after expiry (new Payment vs revive — currently impossible since one Payment per resource; expiry would need a re-initiation path); whether a background sweep job is required (likely yes — new infrastructure decision); reconciliation finding for near-expiry pendings in the interim.
 
 ## P-08 — Chargebacks and disputes
-**Status:** `UNDECIDED` + `REQUIRES_PRODUCT_APPROVAL` · Current behavior: `CURRENT_IMPLEMENTATION` (none in payments)
+**Status:** `USER_APPROVED_POLICY` (freeze + documented manual handling — delegated baseline 15B.1.2) · Implementation: `IMPLEMENTATION_GAP` (no payment/dispute linkage today)
 
 **Currently implemented:** zero chargeback handling in payments code. The separate `Dispute` model attaches only to contract `Order` (statuses OPEN→UNDER_REVIEW→AWAITING_*/RESOLVED/REJECTED/CLOSED) with no payment, ledger, or earning linkage; dispute resolution does not move money. Refund flow (P-05) is the only money-back mechanism.
 
 **Decisions needed:** dispute lifecycle design (intake channels incl. gateway chargeback notifications if/when SSLCommerz exposes them — capability unverified, do not assume); evidence requirements and response SLAs; automatic earning/payout freezes while a dispute is open (interaction with P-04 holds and payout reservations); ledger representation of chargeback debits vs refund debits; reconciliation detection (new finding codes); named operational owner for manual review queues (also covers P-04 risk-hold and manual-review appointment holds).
 
 ## P-09 — Staging isolation
-**Status:** `BLOCKED_BY_STAGING` (+ `REQUIRES_PRODUCT_APPROVAL` for any resource creation)
+**Status:** `BLOCKED_BY_STAGING` (unchanged by 15B.1.2; no sandbox transaction authorized)
 
 **Carried-forward 15B.1 finding (exact):** staging isolation is **NOT established**. Local callback/IPN URL values are remote https hosts (hostnames withheld); their environment identity is unverified, so a sandbox IPN could reach a non-isolated deployment and the wrong database. No staging frontend/API/database exists; no cloud dashboard access was available in prior phases; creating resources may be paid/disruptive and needs explicit approval.
 
@@ -129,12 +149,12 @@ Status vocabulary: `UNDECIDED` (no policy chosen) · `CURRENT_IMPLEMENTATION` (b
 Until every item is evidenced, **no sandbox transaction is authorized** (see roadmap).
 
 ## P-10 — Currency scope
-**Status:** `UNDECIDED` · Current behavior: `CURRENT_IMPLEMENTATION` (implicit multi-currency plumbing, BDT defaults)
+**Status:** `USER_APPROVED_POLICY` (BDT-only initial release — delegated baseline 15B.1.2) · Multi-currency: `FUTURE_CAPABILITY` · Implementation: `IMPLEMENTATION_GAP` (no currency allowlist today)
 
 Resource currencies are free-form strings snapshotted into payments; earnings/payouts are segregated per currency. Decide: BDT-only (enforce allowlist at resource/payment creation) vs intentional multi-currency (gateway account currency must match; SSLCommerz sandbox is BDT-centric — capability limits to be verified before any multi-currency promise). Affects initiation validation, payout requests, and reconciliation currency checks.
 
 ## P-11 — Direct service-booking payment
-**Status:** `CURRENT_IMPLEMENTATION` (absent) · Adding it: `FUTURE_CAPABILITY` + `REQUIRES_PRODUCT_APPROVAL`
+**Status:** `USER_APPROVED_POLICY` (no direct booking payment in initial release — delegated baseline 15B.1.2) · Current implementation matches (absent by design today)
 
 Today a `Booking` cannot be paid; money enters only via contract `Order`. Decide whether direct booking payment is wanted (new Payment source, eligibility by booking status, settlement side-effects on booking) or whether contract-mediated payment is the intended model permanently. This register does not presume either.
 
@@ -144,16 +164,16 @@ Today a `Booking` cannot be paid; money enters only via contract `Order`. Decide
 
 | ID | Decision | Status | Blocks sandbox E2E? |
 |---|---|---|---|
-| P-01 | Platform fee model/value/bearer | UNDECIDED / REQUIRES_PRODUCT_APPROVAL | Policy-level (fee=0 is testable, but rules must be recorded first) |
-| P-02 | Appointment pay timing | UNDECIDED / REQUIRES_PRODUCT_APPROVAL | Yes for UI-level test (button unreachable) |
-| P-03 | Contract/project pay timing (+milestones) | UNDECIDED / REQUIRES_PRODUCT_APPROVAL (milestones FUTURE_CAPABILITY) | Yes for UI-level test (button unreachable) |
-| P-04 | Escrow/hold + risk-hold release | UNDECIDED / REQUIRES_PRODUCT_APPROVAL | Policy-level |
-| P-05 | Refund eligibility/windows/channel | UNDECIDED / REQUIRES_PRODUCT_APPROVAL (gateway refund FUTURE_CAPABILITY) | Policy-level |
-| P-06 | Payout minimums/schedule/automation | UNDECIDED / REQUIRES_PRODUCT_APPROVAL (automation FUTURE_CAPABILITY) | Policy-level |
-| P-07 | Payment expiry + sweep | UNDECIDED / REQUIRES_PRODUCT_APPROVAL | Policy-level |
-| P-08 | Chargebacks/disputes | UNDECIDED / REQUIRES_PRODUCT_APPROVAL | Policy-level |
+| P-01 | Platform fee model/value/bearer | USER_APPROVED_POLICY (2%/200bps, payee-only) | Implementation: set/verify config later; sandbox still blocked by P-09 |
+| P-02 | Appointment pay timing | USER_APPROVED_POLICY (after CONFIRMED, before start) | Yes for UI-level test until gate+backend aligned (see alignment plan) |
+| P-03 | Contract/project pay timing (+milestones) | USER_APPROVED_POLICY (ACTIVE, pay before work; milestones FUTURE_CAPABILITY) | Yes for UI-level test until gates aligned |
+| P-04 | Escrow/hold + risk-hold release | USER_APPROVED_POLICY (7-day hold) | Implementation gap (immediate availability today) |
+| P-05 | Refund eligibility/windows/channel | USER_APPROVED_POLICY (tiered, manual initial) | Implementation gap (no windows/tiers today) |
+| P-06 | Payout minimums/schedule/automation | USER_APPROVED_POLICY (manual, BDT 500 min, weekly) | Implementation gap (no minimum/schedule today) |
+| P-07 | Payment expiry + sweep | USER_APPROVED_POLICY (30-min server-side expiry) | Implementation gap (no expiry/sweep today) |
+| P-08 | Chargebacks/disputes | USER_APPROVED_POLICY (freeze + manual handling) | Implementation gap (no linkage/freezes today) |
 | P-09 | Staging isolation | BLOCKED_BY_STAGING | **Yes — hard blocker** |
-| P-10 | Currency scope | UNDECIDED | Policy-level |
-| P-11 | Direct booking payment | CURRENT_IMPLEMENTATION (absent) / FUTURE_CAPABILITY | No (contract path exists) |
+| P-10 | Currency scope | USER_APPROVED_POLICY (BDT-only initial) | Implementation gap (no allowlist today) |
+| P-11 | Direct booking payment | USER_APPROVED_POLICY (none in initial release) — matches current implementation | No (contract path exists) |
 
-*End of register. Approving any item above is a product decision recorded outside this document; this phase approves nothing.*
+*End of register. Phase 15B.1.2 adoption: P-01 was explicitly user-approved; P-02…P-08/P-10/P-11 record the delegated recommended baseline selected by the assistant per user instruction. Adopted ≠ implemented — every item above still requires its implementation phase, and P-09 continues to block any sandbox transaction.*
