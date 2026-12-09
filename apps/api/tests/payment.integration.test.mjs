@@ -213,6 +213,53 @@ async function main() {
     await assert.rejects(() => p.refund.create({ data: { paymentId: payment.id, requestedById: customer.id, amountCents: 2000, currency: "BDT", status: "REQUESTED", idempotencyKey: `r_${payment.id}_2000` } }));
   });
 
+  await test("contract-order initiation eligibility (P-03): ACTIVE + pre-work only, party match, idempotent retry", async () => {
+    const { PaymentsService } = require(path.resolve("apps/api/dist/payments/payments.service.js"));
+    const svc = new PaymentsService(p);
+    svc.provider = { name: "sslcommerz", isConfigured: () => false, initiatePayment: async () => { throw new Error("not used"); }, refund: async () => { throw new Error("not used"); }, verifyWebhook: async () => ({ valid: false, eventId: "", eventType: "x" }), validateTransaction: async () => ({ valid: false, eventId: "", eventType: "x" }) };
+    const asCustomer = (id) => ({ id, role: "CUSTOMER", email: "c@t.local", name: "C" });
+    const svcRow = await p.service.findFirst();
+    let seq = 500;
+    async function mkOrder({ contractStatus = "ACTIVE", orderStatus = "CREATED", startedAt = null, mismatch = false } = {}) {
+      seq += 1;
+      const s = seq;
+      const startAt = new Date(Date.now() + s * 86400000);
+      const booking = await p.booking.create({ data: { customerId: customer.id, freelancerId: freelancer.id, serviceId: svcRow.id, startAt, endAt: new Date(startAt.getTime() + 3600000), timezone: "UTC", status: "ACCEPTED" } });
+      const ctr = await p.contract.create({ data: { contractNumber: `CTR15C2-${s}-${Date.now()}`, bookingId: booking.id, customerId: mismatch ? other.id : customer.id, freelancerId: freelancer.id, createdById: freelancer.id, title: "Title", description: "Description long enough", scope: "Scope long enough", deliverables: ["One"], totalAmountCents: 6000, currency: "BDT", startAt: new Date("2026-12-10T00:00:00Z"), dueAt: new Date("2026-12-12T00:00:00Z"), revisionLimit: 1, cancellationPolicy: "Policy", termsSnapshot: "Terms snapshot", status: contractStatus } });
+      const ord = await p.order.create({ data: { orderNumber: `ORD15C2-${s}-${Date.now()}`, contractId: ctr.id, customerId: customer.id, freelancerId: freelancer.id, status: orderStatus, startedAt } });
+      return { ctr, ord };
+    }
+    // Eligible: ACTIVE + CREATED/not-started -> passes eligibility (fails only at provider-config stage), server amount, idempotent retry.
+    const okCase = await mkOrder();
+    await assert.rejects(() => svc.initiateOrderPayment(asCustomer(customer.id), okCase.ord.id), /not configured/i);
+    const pay1 = await p.payment.findUnique({ where: { orderId: okCase.ord.id } });
+    assert.ok(pay1);
+    assert.equal(pay1.amountCents, 6000); // server-derived contract total; customer amount unchanged by any fee
+    assert.equal(pay1.customerId, customer.id);
+    assert.equal(pay1.freelancerId, freelancer.id);
+    await assert.rejects(() => svc.initiateOrderPayment(asCustomer(customer.id), okCase.ord.id), /not configured/i);
+    assert.equal(await p.payment.count({ where: { orderId: okCase.ord.id } }), 1);
+    // Ownership preserved.
+    await assert.rejects(() => svc.initiateOrderPayment(asCustomer(other.id), okCase.ord.id), /access/i);
+    // Non-ACTIVE contracts rejected (DRAFT and CANCELLED), no payment created.
+    for (const st of ["DRAFT", "CANCELLED"]) {
+      const bad = await mkOrder({ contractStatus: st });
+      await assert.rejects(() => svc.initiateOrderPayment(asCustomer(customer.id), bad.ord.id), /ACTIVE/i);
+      assert.equal(await p.payment.count({ where: { orderId: bad.ord.id } }), 0);
+    }
+    // Work already started / completed rejected.
+    const started = await mkOrder({ orderStatus: "IN_PROGRESS", startedAt: new Date() });
+    await assert.rejects(() => svc.initiateOrderPayment(asCustomer(customer.id), started.ord.id), /before work starts/i);
+    assert.equal(await p.payment.count({ where: { orderId: started.ord.id } }), 0);
+    const completed = await mkOrder({ orderStatus: "COMPLETED", startedAt: new Date() });
+    await assert.rejects(() => svc.initiateOrderPayment(asCustomer(customer.id), completed.ord.id), /before work starts/i);
+    assert.equal(await p.payment.count({ where: { orderId: completed.ord.id } }), 0);
+    // Contract/order party mismatch rejected.
+    const mism = await mkOrder({ mismatch: true });
+    await assert.rejects(() => svc.initiateOrderPayment(asCustomer(customer.id), mism.ord.id), /mismatch/i);
+    assert.equal(await p.payment.count({ where: { orderId: mism.ord.id } }), 0);
+  });
+
   await p.$disconnect();
   const cleanup = new PrismaClient({ datasources: { db: { url: baseUrl } } });
   await cleanup.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);

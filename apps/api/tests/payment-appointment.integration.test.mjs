@@ -44,15 +44,67 @@ async function main() {
   const { p, customer, other, provider, makeBooking } = await bootstrap();
   const PaymentsService = loadService();
 
-  await test("appointment initiation enforces ownership and eligible status (PENDING/CONFIRMED only)", async () => {
+  await test("appointment initiation enforces ownership and P-02 eligibility (CONFIRMED only, before start)", async () => {
     const appt = await makeBooking(1, "PENDING");
     const svc = new PaymentsService(p);
     svc.provider = { name: "sslcommerz", isConfigured: () => false, initiatePayment: async () => { throw new Error("not used"); }, refund: async () => { throw new Error("not used"); }, verifyWebhook: async () => ({ valid:false,eventId:"",eventType:"x" }), validateTransaction: async () => ({ valid:false,eventId:"",eventType:"x" }) };
     await assert.rejects(() => svc.initiateAppointmentPayment({ id: other.id, role: "CUSTOMER", email: "o@t.local", name: "O" }, appt.id), /access/);
+    // P-02: PENDING (unconfirmed) must not be charged.
+    await assert.rejects(() => svc.initiateAppointmentPayment({ id: customer.id, role: "CUSTOMER", email: "c@t.local", name: "C" }, appt.id), /only confirmed/i);
+    assert.equal(await p.payment.count({ where: { appointmentBookingId: appt.id } }), 0);
     const cancelled = await makeBooking(2, "CANCELLED");
-    await assert.rejects(() => svc.initiateAppointmentPayment({ id: customer.id, role: "CUSTOMER", email: "c@t.local", name: "C" }, cancelled.id), /pending or confirmed/i);
+    await assert.rejects(() => svc.initiateAppointmentPayment({ id: customer.id, role: "CUSTOMER", email: "c@t.local", name: "C" }, cancelled.id), /only confirmed/i);
     const confirmed = await makeBooking(3, "CONFIRMED");
     await assert.rejects(() => svc.initiateAppointmentPayment({ id: customer.id, role: "CUSTOMER", email: "c@t.local", name: "C" }, confirmed.id), /not configured/i); // eligible, reaches provider config check
+  });
+
+  await test("P-02 boundaries: at/after start rejected, settlement after start held, cancel race invariants", async () => {
+    const profile = await p.appointmentProviderProfile.findUnique({ where: { userId: provider.id } });
+    const svcRow = await p.appointmentService.findFirst({ where: { providerProfileId: profile.id } });
+    const svcOff = new PaymentsService(p);
+    svcOff.provider = { name: "sslcommerz", isConfigured: () => false, initiatePayment: async () => { throw new Error("not used"); }, refund: async () => { throw new Error("not used"); }, verifyWebhook: async () => ({ valid:false,eventId:"",eventType:"x" }), validateTransaction: async () => ({ valid:false,eventId:"",eventType:"x" }) };
+    const asCustomer = (id) => ({ id, role: "CUSTOMER", email: "c@t.local", name: "C" });
+    let seq = 100;
+    const mkDirect = (status, startAt) => {
+      seq += 1;
+      return p.appointmentBooking.create({ data: { bookingNumber: `ABX-${seq}-${Date.now()}`, customerId: customer.id, providerUserId: provider.id, providerProfileId: profile.id, serviceId: svcRow.id, startAt, endAt: new Date(startAt.getTime() + 30 * 60000), timezoneSnapshot: "Asia/Dhaka", mode: "ONLINE", priceMinorSnapshot: 5000, currencySnapshot: "BDT", durationMinSnapshot: 30, status } });
+    };
+    // Already started (past) and exactly-at-start boundaries reject.
+    // (Spaced hours apart so seeded windows never trip the exclusion constraint.)
+    const past = await mkDirect("CONFIRMED", new Date(Date.now() - 3 * 3600000));
+    await assert.rejects(() => svcOff.initiateAppointmentPayment(asCustomer(customer.id), past.id), /already started/i);
+    const atStart = await mkDirect("CONFIRMED", new Date());
+    await assert.rejects(() => svcOff.initiateAppointmentPayment(asCustomer(customer.id), atStart.id), /already started/i);
+    // Timezone-safe instant comparison: future instant with Asia/Dhaka snapshot is eligible.
+    const future = await mkDirect("CONFIRMED", new Date(Date.now() + 3600000));
+    await assert.rejects(() => svcOff.initiateAppointmentPayment(asCustomer(customer.id), future.id), /not configured/i);
+    assert.equal(await p.payment.count({ where: { appointmentBookingId: future.id } }), 1);
+    // Settlement arriving at/after start is held for manual review (no earning):
+    // a separate already-started CONFIRMED booking with a pre-seeded PROCESSING payment.
+    const lateBooking = await mkDirect("CONFIRMED", new Date(Date.now() - 6 * 3600000));
+    const latePay = await p.payment.create({ data: { appointmentBookingId: lateBooking.id, customerId: customer.id, freelancerId: provider.id, amountCents: 5000, currency: "BDT", status: "PROCESSING", provider: "sslcommerz", providerReference: `tran_apx_${seq}`, idempotencyKey: `idem_apx_${seq}` } });
+    const lateSvc = makeSvc(PaymentsService, p, { valid: true, eventId: "val_apx_late", eventType: "VALID", providerReference: latePay.providerReference, status: "SUCCEEDED", amountCents: 5000, currency: "BDT", riskLevel: "0", verifySignValid: true });
+    const lateRes = await lateSvc.handleWebhook("sslcommerz", "{}", {}, {});
+    assert.equal(lateRes.manualReview, true);
+    assert.equal((await p.payment.findUnique({ where: { id: latePay.id } })).status, "PROCESSING");
+    assert.equal(await p.appointmentProviderEarning.count({ where: { paymentId: latePay.id } }), 0);
+    // Cancel-before-initiate: initiation rejects and creates no payment.
+    const raceNew = await mkDirect("CONFIRMED", new Date(Date.now() + 7200000));
+    await p.appointmentBooking.update({ where: { id: raceNew.id }, data: { status: "CANCELLED" } });
+    await assert.rejects(() => svcOff.initiateAppointmentPayment(asCustomer(customer.id), raceNew.id), /only confirmed/i);
+    assert.equal(await p.payment.count({ where: { appointmentBookingId: raceNew.id } }), 0);
+    // Initiate-then-cancel: verified settlement afterwards is held (existing manual-review path), no earning.
+    const race2 = await mkDirect("CONFIRMED", new Date(Date.now() + 10800000));
+    await assert.rejects(() => svcOff.initiateAppointmentPayment(asCustomer(customer.id), race2.id), /not configured/i);
+    const racePay = await p.payment.findUnique({ where: { appointmentBookingId: race2.id } });
+    assert.ok(racePay);
+    // The not-configured stub never starts a gateway session, so seed the session reference the webhook will present.
+    await p.payment.update({ where: { id: racePay.id }, data: { providerReference: `tran_apx_race_${seq}` } });
+    await p.appointmentBooking.update({ where: { id: race2.id }, data: { status: "CANCELLED" } });
+    const raceSvc = makeSvc(PaymentsService, p, { valid: true, eventId: "val_apx_race", eventType: "VALID", providerReference: `tran_apx_race_${seq}`, status: "SUCCEEDED", amountCents: 5000, currency: "BDT", riskLevel: "0", verifySignValid: true });
+    const raceRes = await raceSvc.handleWebhook("sslcommerz", "{}", {}, {});
+    assert.equal(raceRes.manualReview, true);
+    assert.equal(await p.appointmentProviderEarning.count({ where: { paymentId: racePay.id } }), 0);
   });
 
   await test("verified appointment settlement creates provider earning/ledger once (mocked)", async () => {

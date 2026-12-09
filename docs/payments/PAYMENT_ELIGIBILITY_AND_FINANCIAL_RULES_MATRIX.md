@@ -8,9 +8,9 @@ The matrix in §1–§2 records **current implementation** as audited in 15B.1. 
 
 | Source | Adopted eligibility (USER_APPROVED_POLICY) | Current gap |
 |---|---|---|
-| Appointment | Initiate/settle only when `CONFIRMED`, completed before appointment start; PENDING never charged; post-cancellation verified payment stays in manual-review hold | Backend allows PENDING; UI gate `ACCEPTED` never renders; no start-time cutoff |
+| Appointment | Initiate/settle only when `CONFIRMED`, completed before appointment start; PENDING never charged; post-cancellation verified payment stays in manual-review hold | **Implemented 15C.2:** initiation CONFIRMED-only + before-start (row-locked), settlement at/after start -> manual-review hold, UI gate fixed to CONFIRMED+future. Legacy PENDING-initiated payments still settle pre-start. |
 | Product order | Unchanged alignment: unpaid `PENDING_PAYMENT` only; full amount; settlement → `PAID` | None for eligibility (expiry P-07 still missing) |
-| Contract order | Initiate only when contract `ACTIVE` and order unpaid pre-work; **pay before work starts**; start+complete blocked while unpaid | No contract/order-status gate (CANCELLED only); lifecycle ignores payment; UI gate `ACCEPTED` never renders |
+| Contract order | Initiate only when contract `ACTIVE` and order unpaid pre-work; **pay before work starts**; start+complete blocked while unpaid | **Initiation implemented 15C.2** (ACTIVE + party-match + CREATED/not-started gates, contract row locked; UI gate fixed to CREATED). Start/complete blocking remains gap (Phase 15C.3). |
 | Service booking | No direct payment (initial release); contract-mediated path only | Matches current implementation |
 | Fee (all sources) | **2% / 200 BPS, payee-borne only; never charged to customers**; snapshotted at settlement; refunds reverse fee proportionately | **Implemented 15C.1** (code default 200 BPS; strict override validation) |
 | Holds/payouts | 7-calendar-day hold from verified completion; dispute/refund/chargeback freeze; manual weekly payouts, BDT 500 minimum, released-available funds only | Immediate availability; no minimum/schedule/exclusions |

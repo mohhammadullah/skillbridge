@@ -37,7 +37,7 @@ export default function CustomerOrderDetailPage() {
               <div className="flex flex-wrap gap-2 border-t border-border pt-4">
                 {item.status==="SUBMITTED" ? <Button disabled={busy==="complete"} onClick={()=>void act("complete")}>Accept delivery</Button> : null}
                 {(item.status==="REQUESTED" || item.status==="ACCEPTED" || item.status==="IN_PROGRESS" || item.status==="SUBMITTED") ? <Button variant="outline" disabled={busy==="cancel"} onClick={()=>void act("cancel")}>Cancel order</Button> : null}
-                {item.status==="ACCEPTED" ? <Button disabled={busy==="pay"} onClick={()=>void pay()}>Pay now</Button> : null}
+                {item.status==="CREATED" ? <Button disabled={busy==="pay"} onClick={()=>void pay()}>Pay now</Button> : null}
                 <Button variant="outline" onClick={()=>router.push(`/dashboard/customer/disputes?orderId=${encodeURIComponent(item.id)}`)}>Open dispute</Button>
               </div>
               {item.status==="SUBMITTED" ? <div className="space-y-2 border-t border-border pt-4"><Label htmlFor="revision">Request a revision</Label><textarea id="revision" className="min-h-[96px] w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" value={message} onChange={(e)=>setMessage(e.target.value)} placeholder="Describe what needs to change" /><Button variant="outline" onClick={()=>void act("request-revision")} disabled={!message.trim() || busy==="request-revision"}>{busy==="request-revision"?"Sending...":"Request revision"}</Button></div> : null}

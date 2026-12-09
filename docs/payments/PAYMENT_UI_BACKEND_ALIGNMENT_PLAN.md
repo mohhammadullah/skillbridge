@@ -6,6 +6,8 @@ Companion register decisions: P-01 fee · P-02 appointment timing · P-03 contra
 
 **Phase 15B.1.2 update:** the decisions below are now **adopted policy** (see `PRODUCT_PAYMENT_POLICY_DECISION_REGISTER.md` baseline section). Each issue now records the decided gate; the gaps remain `IMPLEMENTATION_GAP` until a future implementation phase — nothing here is implemented by 15B.1.2.
 
+**Phase 15C.2 update:** Issues 1–2 frontend+backend gates are now **implemented** (appointment CONFIRMED+before-start initiation and settlement cutoff hold; contract ACTIVE+pre-work initiation; both UI gates fixed). Issue 3 (fulfillment blocking) remains for Phase 15C.3; Issue 4 hold retained with resolution path still future.
+
 ---
 
 ## Issue 1 — Appointment Pay button can never render

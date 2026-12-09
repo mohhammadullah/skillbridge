@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { createHash } from "node:crypto";
-import { AppointmentBookingStatus, LedgerEntryType, OrderStatus, PaymentStatus, PayoutRecipientType, PayoutStatus, Prisma, ProductOrderStatus, RefundStatus, UserRole } from "@skillbridge/prisma";
+import { AppointmentBookingStatus, ContractStatus, LedgerEntryType, OrderStatus, PaymentStatus, PayoutRecipientType, PayoutStatus, Prisma, ProductOrderStatus, RefundStatus, UserRole } from "@skillbridge/prisma";
 import type { User } from "@skillbridge/prisma";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { PrismaService } from "../prisma/prisma.service";
@@ -80,11 +80,22 @@ export class PaymentsService {
       await tx.$queryRaw`SELECT id FROM "orders" WHERE id = ${orderId} FOR UPDATE`;
       const order = await tx.order.findUnique({
         where: { id: orderId },
-        include: { contract: { select: { id: true, title: true, totalAmountCents: true, currency: true } }, customer: { select: { id: true, email: true, name: true } } },
+        include: { contract: { select: { id: true, title: true, totalAmountCents: true, currency: true, status: true, customerId: true, freelancerId: true } }, customer: { select: { id: true, email: true, name: true } } },
       });
       if (!order) throw new NotFoundException("Order not found");
       if (order.customerId !== user.id && user.role !== UserRole.ADMIN) throw new ForbiddenException("You do not have access to this order");
-      if (order.status === OrderStatus.CANCELLED) throw new ConflictException("Cancelled orders cannot be paid");
+      // P-03 eligibility (15C.2): contract must be ACTIVE, parties must match the order,
+      // and payment must be initiated before work starts (order CREATED + not started).
+      await tx.$queryRaw`SELECT id FROM "contracts" WHERE id = ${order.contractId} FOR UPDATE`;
+      if (order.contract.customerId !== order.customerId || order.contract.freelancerId !== order.freelancerId) {
+        throw new ConflictException("Order/contract party mismatch");
+      }
+      if (order.contract.status !== ContractStatus.ACTIVE) {
+        throw new ConflictException("Contract must be ACTIVE before payment initiation");
+      }
+      if (order.status !== OrderStatus.CREATED || order.startedAt !== null) {
+        throw new ConflictException("Payment must be initiated before work starts");
+      }
 
       const amountCents = order.contract.totalAmountCents;
       const currency = order.contract.currency;
@@ -190,10 +201,14 @@ export class PaymentsService {
       const appt = await tx.appointmentBooking.findUnique({ where: { id: appointmentBookingId }, include: { customer: { select: { id: true, email: true, name: true } } } });
       if (!appt) throw new NotFoundException("Appointment booking not found");
       if (appt.customerId !== user.id && user.role !== UserRole.ADMIN) throw new ForbiddenException("You do not have access to this appointment");
-      // Eligibility (explicit): payable only when PENDING or CONFIRMED and not otherwise terminal.
-      const payableStatuses: AppointmentBookingStatus[] = [AppointmentBookingStatus.PENDING, AppointmentBookingStatus.CONFIRMED];
-      if (!payableStatuses.includes(appt.status)) {
-        throw new ConflictException("Only pending or confirmed appointments can be paid");
+      // Eligibility (P-02, approved 15B.1.2 / implemented 15C.2): payable only after the
+      // provider has CONFIRMED and strictly before the appointment start instant.
+      // appt.startAt is a persisted timestamptz instant, so this comparison is timezone-safe.
+      if (appt.status !== AppointmentBookingStatus.CONFIRMED) {
+        throw new ConflictException("Only confirmed appointments can be paid");
+      }
+      if (appt.startAt.getTime() <= Date.now()) {
+        throw new ConflictException("Appointment has already started; payment must be completed before the appointment begins");
       }
 
       const amountCents = appt.priceMinorSnapshot;
@@ -629,6 +644,15 @@ export class PaymentsService {
           if (!appt) throw new NotFoundException("Appointment booking not found");
           if (appt.customerId !== locked.customerId || appt.providerUserId !== locked.freelancerId) throw new ConflictException("Payment/appointment party mismatch");
           if (appt.priceMinorSnapshot !== locked.amountCents || appt.currencySnapshot !== locked.currency) throw new ConflictException("Appointment amount mismatch");
+
+          // P-02 completion cutoff (15C.2): payment must complete before the appointment
+          // begins. A verified payment settling at/after start is held for manual review
+          // (same durable hold as ineligible statuses below; no earning is created).
+          if (Date.now() >= appt.startAt.getTime()) {
+            await tx.payment.update({ where: { id: locked.id }, data: { status: PaymentStatus.PROCESSING, failureReason: "Manual review required: verified payment arrived at/after appointment start" } });
+            await tx.webhookEvent.update({ where: { id: event.id }, data: { paymentId: locked.id, processedAt: now, processingError: "Manual review: payment completed at/after appointment start" } });
+            return { ok: true, status: "PROCESSING", manualReview: true };
+          }
 
           const ineligible: AppointmentBookingStatus[] = [AppointmentBookingStatus.CANCELLED, AppointmentBookingStatus.REJECTED, AppointmentBookingStatus.NO_SHOW, AppointmentBookingStatus.COMPLETED];
           if (ineligible.includes(appt.status)) {
