@@ -11,6 +11,11 @@ type AuthUser = Pick<User, "id" | "role">;
 
 const RESERVE_STATUSES: PayoutStatus[] = [PayoutStatus.REQUESTED, PayoutStatus.APPROVED, PayoutStatus.PROCESSING, PayoutStatus.PAID];
 
+/** P-06 minimum payout (approved 15B.1.2, implemented 15C.6): BDT 500 = 50000 minor
+ *  units. Applies to BDT payout requests only; non-BDT requests keep prior behavior
+ *  (P-10 BDT-only enforcement is a separate future phase). */
+export const MINIMUM_PAYOUT_CENTS_BDT = 50000;
+
 /** P-04 earnings hold (approved 15B.1.2, implemented 15C.4): earnings become
  *  payout-available 7 calendar days after verified completion. Absolute-millisecond
  *  arithmetic on persisted completion instants — timezone/DST independent. */
@@ -162,6 +167,11 @@ export class PayoutsService {
       const balance = await this.computeAvailable(tx, user.id, recipientType, currency);
       if (dto.amountCents > balance.availableCents) {
         throw new ConflictException("Payout amount exceeds available balance");
+      }
+      // P-06 minimum (15C.6): after the balance check (so insufficient-fund errors keep
+      // precedence) and inside the advisory lock with the server-calculated balance.
+      if (currency === "BDT" && dto.amountCents < MINIMUM_PAYOUT_CENTS_BDT) {
+        throw new BadRequestException("Minimum payout amount is BDT 500");
       }
 
       try {

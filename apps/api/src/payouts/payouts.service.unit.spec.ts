@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import test from "node:test";
-import { EARNING_HOLD_MS, earningReleaseAt, isEarningReleased } from "./payouts.service";
+import { EARNING_HOLD_MS, MINIMUM_PAYOUT_CENTS_BDT, earningReleaseAt, isEarningReleased } from "./payouts.service";
 
 void test("seven-day hold: release timestamp is completion + exactly 7 calendar days in absolute ms", () => {
   assert.equal(EARNING_HOLD_MS, 7 * 24 * 60 * 60 * 1000);
@@ -9,6 +9,10 @@ void test("seven-day hold: release timestamp is completion + exactly 7 calendar 
   assert.ok(release);
   assert.equal(release.getTime() - completion.getTime(), 604800000);
   assert.equal(earningReleaseAt(null), null);
+});
+
+void test("P-06 minimum payout constant is BDT 500 in minor units", () => {
+  assert.equal(MINIMUM_PAYOUT_CENTS_BDT, 50000);
 });
 
 void test("hold boundary: 1ms before release unavailable, exactly at release available, after available", () => {

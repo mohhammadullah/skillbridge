@@ -62,9 +62,9 @@ async function main() {
     return { booking, payment };
   };
 
-  await mkOrderEarning(freelancer.id, 10000);
-  await mkSellerEarning(seller.id, 8000);
-  await mkProviderEarning(provider.id, 6000);
+  await mkOrderEarning(freelancer.id, 200000);
+  await mkSellerEarning(seller.id, 300000);
+  await mkProviderEarning(provider.id, 200000);
 
   const { PayoutsService } = require(path.resolve("apps/api/dist/payouts/payouts.service.js"));
   const { AdminAuditService } = require(path.resolve("apps/api/dist/admin-audit/admin-audit.service.js"));
@@ -72,11 +72,11 @@ async function main() {
   const svc = new PayoutsService(p, audit);
 
   await test("freelancer/seller/provider can request payout within available balance", async () => {
-    const fr = await svc.requestPayout({ id: freelancer.id, role: "FREELANCER" }, { recipientType: "FREELANCER", amountCents: 4000, currency: "BDT", idempotencyKey: "fr-1" });
+    const fr = await svc.requestPayout({ id: freelancer.id, role: "FREELANCER" }, { recipientType: "FREELANCER", amountCents: 50000, currency: "BDT", idempotencyKey: "fr-1" });
     assert.equal(fr.status, "REQUESTED");
-    const sl = await svc.requestPayout({ id: seller.id, role: "FREELANCER" }, { recipientType: "SELLER", amountCents: 3000, currency: "BDT", idempotencyKey: "sl-1" });
+    const sl = await svc.requestPayout({ id: seller.id, role: "FREELANCER" }, { recipientType: "SELLER", amountCents: 50000, currency: "BDT", idempotencyKey: "sl-1" });
     assert.equal(sl.recipientType, "SELLER");
-    const ap = await svc.requestPayout({ id: provider.id, role: "FREELANCER" }, { recipientType: "APPOINTMENT_PROVIDER", amountCents: 2000, currency: "BDT", idempotencyKey: "ap-1" });
+    const ap = await svc.requestPayout({ id: provider.id, role: "FREELANCER" }, { recipientType: "APPOINTMENT_PROVIDER", amountCents: 50000, currency: "BDT", idempotencyKey: "ap-1" });
     assert.equal(ap.recipientType, "APPOINTMENT_PROVIDER");
   });
 
@@ -88,11 +88,11 @@ async function main() {
 
   await test("duplicate idempotency and concurrent requests do not over-reserve", async () => {
     const before = await svc.getMyBalance({ id: freelancer.id, role: "FREELANCER" }, "FREELANCER", "BDT");
-    const a = await svc.requestPayout({ id: freelancer.id, role: "FREELANCER" }, { recipientType: "FREELANCER", amountCents: 1000, currency: "BDT", idempotencyKey: "dup-1" });
-    const b = await svc.requestPayout({ id: freelancer.id, role: "FREELANCER" }, { recipientType: "FREELANCER", amountCents: 1000, currency: "BDT", idempotencyKey: "dup-1" });
+    const a = await svc.requestPayout({ id: freelancer.id, role: "FREELANCER" }, { recipientType: "FREELANCER", amountCents: 50000, currency: "BDT", idempotencyKey: "dup-1" });
+    const b = await svc.requestPayout({ id: freelancer.id, role: "FREELANCER" }, { recipientType: "FREELANCER", amountCents: 50000, currency: "BDT", idempotencyKey: "dup-1" });
     assert.equal(a.id, b.id);
     const after = await svc.getMyBalance({ id: freelancer.id, role: "FREELANCER" }, "FREELANCER", "BDT");
-    assert.equal(before.availableCents - after.availableCents, 1000);
+    assert.equal(before.availableCents - after.availableCents, 50000);
 
     // concurrent requests racing for remaining balance
     const bal = await svc.getMyBalance({ id: seller.id, role: "FREELANCER" }, "SELLER", "BDT");
@@ -104,9 +104,9 @@ async function main() {
 
   await test("requester can cancel own REQUESTED payout and balance is released", async () => {
     const before = await svc.getMyBalance({ id: freelancer.id, role: "FREELANCER" }, "FREELANCER", "BDT");
-    const req = await svc.requestPayout({ id: freelancer.id, role: "FREELANCER" }, { recipientType: "FREELANCER", amountCents: 500, currency: "BDT", idempotencyKey: "cancel-1" });
+    const req = await svc.requestPayout({ id: freelancer.id, role: "FREELANCER" }, { recipientType: "FREELANCER", amountCents: 50000, currency: "BDT", idempotencyKey: "cancel-1" });
     const afterReq = await svc.getMyBalance({ id: freelancer.id, role: "FREELANCER" }, "FREELANCER", "BDT");
-    assert.equal(before.availableCents - afterReq.availableCents, 500);
+    assert.equal(before.availableCents - afterReq.availableCents, 50000);
     await assert.rejects(() => svc.cancelOwn({ id: other.id, role: "CUSTOMER" }, req.id), /access/);
     const cancelled = await svc.cancelOwn({ id: freelancer.id, role: "FREELANCER" }, req.id);
     assert.equal(cancelled.status, "CANCELLED");
@@ -115,7 +115,7 @@ async function main() {
   });
 
   await test("admin approval/rejection/manual paid evidence and failed release", async () => {
-    const req = await svc.requestPayout({ id: provider.id, role: "FREELANCER" }, { recipientType: "APPOINTMENT_PROVIDER", amountCents: 1000, currency: "BDT", idempotencyKey: "ap-approve" });
+    const req = await svc.requestPayout({ id: provider.id, role: "FREELANCER" }, { recipientType: "APPOINTMENT_PROVIDER", amountCents: 50000, currency: "BDT", idempotencyKey: "ap-approve" });
     await assert.rejects(() => svc.approve({ id: other.id, role: "CUSTOMER" }, req.id), /Admin access required/);
     const approved = await svc.approve({ id: adminUser.id, role: "ADMIN" }, req.id, "ok");
     assert.equal(approved.status, "APPROVED");
@@ -128,12 +128,12 @@ async function main() {
     assert.equal(ledger.length, 1);
 
     // failed releases reserved balance
-    const req2 = await svc.requestPayout({ id: provider.id, role: "FREELANCER" }, { recipientType: "APPOINTMENT_PROVIDER", amountCents: 1000, currency: "BDT", idempotencyKey: "ap-fail" });
+    const req2 = await svc.requestPayout({ id: provider.id, role: "FREELANCER" }, { recipientType: "APPOINTMENT_PROVIDER", amountCents: 50000, currency: "BDT", idempotencyKey: "ap-fail" });
     const before = await svc.getMyBalance({ id: provider.id, role: "FREELANCER" }, "APPOINTMENT_PROVIDER", "BDT");
     await svc.approve({ id: adminUser.id, role: "ADMIN" }, req2.id);
     await svc.markFailed({ id: adminUser.id, role: "ADMIN" }, req2.id, "bank error");
     const after = await svc.getMyBalance({ id: provider.id, role: "FREELANCER" }, "APPOINTMENT_PROVIDER", "BDT");
-    assert.equal(after.availableCents, before.availableCents + 1000);
+    assert.equal(after.availableCents, before.availableCents + 50000);
   });
 
   await test("P-04 seven-day hold: timing boundaries, refund/dispute freezes, payout enforcement", async () => {
@@ -216,17 +216,54 @@ async function main() {
     const { NotificationsService } = require(path.resolve("apps/api/dist/notifications/notifications.service.js"));
     const disputesSvc = new DisputesService(p, new NotificationsService(p), audit);
     const raceUser = await p.user.create({ data: { email: `race_${Date.now()}_${Math.random()}@test.local`, name: "R", passwordHash: "hash", role: "FREELANCER" } });
-    const { order } = await mkOrderEarning(raceUser.id, 10000);
+    const { order } = await mkOrderEarning(raceUser.id, 100000);
     const [disputeResult, payoutResult] = await Promise.allSettled([
       disputesSvc.create({ id: other.id, role: "CUSTOMER" }, { orderId: order.id, reason: "QUALITY_ISSUE", description: "race freeze test dispute" }),
-      svc.requestPayout({ id: raceUser.id, role: "FREELANCER" }, { recipientType: "FREELANCER", amountCents: 10000, currency: "BDT", idempotencyKey: `race-${raceUser.id}` }),
+      svc.requestPayout({ id: raceUser.id, role: "FREELANCER" }, { recipientType: "FREELANCER", amountCents: 100000, currency: "BDT", idempotencyKey: `race-${raceUser.id}` }),
     ]);
     assert.equal(disputeResult.status, "fulfilled");
     const bal = await svc.getMyBalance({ id: raceUser.id, role: "FREELANCER" }, "FREELANCER", "BDT");
-    assert.equal(bal.frozenCents, 10000);
+    assert.equal(bal.frozenCents, 100000);
     // Whatever won the race, no further payout can be allocated against the frozen earning.
     await assert.rejects(() => svc.requestPayout({ id: raceUser.id, role: "FREELANCER" }, { recipientType: "FREELANCER", amountCents: 1, currency: "BDT", idempotencyKey: `race-after-${raceUser.id}` }), /exceeds available/i);
     void payoutResult;
+  });
+
+  await test("P-06 minimum: BDT 500 enforced for all payee types; held/reserved excluded; non-BDT exempt", async () => {
+    const asFree = (id) => ({ id, role: "FREELANCER" });
+    const fresh = async () => p.user.create({ data: { email: `min_${Date.now()}_${Math.random()}@test.local`, name: "M", passwordHash: "hash", role: "FREELANCER" } });
+    // Freelancer: 49999 rejected, exactly 50000 accepted (released funds).
+    const fu = await fresh();
+    await mkOrderEarning(fu.id, 200000);
+    await assert.rejects(() => svc.requestPayout(asFree(fu.id), { recipientType: "FREELANCER", amountCents: 49999, currency: "BDT", idempotencyKey: `min-under-${fu.id}` }), /Minimum payout amount is BDT 500/);
+    const exact = await svc.requestPayout(asFree(fu.id), { recipientType: "FREELANCER", amountCents: 50000, currency: "BDT", idempotencyKey: `min-exact-${fu.id}` });
+    assert.equal(exact.status, "REQUESTED");
+    assert.equal(exact.amountCents, 50000);
+    // Seller: same minimum.
+    const su = await fresh();
+    await mkSellerEarning(su.id, 200000);
+    await assert.rejects(() => svc.requestPayout(asFree(su.id), { recipientType: "SELLER", amountCents: 49999, currency: "BDT", idempotencyKey: `min-under-${su.id}` }), /Minimum payout amount is BDT 500/);
+    // Provider: same minimum.
+    const pu = await fresh();
+    await mkProviderEarning(pu.id, 200000);
+    await assert.rejects(() => svc.requestPayout(asFree(pu.id), { recipientType: "APPOINTMENT_PROVIDER", amountCents: 49999, currency: "BDT", idempotencyKey: `min-under-${pu.id}` }), /Minimum payout amount is BDT 500/);
+    // Held earnings cannot satisfy the minimum (available is 0 -> balance error takes precedence).
+    const hu = await fresh();
+    await mkOrderEarning(hu.id, 200000, new Date());
+    await assert.rejects(() => svc.requestPayout(asFree(hu.id), { recipientType: "FREELANCER", amountCents: 50000, currency: "BDT", idempotencyKey: `min-held-${hu.id}` }), /exceeds available/i);
+    // Reserved earnings excluded: after reserving the full released balance, nothing remains.
+    const ru = await fresh();
+    await mkOrderEarning(ru.id, 100000);
+    await svc.requestPayout(asFree(ru.id), { recipientType: "FREELANCER", amountCents: 100000, currency: "BDT", idempotencyKey: `min-reserve-${ru.id}` });
+    await assert.rejects(() => svc.requestPayout(asFree(ru.id), { recipientType: "FREELANCER", amountCents: 50000, currency: "BDT", idempotencyKey: `min-reserved-${ru.id}` }), /exceeds available/i);
+    // Non-BDT: approved minimum is BDT-specific; USD request below the BDT-equivalent minimum is allowed when USD balance exists.
+    const nu = await fresh();
+    await mkOrderEarning(nu.id, 100000);
+    await p.freelancerEarning.updateMany({ where: { freelancerId: nu.id }, data: { currency: "USD" } });
+    const usdBal = await svc.getMyBalance(asFree(nu.id), "FREELANCER", "USD");
+    assert.equal(usdBal.availableCents, 100000);
+    const usdReq = await svc.requestPayout(asFree(nu.id), { recipientType: "FREELANCER", amountCents: 1000, currency: "USD", idempotencyKey: `min-usd-${nu.id}` });
+    assert.equal(usdReq.status, "REQUESTED");
   });
 
   await p.$disconnect();

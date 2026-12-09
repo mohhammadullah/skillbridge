@@ -157,10 +157,10 @@ async function main() {
 
     // payout reservation conflict: use isolated seller
     const seller2 = await p.user.create({ data: { email: `sl2_${Date.now()}@test.local`, name: "Sl2", passwordHash: "hash", role: "FREELANCER" } });
-    const prod = await mkProductPayment(seller2.id, 4000); // net 3800
+    const prod = await mkProductPayment(seller2.id, 100000); // net 95000, above BDT 500 payout minimum
     const bal = await payouts.getMyBalance({ id: seller2.id, role: "FREELANCER" }, "SELLER", "BDT");
     await payouts.requestPayout({ id: seller2.id, role: "FREELANCER" }, { recipientType: "SELLER", amountCents: bal.availableCents, currency: "BDT", idempotencyKey: `reserve-${Date.now()}` });
-    const r2 = await payments.requestRefund({ id: customer.id, role: "CUSTOMER" }, prod.payment.id, 4000, "after reserve");
+    const r2 = await payments.requestRefund({ id: customer.id, role: "CUSTOMER" }, prod.payment.id, 100000, "after reserve");
     await assert.rejects(() => payments.adminCompleteManualRefund({ id: adminUser.id, role: "ADMIN" }, r2.id, { evidenceNote: "e", manualReference: "m", approvedAmountCents: r2.amountCents }), /payout-reserved balance/);
   });
 

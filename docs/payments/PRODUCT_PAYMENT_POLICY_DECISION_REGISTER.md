@@ -113,7 +113,7 @@ The user explicitly approved P-01 (fee). For P-02…P-08 and P-10/P-11 the user 
 7. Fee treatment on refund: prorated net reversal (current) vs fee retained/refunded — interacts with P-01.
 
 ## P-06 — Payout policy
-**Status:** `USER_APPROVED_POLICY` (manual, BDT 500 minimum, weekly schedule — delegated baseline 15B.1.2) · Automation: `FUTURE_CAPABILITY` · Implementation: `IMPLEMENTATION_GAP` (no minimum/schedule/hold exclusion today)
+**Status:** `USER_APPROVED_POLICY` (manual, BDT 500 minimum, weekly schedule — delegated baseline 15B.1.2) · Automation: `FUTURE_CAPABILITY` · Implementation: minimum **IMPLEMENTED 15C.6** (BDT 500 enforced server-side at request, inside payout lock; BDT-only scope documented); weekly schedule remains `UNDECIDED` pending product decision (processing day/timezone/cutoff) — see 15C.6 report
 
 **Currently implemented:** any freelancer/seller/provider may request a payout ≤ available balance (earnings − reversals − reservations, advisory-locked, per recipientType+currency); **no minimum amount, no schedule, no eligibility window**; admin approves → processing → paid manually with evidence+reference; PAID writes `PAYOUT_DEBIT` ledger; requester can cancel own REQUESTED payout; all admin transitions audit-logged. Currency validated as 3-letter code but any currency with balance is allowed.
 
@@ -169,7 +169,7 @@ Today a `Booking` cannot be paid; money enters only via contract `Order`. Decide
 | P-03 | Contract/project pay timing (+milestones) | USER_APPROVED_POLICY (ACTIVE, pay before work; milestones FUTURE_CAPABILITY) — **IMPLEMENTED (15C.2 initiation + 15C.3 fulfillment blocking)** | Sandbox UI E2E still blocked by P-09 |
 | P-04 | Escrow/hold + risk-hold release | USER_APPROVED_POLICY (7-day hold) — **IMPLEMENTED (15C.4)** | Risk-hold manual release path remains future work |
 | P-05 | Refund eligibility/windows/channel | USER_APPROVED_POLICY (tiered, manual initial) — **IMPLEMENTED (15C.5)** | Gateway automation remains FUTURE_CAPABILITY |
-| P-06 | Payout minimums/schedule/automation | USER_APPROVED_POLICY (manual, BDT 500 min, weekly) | Implementation gap (no minimum/schedule today) |
+| P-06 | Payout minimums/schedule/automation | USER_APPROVED_POLICY (manual, BDT 500 min, weekly) — **minimum IMPLEMENTED (15C.6)**; weekly schedule UNDECIDED (decision needed: day/timezone/cutoff) | Automation FUTURE_CAPABILITY |
 | P-07 | Payment expiry + sweep | USER_APPROVED_POLICY (30-min server-side expiry) | Implementation gap (no expiry/sweep today) |
 | P-08 | Chargebacks/disputes | USER_APPROVED_POLICY (freeze + manual handling) | Implementation gap (no linkage/freezes today) |
 | P-09 | Staging isolation | BLOCKED_BY_STAGING | **Yes — hard blocker** |
