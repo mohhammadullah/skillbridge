@@ -31,6 +31,7 @@ Thumbs.db
 
 # Playwright
 apps/web/e2e/.booking-fixture-manifest.json
+apps/web/e2e/.seller-order-fixture-manifest.json
 apps/web/test-results/
 apps/web/playwright-report/
 apps/web/blob-report/

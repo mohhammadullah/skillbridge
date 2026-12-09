@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-09  
 **Phase:** 15A (booking browser lifecycle completed in Phase 15A.1 — see addendum)  
-**Status:** PARTIAL — service-booking lifecycle BROWSER-VERIFIED (15A.1); seller/order, appointment, project/proposal, and contract browser flows still NOT RUN
+**Status:** PARTIAL — service-booking lifecycle BROWSER-VERIFIED (15A.1); seller product/cart/order lifecycle BROWSER-VERIFIED to unpaid PENDING_PAYMENT (15A.2); appointment, project/proposal, and contract browser flows still NOT RUN
 
 ## Safety gate (PASS before mutation)
 - DB config inspected without exposing URL/credentials.
@@ -43,9 +43,22 @@ Full evidence: `docs/testing/DETERMINISTIC_BOOKING_E2E_REPORT.md`. Regression: f
 **Browser-verified (15A.1):** service-booking lifecycle (create → accept → complete, ownership, invalid-transition and cross-user denials, DB persistence).
 **API/integration-only (unchanged):** reject and customer-cancel booking paths, and all product/order, appointment, project/proposal, contract, and payment flows.
 
+## Addendum — Phase 15A.2 seller product/cart/order browser E2E (2026-12-09)
+
+Real-browser lifecycle completed with deterministic local fixture (`apps/web/e2e/seller-order-fixture.mjs`, snapshot/residue-only cleanup, strict localhost gate):
+
+- Seller creates product via real form (201, `DRAFT`; public detail 404 while draft) → self-publishes via UI (200, `ACTIVE`; no admin approval exists for products/sellers).
+- Customer discovers via public search → detail → adds to cart (merge to qty 2), cart totals DB-verified → invalid quantity rejected → checkout via real UI (201, `PENDING_PAYMENT`, total 5000, stock 10→8, cart cleared, **no payment record created — payment never initiated**; "Pay now" button present but not clicked).
+- Order visible in customer orders (+detail, refresh-persistent) and seller orders; ownership/totals DB-verified at each step.
+- Negatives (DB unchanged each time): customer create-product 403, no-profile freelancer 403 (+UI alert), invalid product payload 400, seller invalid transition 409, other-seller GET 403 / PATCH 404 / status 404, unrelated user 403, unauthenticated 401, unknown id 404, duplicate checkout 400 (single order).
+
+Full evidence: `docs/testing/SELLER_PRODUCT_CART_ORDER_E2E_REPORT.md`. Regression: seller spec 2/2 standalone; full Playwright 30 passed / 0 failed / 0 skipped; Vitest 3/3; web typecheck + production build PASS.
+
+**Browser-verified (15A.2):** seller product create/publish, public visibility rules, customer discovery/cart/checkout to unpaid order, seller order visibility, ownership + persistence.
+**API/integration-only (unchanged):** payment initiation/IPN, seller fulfillment transitions, product archive/edit flows, cart quantity-edit/remove endpoints (no corresponding cart-page UI controls — genuine UI gap).
+
 ## Not completed (blocked/gap)
 - Browser UI reject-from-REQUESTED and customer-cancel booking actions: covered at API/integration level only; not exercised in the browser lifecycle above.
-- Seller product create + cart + order browser flow: NOT RUN (prereq seeder schema mismatch fixed partially; not executed end-to-end).
 - Appointment browser booking flow: NOT RUN.
 - Project/proposal browser flow: NOT RUN.
 - Contract browser lifecycle: NOT RUN.
