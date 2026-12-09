@@ -1,11 +1,11 @@
-# MASTER PRODUCTION ROADMAP (SkillBridge)
+﻿# MASTER PRODUCTION ROADMAP (SkillBridge)
 
 **Repo:** C:\projects\skillbridge  
 **Branch:** main  
 **Updated:** 2026-12-09  
 **Rule:** Evidence-based. Do not mark PASS without actual execution. Preserve unrelated dirty files (`apps/api/src/booking/booking.service.unit.spec.ts`, `docs/deployment/`, `tmp-routes.txt`).
 
-## Baseline (Phase 1) — VERIFIED
+## Baseline (Phase 1) â€” VERIFIED
 - Stack: Next.js web (`apps/web`), NestJS API (`apps/api`), Prisma/Postgres, pnpm monorepo, cookie/BFF auth, Socket.IO.
 - Roles: CUSTOMER/FREELANCER/ADMIN. Seller/Provider are profile capabilities (not roles).
 - Inventory: 79 web routes, 25 API controllers, 56 Prisma models, 40 enums, 22 API integration test files.
@@ -19,7 +19,7 @@
 |---|---|---|---|
 | 1. Full project baseline | PASS (baseline captured) | Inventory + docs + git state verified | this roadmap |
 | 2. Product/architecture completeness | PASS (docs reconciled) | Product docs exist; decisions still required | `989de88` |
-| 3. Auth/security | PARTIAL | Guards/role/capability present; password reset/email verify/session revocation/CSRF/full IDOR audit incomplete | needs code+tests |
+| 3. Auth/security | PARTIAL | Guards/role/capability present on protected controllers (health/categories public by design). Password reset/email verify/session revocation/CSRF/full IDOR audit incomplete. No missing-guard controllers except intended public health/categories. | needs code+tests |
 | 4. Public marketplace | PARTIAL | Public pages/routes exist; full E2E/SEO/a11y not complete |  |
 | 5. Customer experience | PARTIAL | Core flows exist; mutating E2E on safe env incomplete |  |
 | 6. Freelancer experience | PARTIAL | Core flows exist |  |
