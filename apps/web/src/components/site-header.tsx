@@ -17,9 +17,10 @@ const nav = [
 ];
 
 export function SiteHeader(): React.JSX.Element {
-  const { user } = useAuth();
+  const { user, status } = useAuth();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const isAuthLoading = status === "loading";
   return (
     <header className="sticky top-0 z-40 border-b border-border/70 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/85">
       <div className="container-page flex h-16 items-center justify-between gap-4">
@@ -40,7 +41,9 @@ export function SiteHeader(): React.JSX.Element {
           </nav>
         </div>
         <div className="hidden items-center gap-2 md:flex">
-          {user ? (
+          {isAuthLoading ? (
+            <div className="h-9 w-24 animate-pulse rounded-lg bg-slate-100" aria-label="Loading session" />
+          ) : user ? (
             <Button size="sm" asChild><Link href="/dashboard">Dashboard</Link></Button>
           ) : (
             <>
@@ -65,7 +68,9 @@ export function SiteHeader(): React.JSX.Element {
               );
             })}
             <div className="mt-3 flex gap-2 border-t border-border pt-3">
-              {user ? (
+              {isAuthLoading ? (
+                <div className="h-9 w-full animate-pulse rounded-lg bg-slate-100" aria-label="Loading session" />
+              ) : user ? (
                 <Button size="sm" asChild className="w-full"><Link href="/dashboard">Dashboard</Link></Button>
               ) : (
                 <>

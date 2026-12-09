@@ -28,9 +28,9 @@
 | 9. Admin operations | PARTIAL | Admin pages/APIs exist; full ops audit incomplete |  |
 | 10. Payment/finance completeness | PARTIAL | SSLCommerz adapter+tests PASS; local sandbox configured; prod provider-status none/configured=false; real gateway E2E blocked | `540e6f9` |
 | 11. Communication/notifications | PARTIAL | Socket/chat/notifications exist; full E2E incomplete |  |
-| 12. Dashboard UX completion | PARTIAL | Dashboards exist; full UX/a11y/responsive verification incomplete |  |
+| 12. Dashboard UX completion | PARTIAL | Dashboards exist. Auth CTA loading-state bug fixed in header/home (browser-verified). Full UX/a11y/responsive verification incomplete. |  |
 | 13. Security/regression audit | PARTIAL | Guard scan + endpoint matrix/IDOR audit docs added. Payment negative tests PASS. `authorization-idor.integration.test.mjs` 5/5 PASS (service-level). `http-authorization.integration.test.mjs` 9/9 PASS (real HTTP, in-process Nest app; expanded to orders/contracts/reports/disputes/admin). Full API suite 24/24 PASS. Defense-in-depth gaps noted. Full endpoint HTTP matrix/CSRF/CORS/rate-limit still pending. |  |
-| 14. Automated testing | PARTIAL | API integration 24/24 PASS (clean run 2026-12-09, includes authorization-idor + http-authorization). Frontend runner/E2E missing. |  |
+| 14. Automated testing | PARTIAL | API integration 24/24 PASS. Frontend Vitest configured; header auth CTA tests 3/3 PASS. Web typecheck/build PASS. Playwright not added. |  |
 | 15. Responsive/a11y QA | NOT TESTED/BLOCKED | Viewport automation not executed |  |
 | 16. Product decision gate | BLOCKED | Owner decisions required (fees/refunds/payouts/payment timing/project model) | see product decisions doc |
 | 17. Staging environment | BLOCKED | No authorized cloud dashboard session; no paid/disruptive resource approval | `33da9ce` |

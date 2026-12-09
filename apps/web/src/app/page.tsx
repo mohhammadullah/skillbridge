@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useAuth } from "@/components/auth/auth-provider";
 import { APP } from "@skillbridge/constants";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -40,6 +41,8 @@ const trustPoints = [
 
 export default function HomePage(): React.JSX.Element {
   const router = useRouter();
+  const { user, status: authStatus } = useAuth();
+  const isAuthLoading = authStatus === "loading";
   const [q, setQ] = useState("");
   const [categories, setCategories] = useState<ServiceCategory[]>([]);
   const [featured, setFeatured] = useState<Service[]>([]);
@@ -102,7 +105,13 @@ export default function HomePage(): React.JSX.Element {
 
             <div className="mt-5 flex flex-wrap gap-3">
               <Button size="lg" asChild className="rounded-xl"><Link href="/services">Explore services</Link></Button>
-              <Button size="lg" variant="outline" asChild className="rounded-xl bg-white/70"><Link href="/register">Become a provider</Link></Button>
+              {isAuthLoading ? (
+                <div className="h-11 w-40 animate-pulse rounded-xl bg-slate-100" aria-label="Loading session" />
+              ) : user ? (
+                <Button size="lg" variant="outline" asChild className="rounded-xl bg-white/70"><Link href="/dashboard">Go to dashboard</Link></Button>
+              ) : (
+                <Button size="lg" variant="outline" asChild className="rounded-xl bg-white/70"><Link href="/register">Become a provider</Link></Button>
+              )}
             </div>
 
             <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted-foreground">
@@ -237,7 +246,7 @@ export default function HomePage(): React.JSX.Element {
             <h2 className="section-title">A marketplace designed for trust and clarity</h2>
             <p className="section-desc">Professional workflows, clear navigation, and role-based experiences help people move from discovery to action with confidence.</p>
             <div className="mt-6 flex flex-wrap gap-3">
-              <Button asChild><Link href="/register">Create an account</Link></Button>
+              {isAuthLoading ? <div className="h-10 w-36 animate-pulse rounded-lg bg-slate-100" aria-label="Loading session" /> : user ? <Button asChild><Link href="/dashboard">Open dashboard</Link></Button> : <Button asChild><Link href="/register">Create an account</Link></Button>}
               <Button variant="outline" asChild><Link href="/services">Browse marketplace</Link></Button>
             </div>
           </div>
@@ -285,7 +294,7 @@ export default function HomePage(): React.JSX.Element {
             <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Build, buy, book, or hire on {APP.name}.</h2>
             <p className="mt-3 text-sm leading-7 text-blue-100 sm:text-base">Create an account to access the right dashboard for your role and start using the marketplace with confidence.</p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <Button size="lg" asChild className="bg-white text-navy hover:bg-blue-50"><Link href="/register">Get started</Link></Button>
+              {isAuthLoading ? <div className="h-11 w-32 animate-pulse rounded-xl bg-white/20" aria-label="Loading session" /> : user ? <Button size="lg" asChild className="bg-white text-navy hover:bg-blue-50"><Link href="/dashboard">Open dashboard</Link></Button> : <Button size="lg" asChild className="bg-white text-navy hover:bg-blue-50"><Link href="/register">Get started</Link></Button>}
               <Button size="lg" variant="outline" asChild className="border-white/25 bg-transparent text-white hover:bg-white/10 hover:text-white"><Link href="/services">Explore services</Link></Button>
             </div>
           </div>
