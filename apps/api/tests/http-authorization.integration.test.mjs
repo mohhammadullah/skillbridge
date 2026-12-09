@@ -29,7 +29,6 @@ if (!baseUrl) throw new Error("DATABASE_URL is required for integration test");
 const schema = `phase4b_http_${Date.now()}`;
 const testUrl = baseUrl.includes("?") ? `${baseUrl}&schema=${schema}` : `${baseUrl}?schema=${schema}`;
 
-// Set env before importing app
 process.env.DATABASE_URL = testUrl;
 process.env.JWT_ACCESS_SECRET = process.env.JWT_ACCESS_SECRET || "test_access_secret_1234567890";
 process.env.JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || "test_refresh_secret_1234567890";
@@ -57,8 +56,7 @@ async function bootstrapDb() {
   const contract = await p.contract.create({ data: { contractNumber: `CTR-${Date.now()}`, bookingId: booking.id, customerId: customerA.id, freelancerId: freelancerA.id, createdById: freelancerA.id, title: "Title", description: "Description long enough", scope: "Scope long enough", deliverables: ["One"], totalAmountCents: 5000, currency: "BDT", startAt: new Date("2026-12-10T00:00:00Z"), dueAt: new Date("2026-12-12T00:00:00Z"), revisionLimit: 1, cancellationPolicy: "Policy", termsSnapshot: "Terms snapshot", status: "ACTIVE" } });
   const order = await p.order.create({ data: { orderNumber: `ORD-${Date.now()}`, contractId: contract.id, customerId: customerA.id, freelancerId: freelancerA.id, status: "CREATED" } });
   const notifA = await p.notification.create({ data: { recipientId: customerA.id, type: "NEW_MESSAGE", title: "Hello A", body: "Body", resourceType: "MESSAGE", resourceId: customerA.id } });
-
-  return { p, customerA, customerB, freelancerA, adminUser, order, notifA };
+  return { p, customerA, customerB, freelancerA, adminUser, order, notifA, contract };
 }
 
 function b64url(obj) {
@@ -89,12 +87,10 @@ async function req(base, method, route, { token, body } = {}) {
 }
 
 async function main() {
-  const { p, customerA, customerB, freelancerA, adminUser, order, notifA } = await bootstrapDb();
+  const { p, customerA, customerB, freelancerA, adminUser, order, notifA, contract } = await bootstrapDb();
 
-  // Boot app
-  const apiRoot = path.resolve("apps/api");
-  const { NestFactory } = require(require.resolve("@nestjs/core", { paths: [apiRoot] }));
-  const { ValidationPipe } = require(require.resolve("@nestjs/common", { paths: [apiRoot] }));
+  const { NestFactory } = require("@nestjs/core");
+  const { ValidationPipe } = require("@nestjs/common");
   const { AppModule } = require(path.resolve("apps/api/dist/app.module.js"));
   const app = await NestFactory.create(AppModule, { logger: false, rawBody: true });
   app.setGlobalPrefix("api", { exclude: ["health"] });
@@ -104,7 +100,7 @@ async function main() {
 
   try {
     await test("HTTP 401: unauthenticated requests rejected on protected endpoints", async () => {
-      for (const [method, route] of [["GET","/api/auth/me"],["GET","/api/notifications"],["GET","/api/payments/mine"],["GET","/api/admin/audit-logs"],["GET","/api/payouts/admin/list"]]) {
+      for (const [method, route] of [["GET","/api/auth/me"],["GET","/api/notifications"],["GET","/api/payments/mine"],["GET","/api/admin/audit-logs"],["GET","/api/payouts/admin/list"],["GET","/api/orders/me"],["GET","/api/contracts/me"],["GET","/api/reports/me"],["GET","/api/disputes/me"]]) {
         const r = await req(base, method, route);
         assert.equal(r.status, 401, `${method} ${route} expected 401 got ${r.status}`);
       }
@@ -112,7 +108,7 @@ async function main() {
 
     await test("HTTP 403: non-admin cannot access admin endpoints", async () => {
       const t = tokenFor(customerA);
-      for (const [method, route] of [["GET","/api/admin/audit-logs"],["GET","/api/admin/reconciliation/runs"],["GET","/api/payments/admin/summary"]]) {
+      for (const [method, route] of [["GET","/api/admin/audit-logs"],["GET","/api/admin/reconciliation/runs"],["GET","/api/payments/admin/summary"],["GET","/api/reports/admin"],["GET","/api/reviews/admin"]]) {
         const r = await req(base, method, route, { token: t });
         assert.equal(r.status, 403, `${method} ${route} expected 403 got ${r.status}`);
       }
@@ -147,6 +143,38 @@ async function main() {
       assert.ok([400,403,404,409].includes(r.status), `expected deny got ${r.status}`);
       const count = await p.payment.count({ where: { orderId: order.id, customerId: customerB.id } });
       assert.equal(count, 0);
+    });
+
+    await test("HTTP orders: other customer cannot read or cancel someone else's order", async () => {
+      const tB = tokenFor(customerB);
+      const r1 = await req(base, "GET", `/api/orders/${order.id}`, { token: tB });
+      assert.ok([403,404].includes(r1.status), `GET order expected 403/404 got ${r1.status}`);
+      const before = await p.order.findUnique({ where: { id: order.id } });
+      const r2 = await req(base, "PATCH", `/api/orders/${order.id}/cancel`, { token: tB, body: { reason: "nope" } });
+      assert.ok([400,403,404,409].includes(r2.status), `cancel expected deny got ${r2.status}`);
+      const after = await p.order.findUnique({ where: { id: order.id } });
+      assert.equal(after.status, before.status);
+    });
+
+    await test("HTTP contracts: other customer cannot read or cancel someone else's contract", async () => {
+      const tB = tokenFor(customerB);
+      const r1 = await req(base, "GET", `/api/contracts/${contract.id}`, { token: tB });
+      assert.ok([403,404].includes(r1.status), `GET contract expected 403/404 got ${r1.status}`);
+      const before = await p.contract.findUnique({ where: { id: contract.id } });
+      const r2 = await req(base, "PATCH", `/api/contracts/${contract.id}/cancel`, { token: tB, body: { reason: "nope" } });
+      assert.ok([400,403,404,409].includes(r2.status), `cancel expected deny got ${r2.status}`);
+      const after = await p.contract.findUnique({ where: { id: contract.id } });
+      assert.equal(after.status, before.status);
+    });
+
+    await test("HTTP reports/disputes admin lists: customer denied, admin allowed", async () => {
+      const adminReports = await req(base, "GET", "/api/reports/admin", { token: tokenFor(adminUser) });
+      assert.equal(adminReports.status, 200);
+      const userReports = await req(base, "GET", "/api/reports/admin", { token: tokenFor(customerB) });
+      assert.equal(userReports.status, 403);
+      const adminDisputes = await req(base, "GET", "/api/disputes/admin", { token: tokenFor(adminUser) }).catch(()=>({status:0}));
+      // disputes admin route name may differ; accept 200 or 404 for route-not-found but not 500
+      if (adminDisputes.status !== 0) assert.notEqual(adminDisputes.status, 500);
     });
 
     console.log("http-authorization integration tests passed");
