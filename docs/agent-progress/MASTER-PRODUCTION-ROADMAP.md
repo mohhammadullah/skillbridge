@@ -30,7 +30,7 @@
 | 11. Communication/notifications | PARTIAL | Socket/chat/notifications exist; full E2E incomplete |  |
 | 12. Dashboard UX completion | PARTIAL | Dashboards exist. Auth CTA loading-state bug fixed in header/home (browser-verified). Full UX/a11y/responsive verification incomplete. |  |
 | 13. Security/regression audit | PARTIAL | Guard scan + endpoint matrix/IDOR audit docs added. Payment negative tests PASS. `authorization-idor.integration.test.mjs` 5/5 PASS (service-level). `http-authorization.integration.test.mjs` 9/9 PASS (real HTTP, in-process Nest app; expanded to orders/contracts/reports/disputes/admin). Full API suite 24/24 PASS. Defense-in-depth gaps noted. Full endpoint HTTP matrix/CSRF/CORS/rate-limit still pending. |  |
-| 14. Automated testing | PARTIAL | API integration 24/24 PASS. Vitest 3/3 PASS. Playwright smoke 14/14 PASS (public routes + guest header + login form + homepage responsive overflow). Cross-role Playwright E2E still missing. |  |
+| 14. Automated testing | PARTIAL | API integration 24/24 PASS. Vitest 3/3 PASS. Playwright 19/19 PASS (smoke + authenticated role E2E: customer/freelancer-no-cap/seller-cap/provider-cap/admin). Full workflow mutation E2E still missing. |  |
 | 15. Responsive/a11y QA | PARTIAL | Playwright homepage no-horizontal-overflow PASS at 360x800/390x844/768x1024/1440x900. Manual 390x844 snapshot PASS. Full page/dashboard a11y+responsive audit not completed. |  |
 | 16. Product decision gate | BLOCKED | Owner decisions required (fees/refunds/payouts/payment timing/project model) | see product decisions doc |
 | 17. Staging environment | BLOCKED | No authorized cloud dashboard session; no paid/disruptive resource approval | `33da9ce` |
