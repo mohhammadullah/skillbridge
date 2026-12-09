@@ -187,6 +187,15 @@ async function main() {
     assert.equal(await p.appointmentProviderEarning.count({ where: { paymentId: pay.id } }), 0);
   });
 
+  await test("P-10: non-BDT appointment snapshot initiation is rejected and creates no payment", async () => {
+    const appt = await makeBooking(10, "CONFIRMED");
+    await p.appointmentBooking.update({ where: { id: appt.id }, data: { currencySnapshot: "USD" } });
+    const svc = new PaymentsService(p);
+    svc.provider = { name: "sslcommerz", isConfigured: () => false, initiatePayment: async () => { throw new Error("not used"); }, refund: async () => { throw new Error("not used"); }, verifyWebhook: async () => ({ valid: false, eventId: "", eventType: "x" }), validateTransaction: async () => ({ valid: false, eventId: "", eventType: "x" }) };
+    await assert.rejects(() => svc.initiateAppointmentPayment({ id: customer.id, role: "CUSTOMER", email: "c@t.local", name: "C" }, appt.id), /Only BDT payments are supported/);
+    assert.equal(await p.payment.count({ where: { appointmentBookingId: appt.id } }), 0);
+  });
+
   await p.$disconnect();
   const cleanup = new PrismaClient({ datasources: { db: { url: baseUrl } } });
   await cleanup.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);

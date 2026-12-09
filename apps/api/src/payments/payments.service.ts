@@ -51,6 +51,18 @@ export function isPaymentExpired(createdAt: Date, now: Date = new Date()): boole
   return now.getTime() - createdAt.getTime() >= PAYMENT_EXPIRY_MS;
 }
 
+/** P-10 currency policy (approved 15B.1.2, implemented 15C.9): initial release is
+ *  BDT-only. New payments/payouts in any other currency are rejected server-side;
+ *  amounts are never silently converted. Historical non-BDT records (if any) keep
+ *  their original currency for refunds/chargebacks and are never rewritten. */
+export const SUPPORTED_PAYMENT_CURRENCY = "BDT";
+
+export function assertBdtCurrency(currency: string): void {
+  if ((currency ?? "").trim().toUpperCase() !== SUPPORTED_PAYMENT_CURRENCY) {
+    throw new BadRequestException("Only BDT payments are supported");
+  }
+}
+
 export function calculatePlatformFee(amountCents: number, feeBps: number): { grossAmountCents: number; platformFeeCents: number; netAmountCents: number; platformFeeBps: number } {
   if (!Number.isInteger(amountCents) || amountCents <= 0) throw new BadRequestException("Invalid amount");
   if (!Number.isInteger(feeBps) || feeBps < 0 || feeBps > 10_000) throw new BadRequestException("Invalid fee config");
@@ -110,6 +122,7 @@ export class PaymentsService {
       const amountCents = order.contract.totalAmountCents;
       const currency = order.contract.currency;
       if (!Number.isInteger(amountCents) || amountCents <= 0) throw new ConflictException("Order has invalid payable amount");
+      assertBdtCurrency(currency);
 
       const existing = await tx.payment.findUnique({ where: { orderId: order.id }, include: paymentInclude });
       if (existing) {
@@ -165,6 +178,7 @@ export class PaymentsService {
       const amountCents = po.totalCents;
       const currency = po.currency;
       if (!Number.isInteger(amountCents) || amountCents <= 0) throw new ConflictException("Product order has invalid payable amount");
+      assertBdtCurrency(currency);
 
       const existing = await tx.payment.findUnique({ where: { productOrderId: po.id }, include: paymentInclude });
       if (existing) {
@@ -226,6 +240,7 @@ export class PaymentsService {
       const amountCents = appt.priceMinorSnapshot;
       const currency = appt.currencySnapshot;
       if (!Number.isInteger(amountCents) || amountCents <= 0) throw new ConflictException("Appointment has invalid payable amount");
+      assertBdtCurrency(currency);
 
       const existing = await tx.payment.findUnique({ where: { appointmentBookingId: appt.id }, include: paymentInclude });
       if (existing) {
@@ -269,6 +284,7 @@ export class PaymentsService {
       throw new ServiceUnavailableException("Payment provider is not configured. Set PAYMENT_PROVIDER and provider credentials before initiating payments.");
     }
 
+    assertBdtCurrency(payment.currency);
     const orderRef = payment.orderId ?? payment.productOrderId ?? payment.appointmentBookingId ?? "";
     const displayNumber = payment.order?.orderNumber ?? payment.productOrder?.orderNumber ?? (payment.appointmentBookingId ? payment.appointmentBookingId : "payment");
     const initiated = await this.provider.initiatePayment({
@@ -632,6 +648,13 @@ export class PaymentsService {
 
         const fee = calculatePlatformFee(locked.amountCents, getPlatformFeeBps());
         const now = new Date();
+
+        // P-10 (15C.9): BDT-only settlement. A persisted non-BDT payment (legacy or
+        // otherwise) can never settle under the BDT-only policy; no earning/ledger writes.
+        if ((locked.currency ?? "").trim().toUpperCase() !== SUPPORTED_PAYMENT_CURRENCY) {
+          await tx.webhookEvent.update({ where: { id: event.id }, data: { paymentId: locked.id, processingError: "Non-BDT payment cannot settle under BDT-only policy" } });
+          throw new ConflictException("Non-BDT payments cannot be settled");
+        }
 
         // P-07 (15C.7): a verified success arriving at/after the 30-minute expiry must
         // never silently revive an expired payment or create earnings. Route to the

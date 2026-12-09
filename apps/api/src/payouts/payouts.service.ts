@@ -185,6 +185,11 @@ export class PayoutsService {
       if (dto.amountCents > balance.availableCents) {
         throw new ConflictException("Payout amount exceeds available balance");
       }
+      // P-10 (15C.9): BDT-only payout requests. Non-BDT balances remain readable via
+      // getMyBalance (historical records untouched); only new requests are rejected.
+      if (currency !== "BDT") {
+        throw new BadRequestException("Payouts must be in BDT");
+      }
       // P-06 minimum (15C.6): after the balance check (so insufficient-fund errors keep
       // precedence) and inside the advisory lock with the server-calculated balance.
       if (currency === "BDT" && dto.amountCents < MINIMUM_PAYOUT_CENTS_BDT) {

@@ -136,6 +136,15 @@ async function main() {
     await assert.rejects(() => svc.initiateProductOrderPayment({ id: customer.id, role: "CUSTOMER", email: customer.email, name: "C" }, po.id), /pending unpaid/i);
   });
 
+  await test("P-10: non-BDT product-order initiation is rejected and creates no payment", async () => {
+    const po = await makeProductOrder(92, "PENDING_PAYMENT", 5000);
+    await p.productOrder.update({ where: { id: po.id }, data: { currency: "USD" } });
+    const svc = new PaymentsService(p);
+    svc.provider = { name: "sslcommerz", isConfigured: () => false, initiatePayment: async () => { throw new Error("not used"); }, refund: async () => { throw new Error("not used"); }, verifyWebhook: async () => ({ valid: false, eventId: "", eventType: "x" }), validateTransaction: async () => ({ valid: false, eventId: "", eventType: "x" }) };
+    await assert.rejects(() => svc.initiateProductOrderPayment({ id: customer.id, role: "CUSTOMER", email: customer.email, name: "C" }, po.id), /Only BDT payments are supported/);
+    assert.equal(await p.payment.count({ where: { productOrderId: po.id } }), 0);
+  });
+
   await p.$disconnect();
   const cleanup = new PrismaClient({ datasources: { db: { url: baseUrl } } });
   await cleanup.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);

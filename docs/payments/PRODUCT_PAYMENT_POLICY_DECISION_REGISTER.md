@@ -149,7 +149,7 @@ The user explicitly approved P-01 (fee). For P-02…P-08 and P-10/P-11 the user 
 Until every item is evidenced, **no sandbox transaction is authorized** (see roadmap).
 
 ## P-10 — Currency scope
-**Status:** `USER_APPROVED_POLICY` (BDT-only initial release — delegated baseline 15B.1.2) · Multi-currency: `FUTURE_CAPABILITY` · Implementation: `IMPLEMENTATION_GAP` (no currency allowlist today)
+**Status:** `USER_APPROVED_POLICY` (BDT-only initial release — delegated baseline 15B.1.2) · Multi-currency: `FUTURE_CAPABILITY` · Implementation: **IMPLEMENTED 15C.9** (assertBdtCurrency at initiation/provider/settlement; BDT-only payout requests; legacy non-BDT refunds/chargebacks follow original currency)
 
 Resource currencies are free-form strings snapshotted into payments; earnings/payouts are segregated per currency. Decide: BDT-only (enforce allowlist at resource/payment creation) vs intentional multi-currency (gateway account currency must match; SSLCommerz sandbox is BDT-centric — capability limits to be verified before any multi-currency promise). Affects initiation validation, payout requests, and reconciliation currency checks.
 
@@ -173,7 +173,7 @@ Today a `Booking` cannot be paid; money enters only via contract `Order`. Decide
 | P-07 | Payment expiry + sweep | USER_APPROVED_POLICY (30-min server-side expiry) — **IMPLEMENTED (15C.7)** | Operational cron trigger still required (documented; correctness independent of sweep) |
 | P-08 | Chargebacks/disputes | USER_APPROVED_POLICY (freeze + manual handling) — **IMPLEMENTED (15C.8, manual recording)** | Gateway automation FUTURE_CAPABILITY; P-09 still blocks sandbox |
 | P-09 | Staging isolation | BLOCKED_BY_STAGING | **Yes — hard blocker** |
-| P-10 | Currency scope | USER_APPROVED_POLICY (BDT-only initial) | Implementation gap (no allowlist today) |
+| P-10 | Currency scope | USER_APPROVED_POLICY (BDT-only initial) — **IMPLEMENTED (15C.9)** | Resource-creation currency labels remain free-form (payment boundary enforced); legacy non-BDT records untouched |
 | P-11 | Direct booking payment | USER_APPROVED_POLICY (none in initial release) — matches current implementation | No (contract path exists) |
 
 *End of register. Phase 15B.1.2 adoption: P-01 was explicitly user-approved; P-02…P-08/P-10/P-11 record the delegated recommended baseline selected by the assistant per user instruction. Adopted ≠ implemented — every item above still requires its implementation phase, and P-09 continues to block any sandbox transaction.*

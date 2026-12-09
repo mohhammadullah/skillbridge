@@ -198,6 +198,25 @@ async function main() {
     void disputesSvc;
   });
 
+  await test("P-10: legacy USD payment chargeback follows original currency end-to-end", async () => {
+    const user = await freshUser();
+    const { payment } = await mkFreelancerEarning(user.id);
+    await p.payment.update({ where: { id: payment.id }, data: { currency: "USD" } });
+    await p.freelancerEarning.updateMany({ where: { paymentId: payment.id }, data: { currency: "USD" } });
+    const cb = await payments.createChargeback(asAdmin, { paymentId: payment.id, amountCents: 40000, providerEventId: "evt_cb_usd", evidenceNote: "notice" });
+    assert.equal(cb.currency, "USD");
+    let bal = await payouts.getMyBalance(asFree(user.id), "FREELANCER", "USD");
+    assert.equal(bal.frozenCents, 39200);
+    assert.equal(bal.availableCents, 58800);
+    await payments.resolveChargeback(asAdmin, cb.id, { outcome: "PAYEE_LOST", resolutionNote: "upheld", evidenceNote: "gateway decision" });
+    const debit = await p.ledgerEntry.findFirst({ where: { paymentId: payment.id, type: "CHARGEBACK_DEBIT" } });
+    assert.equal(debit.amountCents, 40000);
+    assert.equal(debit.currency, "USD");
+    const rev = await p.ledgerEntry.findFirst({ where: { paymentId: payment.id, type: "ADJUSTMENT", referenceId: cb.id } });
+    assert.equal(rev.amountCents, 39200);
+    assert.equal(rev.currency, "USD");
+  });
+
   await p.$disconnect();
   const cleanup = new PrismaClient({ datasources: { db: { url: baseUrl } } });
   await cleanup.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);

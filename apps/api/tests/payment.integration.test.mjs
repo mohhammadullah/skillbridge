@@ -345,6 +345,55 @@ async function main() {
     }
   });
 
+  await test("P-10 BDT-only: non-BDT initiation rejected, provider currency is BDT, legacy USD refund keeps original currency", async () => {
+    const adminUser = await p.user.create({ data: { email: `adm15c9_${Date.now()}@test.local`, name: "Admin", passwordHash: "hash", role: "ADMIN" } });
+    const { PaymentsService } = require(path.resolve("apps/api/dist/payments/payments.service.js"));
+    const { AdminAuditService } = require(path.resolve("apps/api/dist/admin-audit/admin-audit.service.js"));
+    const svcRow = await p.service.findFirst();
+    let seq = 1200;
+    async function mkOrderCurrency(currency) {
+      seq += 1;
+      const s = seq;
+      const startAt = new Date(Date.now() + s * 86400000);
+      const booking = await p.booking.create({ data: { customerId: customer.id, freelancerId: freelancer.id, serviceId: svcRow.id, startAt, endAt: new Date(startAt.getTime() + 3600000), timezone: "UTC", status: "ACCEPTED" } });
+      const ctr = await p.contract.create({ data: { contractNumber: `CTR15C9-${s}-${Date.now()}`, bookingId: booking.id, customerId: customer.id, freelancerId: freelancer.id, createdById: freelancer.id, title: "Title", description: "Description long enough", scope: "Scope long enough", deliverables: ["One"], totalAmountCents: 5000, currency, startAt: new Date("2026-12-10T00:00:00Z"), dueAt: new Date("2026-12-12T00:00:00Z"), revisionLimit: 1, cancellationPolicy: "Policy", termsSnapshot: "Terms snapshot", status: "ACTIVE" } });
+      const ord = await p.order.create({ data: { orderNumber: `ORD15C9-${s}-${Date.now()}`, contractId: ctr.id, customerId: customer.id, freelancerId: freelancer.id, status: "CREATED" } });
+      return { ctr, ord };
+    }
+    const asCust = (id) => ({ id, role: "CUSTOMER", email: "c@t.local", name: "C" });
+    const usd = await mkOrderCurrency("USD");
+    const offSvc = new PaymentsService(p);
+    offSvc.provider = { name: "sslcommerz", isConfigured: () => false, initiatePayment: async () => { throw new Error("not used"); }, refund: async () => { throw new Error("not used"); }, verifyWebhook: async () => ({ valid: false, eventId: "", eventType: "x" }), validateTransaction: async () => ({ valid: false, eventId: "", eventType: "x" }) };
+    await assert.rejects(() => offSvc.initiateOrderPayment(asCust(customer.id), usd.ord.id), /Only BDT payments are supported/);
+    assert.equal(await p.payment.count({ where: { orderId: usd.ord.id } }), 0);
+    const bdt = await mkOrderCurrency("BDT");
+    let captured = null;
+    const capSvc = new PaymentsService(p);
+    capSvc.provider = { name: "sslcommerz", isConfigured: () => true, initiatePayment: async (input) => { captured = input; return { provider: "sslcommerz", providerReference: input.idempotencyKey.slice(0, 30), checkoutUrl: "https://example.test/checkout" }; }, refund: async () => { throw new Error("not used"); }, verifyWebhook: async () => ({ valid: false, eventId: "", eventType: "x" }), validateTransaction: async () => ({ valid: false, eventId: "", eventType: "x" }) };
+    const initiated = await capSvc.initiateOrderPayment(asCust(customer.id), bdt.ord.id);
+    assert.ok(captured);
+    assert.equal(captured.currency, "BDT");
+    assert.equal(captured.amountCents, 5000);
+    assert.equal(initiated.payment.status, "PROCESSING");
+    assert.equal(initiated.payment.currency, "BDT");
+    const legacy = await mkOrderCurrency("USD");
+    await p.order.update({ where: { id: legacy.ord.id }, data: { status: "COMPLETED", completedAt: new Date(Date.now() - 8 * 86400000) } });
+    const legacyPay = await p.payment.create({ data: { orderId: legacy.ord.id, customerId: customer.id, freelancerId: freelancer.id, amountCents: 5000, currency: "USD", status: "SUCCEEDED", provider: "sslcommerz", providerReference: `tran_legacy_usd`, idempotencyKey: `idem_legacy_usd_${Date.now()}`, paidAt: new Date() } });
+    await p.freelancerEarning.create({ data: { paymentId: legacyPay.id, orderId: legacy.ord.id, freelancerId: freelancer.id, grossAmountCents: 5000, platformFeeCents: 100, netAmountCents: 4900, currency: "USD", platformFeeBps: 200 } });
+    const paySvc = new PaymentsService(p, new AdminAuditService(p));
+    const legacyRefund = await paySvc.requestRefund({ id: customer.id, role: "CUSTOMER" }, legacyPay.id, 5000, "legacy usd refund");
+    assert.equal(legacyRefund.currency, "USD");
+    const legacyDone = await paySvc.adminCompleteManualRefund({ id: adminUser.id, role: "ADMIN" }, legacyRefund.id, { evidenceNote: "e", manualReference: "m", approvedAmountCents: 5000 });
+    assert.equal(legacyDone.status, "SUCCEEDED");
+    assert.equal(legacyDone.currency, "USD");
+    const usdDebit = await p.ledgerEntry.findFirst({ where: { paymentId: legacyPay.id, type: "REFUND_DEBIT" } });
+    assert.equal(usdDebit.amountCents, 5000);
+    assert.equal(usdDebit.currency, "USD");
+    const usdRev = await p.ledgerEntry.findFirst({ where: { paymentId: legacyPay.id, type: "ADJUSTMENT" } });
+    assert.equal(usdRev.amountCents, 4900);
+    assert.equal(usdRev.currency, "USD");
+  });
+
   await test("P-07 expiry: aged contract payment expires idempotently, blocks initiation/fulfillment, late success held", async () => {
     const { PaymentsService } = require(path.resolve("apps/api/dist/payments/payments.service.js"));
     const { OrdersService } = require(path.resolve("apps/api/dist/orders/orders.service.js"));

@@ -20,6 +20,8 @@ Companion register decisions: P-01 fee · P-02 appointment timing · P-03 contra
 
 **Phase 15C.8 update (P-08):** chargebacks are now modeled (payment-linked, provider-event idempotent) with prorated payout freezes for all payee types and admin resolution (won = freeze release only; lost = capped `CHARGEBACK_DEBIT` + prorated reversal, never double-reversing refunds). Manual recording only — no gateway dispute API was invented or called. Admin payments UI gained a chargebacks section. See `CHARGEBACK_HARDENING_15C8_REPORT.md`.
 
+**Phase 15C.9 update (P-10):** BDT-only enforcement is implemented server-side (`assertBdtCurrency` at initiation/provider/settlement; BDT-only payout requests). No UI currency gates were added — backend rejection is authoritative; resource-creation currency labels remain unrestricted (non-BDT resources simply cannot be paid for). Legacy non-BDT refunds/chargebacks follow original currency. See `BDT_ONLY_CURRENCY_15C9_REPORT.md`.
+
 ---
 
 ## Issue 1 — Appointment Pay button can never render

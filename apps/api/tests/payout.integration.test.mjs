@@ -256,14 +256,14 @@ async function main() {
     await mkOrderEarning(ru.id, 100000);
     await svc.requestPayout(asFree(ru.id), { recipientType: "FREELANCER", amountCents: 100000, currency: "BDT", idempotencyKey: `min-reserve-${ru.id}` });
     await assert.rejects(() => svc.requestPayout(asFree(ru.id), { recipientType: "FREELANCER", amountCents: 50000, currency: "BDT", idempotencyKey: `min-reserved-${ru.id}` }), /exceeds available/i);
-    // Non-BDT: approved minimum is BDT-specific; USD request below the BDT-equivalent minimum is allowed when USD balance exists.
+    // P-10 (15C.9): non-BDT payout requests are rejected; historical USD balance remains readable.
     const nu = await fresh();
     await mkOrderEarning(nu.id, 100000);
     await p.freelancerEarning.updateMany({ where: { freelancerId: nu.id }, data: { currency: "USD" } });
     const usdBal = await svc.getMyBalance(asFree(nu.id), "FREELANCER", "USD");
     assert.equal(usdBal.availableCents, 100000);
-    const usdReq = await svc.requestPayout(asFree(nu.id), { recipientType: "FREELANCER", amountCents: 1000, currency: "USD", idempotencyKey: `min-usd-${nu.id}` });
-    assert.equal(usdReq.status, "REQUESTED");
+    await assert.rejects(() => svc.requestPayout(asFree(nu.id), { recipientType: "FREELANCER", amountCents: 50000, currency: "USD", idempotencyKey: `min-usd-${nu.id}` }), /Payouts must be in BDT/);
+    assert.equal(await p.payout.count({ where: { freelancerId: nu.id } }), 0);
   });
 
   await p.$disconnect();

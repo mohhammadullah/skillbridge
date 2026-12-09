@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import test from "node:test";
 import { BadRequestException, ServiceUnavailableException } from "@nestjs/common";
-import { APPROVED_PLATFORM_FEE_BPS, PAYMENT_EXPIRY_MS, calculatePlatformFee, getPlatformFeeBps, isPaymentExpired } from "./payments.service";
+import { APPROVED_PLATFORM_FEE_BPS, PAYMENT_EXPIRY_MS, SUPPORTED_PAYMENT_CURRENCY, assertBdtCurrency, calculatePlatformFee, getPlatformFeeBps, isPaymentExpired } from "./payments.service";
 
 void test("calculatePlatformFee uses integer arithmetic and rounds half up", () => {
   assert.deepEqual(calculatePlatformFee(10000, 1000), { grossAmountCents: 10000, platformFeeCents: 1000, netAmountCents: 9000, platformFeeBps: 1000 });
@@ -60,4 +60,14 @@ void test("P-07 expiry boundary: before 30m eligible, at/after 30m expired (abso
   assert.equal(isPaymentExpired(created, new Date(created.getTime() + PAYMENT_EXPIRY_MS)), true);
   assert.equal(isPaymentExpired(created, new Date(created.getTime() + PAYMENT_EXPIRY_MS + 1)), true);
   assert.equal(isPaymentExpired(created, created), false);
+});
+
+void test("P-10 BDT-only: assertBdtCurrency accepts BDT (any case/whitespace) and rejects everything else", () => {
+  assert.equal(SUPPORTED_PAYMENT_CURRENCY, "BDT");
+  assert.doesNotThrow(() => assertBdtCurrency("BDT"));
+  assert.doesNotThrow(() => assertBdtCurrency("bdt"));
+  assert.doesNotThrow(() => assertBdtCurrency(" BDT "));
+  for (const bad of ["USD", "EUR", "", "USDB", "BDT1"]) {
+    assert.throws(() => assertBdtCurrency(bad), BadRequestException);
+  }
 });
