@@ -1,0 +1,55 @@
+# MASTER PRODUCTION ROADMAP (SkillBridge)
+
+**Repo:** C:\projects\skillbridge  
+**Branch:** main  
+**Updated:** 2026-12-09  
+**Rule:** Evidence-based. Do not mark PASS without actual execution. Preserve unrelated dirty files (`apps/api/src/booking/booking.service.unit.spec.ts`, `docs/deployment/`, `tmp-routes.txt`).
+
+## Baseline (Phase 1) — VERIFIED
+- Stack: Next.js web (`apps/web`), NestJS API (`apps/api`), Prisma/Postgres, pnpm monorepo, cookie/BFF auth, Socket.IO.
+- Roles: CUSTOMER/FREELANCER/ADMIN. Seller/Provider are profile capabilities (not roles).
+- Inventory: 79 web routes, 25 API controllers, 56 Prisma models, 40 enums, 22 API integration test files.
+- Existing docs: `docs/product/*` blueprint/role matrix/IA/catalog/payment spec/workflows/QA matrix/gap/decisions + SSLCommerz local/sandbox reports.
+- Recent verified evidence (prior passes): web/api typecheck+lint+build PASS; API integration 22/22 PASS (isolated); local SSLCommerz sandbox config PASS (`provider=sslcommerz, configured=true`, sandbox mode); live production read-only smoke + auth role checks PASS.
+- Known blockers: staging cloud resources not created (no authorized dashboard session), production payment provider not configured (`provider=none` on prod), sandbox real-gateway E2E blocked by non-local callback/IPN isolation, product decisions pending.
+
+## Phase status
+
+| Phase | Status | Actual result | Commit/notes |
+|---|---|---|---|
+| 1. Full project baseline | PASS (baseline captured) | Inventory + docs + git state verified | this roadmap |
+| 2. Product/architecture completeness | PASS (docs reconciled) | Product docs exist; decisions still required | `989de88` |
+| 3. Auth/security | PARTIAL | Guards/role/capability present; password reset/email verify/session revocation/CSRF/full IDOR audit incomplete | needs code+tests |
+| 4. Public marketplace | PARTIAL | Public pages/routes exist; full E2E/SEO/a11y not complete |  |
+| 5. Customer experience | PARTIAL | Core flows exist; mutating E2E on safe env incomplete |  |
+| 6. Freelancer experience | PARTIAL | Core flows exist |  |
+| 7. Seller capability | PARTIAL | Core flows exist; no production profile on test acct |  |
+| 8. Provider capability | PARTIAL | Core flows exist; no production profile on test acct |  |
+| 9. Admin operations | PARTIAL | Admin pages/APIs exist; full ops audit incomplete |  |
+| 10. Payment/finance completeness | PARTIAL | SSLCommerz adapter+tests PASS; local sandbox configured; real gateway E2E blocked | `540e6f9` |
+| 11. Communication/notifications | PARTIAL | Socket/chat/notifications exist; full E2E incomplete |  |
+| 12. Dashboard UX completion | PARTIAL | Dashboards exist; full UX/a11y/responsive verification incomplete |  |
+| 13. Security/regression audit | PARTIAL | Some negative tests exist; full endpoint matrix/IDOR/CSRF/rate-limit audit pending |  |
+| 14. Automated testing | PARTIAL | API integration 22/22 PASS; frontend runner/E2E missing |  |
+| 15. Responsive/a11y QA | NOT TESTED/BLOCKED | Viewport automation not executed |  |
+| 16. Product decision gate | BLOCKED | Owner decisions required (fees/refunds/payouts/payment timing/project model) | see product decisions doc |
+| 17. Staging environment | BLOCKED | No authorized cloud dashboard session; no paid/disruptive resource approval | `33da9ce` |
+| 18. SSLCommerz sandbox E2E | BLOCKED | Callback/IPN non-local; staging isolation not proven | `713c3fa` |
+| 19. Staging release candidate | BLOCKED | Depends on 17/18 |  |
+| 20. Production release preparation | NOT STARTED | Safe local prep possible after staging |  |
+| 21. Production deployment | BLOCKED | Requires explicit approval + staging sign-off |  |
+| 22. Production live smoke | PARTIAL | Read-only smoke PASS; full sign-off pending |  |
+| 23. Final production sign-off | BLOCKED | Critical gates not verified |  |
+
+## Next safe execution (independent, no approval)
+1. Phase 3/13: endpoint authz/ownership audit for critical resources; add negative integration tests.
+2. Phase 14: add frontend test runner (Vitest/Playwright) only if compatible; run existing tests.
+3. Phase 10: verify payment flows against local sandbox-safe mock/isolated tests; prepare staging callback strategy doc.
+4. Phase 4-9/12: fix concrete defects found by tests/audit (no product-policy invention).
+
+## Blockers requiring user approval/input
+- Staging Vercel/Render/Postgres creation (dashboard access + no paid upgrade confirmation).
+- SSLCommerz sandbox credentials entry in secure dashboard + staging callback/IPN URLs.
+- Production env/domain/payment/DB changes.
+- Real-money transaction tests.
+- Product decisions (commission, payment timing, refund/cancellation, payout, project model, verification/legal).
