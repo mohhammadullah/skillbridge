@@ -53,3 +53,10 @@
 - Production env/domain/payment/DB changes.
 - Real-money transaction tests.
 - Product decisions (commission, payment timing, refund/cancellation, payout, project model, verification/legal).
+
+
+## Phase 3/13 execution log (2026-12-09)
+- Controller guard scan: only public-by-design controllers lack guards (health/liveness, health/readiness, marketplace/categories).
+- Targeted security/payment negative tests rerun: payment-webhook-hardening.integration.test.mjs 7/7 PASS; payment-callback-ipn.integration.test.mjs 5/5 PASS.
+- Full endpoint IDOR matrix still pending.
+
