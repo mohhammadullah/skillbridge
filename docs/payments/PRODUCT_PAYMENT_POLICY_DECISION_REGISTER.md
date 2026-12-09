@@ -14,7 +14,7 @@ The user explicitly approved P-01 (fee). For P-02…P-08 and P-10/P-11 the user 
 
 | ID | Adopted baseline (approved policy) | Current implementation gap |
 |---|---|---|
-| P-01 | **Platform fee 2% (200 BPS), borne only by the payee** (freelancer/seller/provider). Customers never pay commission. Calculated on successfully settled eligible amounts; refunds reverse the fee proportionately; fee snapshots + ledger entries preserved. | `PLATFORM_FEE_BPS` unset locally → 0 bps today. Math/bearer/snapshot mechanics already match (fee deducted from earning); only the config value is absent. Setting env is a later implementation step — not done here. |
+| P-01 | **Platform fee 2% (200 BPS), borne only by the payee** (freelancer/seller/provider). Customers never pay commission. Calculated on successfully settled eligible amounts; refunds reverse the fee proportionately; fee snapshots + ledger entries preserved. | **Implemented 15C.1:** code default is now 200 BPS (no silent zero fallback; strict env-override validation incl. empty-string rejection). Env/deployment values unchanged. |
 | P-02 | **Appointment: pay only after provider CONFIRMED; payment completed before the appointment begins.** Unconfirmed (PENDING) bookings must not be charged. Cancellation before successful payment creates no payable earning. Verified payment arriving after cancellation keeps the existing manual-review hold until an authorized resolution path exists. | Backend currently allows PENDING; UI Pay gate (`ACCEPTED`) never renders. No start-time cutoff check at initiation. |
 | P-03 | **Contract: contract must be ACTIVE before initiation; customer pays before work starts; start and completion blocked while unpaid.** Milestones excluded from initial release (`FUTURE_CAPABILITY`). | Initiation has no contract-status or order-status gate beyond CANCELLED; order lifecycle ignores payment; UI Pay gate (`Order.status==="ACCEPTED"`) never renders. |
 | P-04 | **7-calendar-day earnings hold** after verified completion of the relevant service/order. Held earnings are not payout-available; dispute/refund/chargeback freezes the affected amount; release only after hold ends with no unresolved dispute. | Earnings are payout-available immediately at settlement; no hold fields/timing exist. Completion event per source must be defined at implementation (appointment COMPLETED / product order DELIVERED / contract order COMPLETED). |
@@ -29,10 +29,10 @@ The user explicitly approved P-01 (fee). For P-02…P-08 and P-10/P-11 the user 
 **Acceptance criteria for the future implementation phase (derived from the adopted baseline):** 2% fee deducted from payee earnings only with snapshots/ledger preserved · no customer-borne commission in any charge · appointment initiation only when CONFIRMED and settlement before appointment start · contract initiation only when ACTIVE with start/completion blocked while unpaid · 7-day hold enforced in payout-available computation · refund eligibility tiers + proportional fee/earning reversals with ledger entries · manual weekly payouts with BDT 500 minimum over released-available funds only · 30-minute idempotent server-side payment expiry with exactly-once resource release · dispute freeze of affected earnings with audited release/reversal decisions · BDT-only currency rejection server-side.
 
 ## P-01 — Platform fee model, value, and bearer
-**Status:** `USER_APPROVED_POLICY` (2% / 200 BPS, payee-borne — user-approved 15B.1.2) · Implementation: `CURRENT_IMPLEMENTATION` mechanics match; config value absent (`IMPLEMENTATION_GAP` — env not set in this phase)
+**Status:** `USER_APPROVED_POLICY` (2% / 200 BPS, payee-borne — user-approved 15B.1.2) · Implementation: `CURRENT_IMPLEMENTATION` mechanics match; implemented 15C.1 (default 200 BPS in code; strict validated env override; no silent zero)
 
-**Current implementation (observed):**
-- `getPlatformFeeBps()` (`apps/api/src/payments/payments.service.ts:25`) reads `PLATFORM_FEE_BPS`, default `"0"`; invalid/non-integer/out-of-range → 503. Locally the variable is unset (presence-only check, 15B.1) → **fee is currently 0 bps (0%)**.
+**Current implementation (observed; updated by 15C.1):**
+- `getPlatformFeeBps()` (`apps/api/src/payments/payments.service.ts`) reads `PLATFORM_FEE_BPS` with **approved default 200 BPS** (`APPROVED_PLATFORM_FEE_BPS`, implemented 15C.1); invalid/non-integer/out-of-range/empty → 503; explicit `0` is the only zero path. Historical note: before 15C.1 the default was `"0"` and the variable was locally unset (0% effective).
 - `calculatePlatformFee(amountCents, feeBps)` (`payments.service.ts:34`): integer arithmetic, round-half-up `floor((amount*bps + 5000)/10000)`; `net = gross − fee`. Unit-tested (12/12 payment unit tests executed in 15B.1).
 - Fee is computed **at settlement time** from the then-current env value and snapshotted (`platformFeeBps`, gross/fee/net) onto the earning row (`FreelancerEarning` / `SellerEarning` / `AppointmentProviderEarning`) plus a `PLATFORM_FEE` ledger entry. Later config changes do not rewrite snapshots.
 - Bearer today: the **payee** bears the fee implicitly (net earning = gross − fee; customer always pays the resource total).
@@ -164,7 +164,7 @@ Today a `Booking` cannot be paid; money enters only via contract `Order`. Decide
 
 | ID | Decision | Status | Blocks sandbox E2E? |
 |---|---|---|---|
-| P-01 | Platform fee model/value/bearer | USER_APPROVED_POLICY (2%/200bps, payee-only) | Implementation: set/verify config later; sandbox still blocked by P-09 |
+| P-01 | Platform fee model/value/bearer | USER_APPROVED_POLICY (2%/200bps, payee-only) — **IMPLEMENTED (15C.1)** | Sandbox still blocked by P-09 |
 | P-02 | Appointment pay timing | USER_APPROVED_POLICY (after CONFIRMED, before start) | Yes for UI-level test until gate+backend aligned (see alignment plan) |
 | P-03 | Contract/project pay timing (+milestones) | USER_APPROVED_POLICY (ACTIVE, pay before work; milestones FUTURE_CAPABILITY) | Yes for UI-level test until gates aligned |
 | P-04 | Escrow/hold + risk-hold release | USER_APPROVED_POLICY (7-day hold) | Implementation gap (immediate availability today) |

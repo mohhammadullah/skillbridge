@@ -83,6 +83,16 @@ async function main() {
     assert.equal(updated.status, "SUCCEEDED");
     assert.equal(await p.ledgerEntry.count({ where: { paymentId: payment.id } }), 3);
     assert.equal(await p.freelancerEarning.count({ where: { paymentId: payment.id } }), 1);
+    // Approved 2% payee-only fee (15C.1): customer amount unchanged (5000), fee 100 snapshotted, net 4900.
+    assert.equal(updated.amountCents, 5000);
+    const earning = await p.freelancerEarning.findUnique({ where: { paymentId: payment.id } });
+    assert.equal(earning.grossAmountCents, 5000);
+    assert.equal(earning.platformFeeCents, 100);
+    assert.equal(earning.netAmountCents, 4900);
+    assert.equal(earning.platformFeeBps, 200);
+    assert.equal(await p.ledgerEntry.count({ where: { paymentId: payment.id, type: "PLATFORM_FEE" } }), 1);
+    const feeEntry = await p.ledgerEntry.findFirst({ where: { paymentId: payment.id, type: "PLATFORM_FEE" } });
+    assert.equal(feeEntry.amountCents, 100);
   });
 
   await test("duplicate and concurrent callbacks for same val_id create no duplicate ledger/earning", async () => {
@@ -101,6 +111,11 @@ async function main() {
     assert.equal(await p.webhookEvent.count({ where: { provider: "sslcommerz", eventId: "val_dup_2" } }), 1);
     assert.equal(await p.ledgerEntry.count({ where: { paymentId: payment.id } }), 3);
     assert.equal(await p.freelancerEarning.count({ where: { paymentId: payment.id } }), 1);
+    // Fee charged exactly once despite concurrent duplicates: one 2% PLATFORM_FEE entry (7000 -> 140).
+    assert.equal(await p.ledgerEntry.count({ where: { paymentId: payment.id, type: "PLATFORM_FEE" } }), 1);
+    const dupEarning = await p.freelancerEarning.findUnique({ where: { paymentId: payment.id } });
+    assert.equal(dupEarning.platformFeeCents, 140);
+    assert.equal(dupEarning.netAmountCents, 6860);
   });
 
   await test("replay after successful payment returns duplicate and does not add effects", async () => {

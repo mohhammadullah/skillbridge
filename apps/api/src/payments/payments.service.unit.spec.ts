@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import test from "node:test";
-import { BadRequestException } from "@nestjs/common";
-import { calculatePlatformFee } from "./payments.service";
+import { BadRequestException, ServiceUnavailableException } from "@nestjs/common";
+import { APPROVED_PLATFORM_FEE_BPS, calculatePlatformFee, getPlatformFeeBps } from "./payments.service";
 
 void test("calculatePlatformFee uses integer arithmetic and rounds half up", () => {
   assert.deepEqual(calculatePlatformFee(10000, 1000), { grossAmountCents: 10000, platformFeeCents: 1000, netAmountCents: 9000, platformFeeBps: 1000 });
@@ -16,4 +16,39 @@ void test("calculatePlatformFee rejects invalid amounts/config", () => {
   assert.throws(() => calculatePlatformFee(100, -1), BadRequestException);
   assert.throws(() => calculatePlatformFee(100, 10001), BadRequestException);
   assert.throws(() => calculatePlatformFee(10.5 as unknown as number, 100), BadRequestException);
+});
+
+void test("approved 2% (200 BPS) payee fee: exact values and half-up rounding", () => {
+  assert.equal(APPROVED_PLATFORM_FEE_BPS, 200);
+  // Customer-facing gross is unchanged; fee is deducted from the payee's gross only.
+  assert.deepEqual(calculatePlatformFee(10000, 200), { grossAmountCents: 10000, platformFeeCents: 200, netAmountCents: 9800, platformFeeBps: 200 });
+  assert.deepEqual(calculatePlatformFee(5000, 200), { grossAmountCents: 5000, platformFeeCents: 100, netAmountCents: 4900, platformFeeBps: 200 });
+  // Small-amount rounding (half-up to integer minor units).
+  assert.deepEqual(calculatePlatformFee(1, 200), { grossAmountCents: 1, platformFeeCents: 0, netAmountCents: 1, platformFeeBps: 200 });
+  assert.deepEqual(calculatePlatformFee(24, 200), { grossAmountCents: 24, platformFeeCents: 0, netAmountCents: 24, platformFeeBps: 200 });
+  assert.deepEqual(calculatePlatformFee(25, 200), { grossAmountCents: 25, platformFeeCents: 1, netAmountCents: 24, platformFeeBps: 200 });
+  assert.deepEqual(calculatePlatformFee(75, 200), { grossAmountCents: 75, platformFeeCents: 2, netAmountCents: 73, platformFeeBps: 200 });
+  // Large amount stays integer-exact.
+  assert.deepEqual(calculatePlatformFee(99999999, 200), { grossAmountCents: 99999999, platformFeeCents: 2000000, netAmountCents: 97999999, platformFeeBps: 200 });
+  // Boundary: 100% fee nets zero, never negative.
+  assert.deepEqual(calculatePlatformFee(100, 10000), { grossAmountCents: 100, platformFeeCents: 100, netAmountCents: 0, platformFeeBps: 10000 });
+});
+
+void test("getPlatformFeeBps: approved 200 default, strict env override, no silent zero fallback", () => {
+  const saved = process.env.PLATFORM_FEE_BPS;
+  try {
+    delete process.env.PLATFORM_FEE_BPS;
+    assert.equal(getPlatformFeeBps(), 200);
+    process.env.PLATFORM_FEE_BPS = "50";
+    assert.equal(getPlatformFeeBps(), 50);
+    process.env.PLATFORM_FEE_BPS = "0"; // explicit zero override only
+    assert.equal(getPlatformFeeBps(), 0);
+    for (const bad of ["abc", "-1", "10001", "2.5", ""]) {
+      process.env.PLATFORM_FEE_BPS = bad;
+      assert.throws(() => getPlatformFeeBps(), ServiceUnavailableException);
+    }
+  } finally {
+    if (saved === undefined) delete process.env.PLATFORM_FEE_BPS;
+    else process.env.PLATFORM_FEE_BPS = saved;
+  }
 });

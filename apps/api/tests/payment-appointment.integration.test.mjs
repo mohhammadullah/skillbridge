@@ -65,6 +65,14 @@ async function main() {
     assert.equal(await p.appointmentProviderEarning.count({ where: { paymentId: payment.id } }), 1);
     assert.equal(await p.ledgerEntry.count({ where: { paymentId: payment.id } }), 3);
     assert.equal(await p.sellerEarning.count({ where: { paymentId: payment.id } }), 0);
+    // Approved 2% payee-only fee (15C.1): customer charged 5000 unchanged; provider net 4900 after 100 fee.
+    assert.equal((await p.payment.findUnique({ where: { id: payment.id } })).amountCents, 5000);
+    const providerEarning = await p.appointmentProviderEarning.findUnique({ where: { paymentId: payment.id } });
+    assert.equal(providerEarning.grossAmountCents, 5000);
+    assert.equal(providerEarning.platformFeeCents, 100);
+    assert.equal(providerEarning.netAmountCents, 4900);
+    assert.equal(providerEarning.platformFeeBps, 200);
+    assert.equal(await p.ledgerEntry.count({ where: { paymentId: payment.id, type: "PLATFORM_FEE" } }), 1);
   });
 
   await test("duplicate callback is idempotent for appointment payment", async () => {

@@ -22,8 +22,18 @@ const paymentInclude = {
 
 type PaymentWithRelations = Prisma.PaymentGetPayload<{ include: typeof paymentInclude }>;
 
-function getPlatformFeeBps(): number {
-  const raw = process.env.PLATFORM_FEE_BPS ?? "0";
+/** Approved platform fee (Phase 15B.1.2 policy, implemented 15C.1): 2% = 200 BPS,
+ *  deducted from payee earnings only; customers never pay commission. */
+export const APPROVED_PLATFORM_FEE_BPS = 200;
+
+/**
+ * Authoritative fee policy. Precedence: an explicitly set PLATFORM_FEE_BPS env
+ * override (strictly validated) wins; when unset, the approved 200 BPS default
+ * applies. There is no silent zero-fee fallback (zero only if explicitly set).
+ */
+export function getPlatformFeeBps(): number {
+  const raw = process.env.PLATFORM_FEE_BPS ?? String(APPROVED_PLATFORM_FEE_BPS);
+  if (raw.trim() === "") throw new ServiceUnavailableException("Invalid PLATFORM_FEE_BPS configuration");
   const n = Number(raw);
   if (!Number.isInteger(n) || n < 0 || n > 10_000) {
     throw new ServiceUnavailableException("Invalid PLATFORM_FEE_BPS configuration");
