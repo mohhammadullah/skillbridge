@@ -29,7 +29,7 @@
 | 10. Payment/finance completeness | PARTIAL | SSLCommerz adapter+tests PASS; local sandbox configured; prod provider-status none/configured=false; real gateway E2E blocked | `540e6f9` |
 | 11. Communication/notifications | PARTIAL | Socket/chat/notifications exist; full E2E incomplete |  |
 | 12. Dashboard UX completion | PARTIAL | Dashboards exist; full UX/a11y/responsive verification incomplete |  |
-| 13. Security/regression audit | PARTIAL | Some negative tests exist; full endpoint matrix/IDOR/CSRF/rate-limit audit pending |  |
+| 13. Security/regression audit | PARTIAL | Guard scan + endpoint matrix/IDOR audit docs added (`docs/security/*`). Payment negative tests PASS. Full HTTP IDOR/CSRF/CORS/rate-limit still pending. |  |
 | 14. Automated testing | PARTIAL | API integration 22/22 PASS (clean run 2026-12-09). Frontend runner/E2E missing. |  |
 | 15. Responsive/a11y QA | NOT TESTED/BLOCKED | Viewport automation not executed |  |
 | 16. Product decision gate | BLOCKED | Owner decisions required (fees/refunds/payouts/payment timing/project model) | see product decisions doc |
@@ -38,7 +38,7 @@
 | 19. Staging release candidate | BLOCKED | Depends on 17/18 |  |
 | 20. Production release preparation | NOT STARTED | Safe local prep possible after staging |  |
 | 21. Production deployment | BLOCKED | Requires explicit approval + staging sign-off |  |
-| 22. Production live smoke | PARTIAL | Read-only smoke PASS; full sign-off pending |  |
+| 22. Production live smoke | PARTIAL | Read-only smoke PASS (2026-12-09): health/ready 200, provider-status none/false, public pages 200 on https://skillbridge-eight-umber.vercel.app. Full sign-off pending. |  |
 | 23. Final production sign-off | BLOCKED | Critical gates not verified |  |
 
 ## Next safe execution (independent, no approval)
@@ -59,6 +59,7 @@
 - Controller guard scan: only public-by-design controllers lack guards (health/liveness, health/readiness, marketplace/categories).
 - Targeted security/payment negative tests rerun: payment-webhook-hardening.integration.test.mjs 7/7 PASS; payment-callback-ipn.integration.test.mjs 5/5 PASS.
 - Full endpoint IDOR matrix still pending.
+
 
 
 
