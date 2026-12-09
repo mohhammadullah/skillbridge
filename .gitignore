@@ -30,6 +30,7 @@ Thumbs.db
 !.vscode/extensions.json
 
 # Playwright
+apps/web/e2e/.booking-fixture-manifest.json
 apps/web/test-results/
 apps/web/playwright-report/
 apps/web/blob-report/

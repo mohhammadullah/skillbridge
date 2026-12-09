@@ -7,6 +7,10 @@ export default defineConfig({
   timeout: 30_000,
   expect: { timeout: 5_000 },
   fullyParallel: false,
+  // Serial execution: specs share seeded synthetic accounts and the booking
+  // fixture mutates/restores local availability. Parallel workers cold-starting
+  // against dev servers made concurrent same-account logins time out (Phase 15A.1).
+  workers: 1,
   retries: 0,
   reporter: [["list"]],
   use: {

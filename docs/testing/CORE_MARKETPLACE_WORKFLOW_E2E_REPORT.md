@@ -1,8 +1,8 @@
 # Core Marketplace Workflow E2E Report
 
 **Date:** 2026-12-09  
-**Phase:** 15A  
-**Status:** PARTIAL / BLOCKED
+**Phase:** 15A (booking browser lifecycle completed in Phase 15A.1 — see addendum)  
+**Status:** PARTIAL — service-booking lifecycle BROWSER-VERIFIED (15A.1); seller/order, appointment, project/proposal, and contract browser flows still NOT RUN
 
 ## Safety gate (PASS before mutation)
 - DB config inspected without exposing URL/credentials.
@@ -28,8 +28,23 @@
 - Project/proposal: **PASS**.
 - Payment initiation/ownership/idempotency (no real gateway): **PASS**.
 
+## Addendum — Phase 15A.1 deterministic booking browser E2E (2026-12-09)
+
+The Phase 15A skip root cause was fixture-side: the synthetic freelancer had Sunday-only 09:00–11:00 UTC availability. Phase 15A.1 adds a snapshot/restore fixture (`apps/web/e2e/booking-fixture.mjs`) with weekday-independent all-week Asia/Dhaka availability, and the full booking lifecycle was completed in the real Playwright browser:
+
+- Customer login UI → published synthetic service → deterministic date/slot (real slots API verified first: 8 slots, first `09:00 Asia/Dhaka`) → submit via UI (**201**, `REQUESTED`) → visible in customer dashboard.
+- Owning freelancer login UI → same booking → Accept via UI (**200**, `ACCEPTED`) → Complete via UI (**200**, `COMPLETED`); status verified in UI and by direct local-DB reads at every step.
+- Invalid transition (reject from `ACCEPTED`): **400**, no DB mutation (UI renders no Reject action for `ACCEPTED`; exercised via authenticated browser-context API).
+- Cross-user (other synthetic freelancer): booking absent from dashboard; GET/accept/complete **403**; DB unchanged.
+- Cleanup deleted only the fixture booking/notifications and restored prior availability exactly.
+
+Full evidence: `docs/testing/DETERMINISTIC_BOOKING_E2E_REPORT.md`. Regression: full Playwright suite 28 passed / 0 failed / 0 skipped (serial, `workers: 1`); Vitest 3/3; web typecheck + production build PASS.
+
+**Browser-verified (15A.1):** service-booking lifecycle (create → accept → complete, ownership, invalid-transition and cross-user denials, DB persistence).
+**API/integration-only (unchanged):** reject and customer-cancel booking paths, and all product/order, appointment, project/proposal, contract, and payment flows.
+
 ## Not completed (blocked/gap)
-- Full browser UI lifecycle for booking accept/reject/complete by freelancer: NOT RUN.
+- Browser UI reject-from-REQUESTED and customer-cancel booking actions: covered at API/integration level only; not exercised in the browser lifecycle above.
 - Seller product create + cart + order browser flow: NOT RUN (prereq seeder schema mismatch fixed partially; not executed end-to-end).
 - Appointment browser booking flow: NOT RUN.
 - Project/proposal browser flow: NOT RUN.
