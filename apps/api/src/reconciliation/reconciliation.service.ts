@@ -44,7 +44,7 @@ export class ReconciliationService {
     for (const e of providerEarnings) { const arr = earningsByPayment.get(e.paymentId) ?? []; arr.push({ type: "APPOINTMENT_PROVIDER", gross: e.grossAmountCents, net: e.netAmountCents, currency: e.currency, id: e.id, ownerId: e.providerUserId }); earningsByPayment.set(e.paymentId, arr); }
 
     for (const p of payments) {
-      const sourceCount = [p.orderId, p.productOrderId, p.appointmentBookingId].filter(Boolean).length;
+      const sourceCount = [p.orderId, p.productOrderId, p.appointmentBookingId, p.bookingId].filter(Boolean).length;
       if (sourceCount !== 1) findings.push({ code: "PAYMENT_INVALID_SOURCE", severity: "CRITICAL", category: "payment", entityType: "PAYMENT", entityId: p.id, paymentId: p.id, amountCents: p.amountCents, currency: p.currency, message: "Payment must reference exactly one source." });
       if (p.productOrderId && !poById.has(p.productOrderId)) findings.push({ code: "PAYMENT_BROKEN_SOURCE", severity: "CRITICAL", category: "payment", entityType: "PAYMENT", entityId: p.id, paymentId: p.id, message: "Payment references missing product order source." });
       if (p.appointmentBookingId && !apptById.has(p.appointmentBookingId)) findings.push({ code: "PAYMENT_BROKEN_SOURCE", severity: "CRITICAL", category: "payment", entityType: "PAYMENT", entityId: p.id, paymentId: p.id, message: "Payment references missing appointment booking source." });
@@ -86,7 +86,7 @@ export class ReconciliationService {
       if (r.currency !== p.currency) findings.push({ code: "REFUND_CURRENCY_MISMATCH", severity: "HIGH", category: "refund", entityType: "REFUND", entityId: r.id, paymentId: r.paymentId, currency: r.currency, message: "Refund currency does not match payment currency." });
       if (r.amountCents > p.amountCents) findings.push({ code: "REFUND_EXCEEDS_PAYMENT", severity: "HIGH", category: "refund", entityType: "REFUND", entityId: r.id, paymentId: r.paymentId, amountCents: r.amountCents, currency: r.currency, message: "Refund amount exceeds payment amount." });
       const paymentLedger = ledgerByPayment.get(p.id) ?? [];
-      const reversalType = p.orderId ? "EARNING_REVERSAL_FREELANCER" : p.productOrderId ? "EARNING_REVERSAL_SELLER" : p.appointmentBookingId ? "EARNING_REVERSAL_APPOINTMENT_PROVIDER" : null;
+      const reversalType = p.orderId || p.bookingId ? "EARNING_REVERSAL_FREELANCER" : p.productOrderId ? "EARNING_REVERSAL_SELLER" : p.appointmentBookingId ? "EARNING_REVERSAL_APPOINTMENT_PROVIDER" : null;
       const reversalEntries = reversalType ? paymentLedger.filter(l => l.type === LedgerEntryType.ADJUSTMENT && l.referenceType === reversalType && l.referenceId === r.id) : [];
       const refundDebit = paymentLedger.filter(l => l.type === LedgerEntryType.REFUND_DEBIT && l.referenceType === "REFUND" && l.referenceId === r.id);
       if (r.status === RefundStatus.SUCCEEDED) {
@@ -101,7 +101,7 @@ export class ReconciliationService {
       const earnings = earningsByPayment.get(p.id) ?? [];
       const paymentLedger = ledgerByPayment.get(p.id) ?? [];
       const net = earnings.length === 1 ? earnings[0].net : sum(earnings.map(e => e.net));
-      const revType = p.orderId ? "EARNING_REVERSAL_FREELANCER" : p.productOrderId ? "EARNING_REVERSAL_SELLER" : p.appointmentBookingId ? "EARNING_REVERSAL_APPOINTMENT_PROVIDER" : null;
+      const revType = p.orderId || p.bookingId ? "EARNING_REVERSAL_FREELANCER" : p.productOrderId ? "EARNING_REVERSAL_SELLER" : p.appointmentBookingId ? "EARNING_REVERSAL_APPOINTMENT_PROVIDER" : null;
       if (!revType) continue;
       const reversed = sum(paymentLedger.filter(l => l.type === LedgerEntryType.ADJUSTMENT && l.referenceType === revType).map(l => l.amountCents));
       if (reversed > net) findings.push({ code: "REVERSAL_EXCEEDS_NET", severity: "CRITICAL", category: "earning", entityType: "PAYMENT", entityId: p.id, paymentId: p.id, amountCents: reversed, currency: p.currency, message: "Cumulative earning reversals exceed original net earning.", details: { reversedCents: reversed, netCents: net } });
@@ -139,8 +139,15 @@ export class ReconciliationService {
       }
     }
 
+    const testPaymentsList = payments.filter(p => p.isTestMode);
     const summary = {
       totalPayments: payments.length, totalRefunds: refunds.length, totalPayouts: payouts.length, findingsCount: findings.length,
+      testMode: {
+        payments: testPaymentsList.length,
+        succeededPayments: testPaymentsList.filter(p => p.status === PaymentStatus.SUCCEEDED).length,
+        succeededGrossCents: sum(testPaymentsList.filter(p => p.status === PaymentStatus.SUCCEEDED).map(p => p.amountCents)),
+        realPayments: payments.length - testPaymentsList.length,
+      },
       bySeverity: { CRITICAL: findings.filter(f => f.severity === "CRITICAL").length, HIGH: findings.filter(f => f.severity === "HIGH").length, MEDIUM: findings.filter(f => f.severity === "MEDIUM").length, LOW: findings.filter(f => f.severity === "LOW").length },
       categories: Array.from(new Set(findings.map(f => f.category))).sort(),
     };

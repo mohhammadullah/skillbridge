@@ -62,6 +62,10 @@ export interface ValidationInput {
 export interface PaymentProvider {
   readonly name: string;
   isConfigured(): boolean;
+  /** True only for sandbox/test credentials (e.g. Stripe sk_test_). Payments
+   *  created through a test-mode provider are flagged isTestMode and kept out
+   *  of real payout balances and real financial reporting. */
+  isTestMode?: () => boolean;
   initiatePayment(input: PaymentInitiationInput): Promise<PaymentInitiationResult>;
   verifyWebhook(input: WebhookVerificationInput): Promise<WebhookVerificationResult>;
   validateTransaction(input: ValidationInput): Promise<WebhookVerificationResult>;

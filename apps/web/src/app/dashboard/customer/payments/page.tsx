@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Input } from "@/components/ui/input";
 
 type Payment = {
-  id: string; status: string; amountCents: number; currency: string; provider: string; createdAt: string; paidAt: string | null;
+  id: string; status: string; amountCents: number; currency: string; provider: string; isTestMode?: boolean; createdAt: string; paidAt: string | null;
   order?: { id: string; orderNumber: string; status: string; contract: { title: string } } | null;
   productOrder?: { id: string; orderNumber: string; status: string } | null;
   appointmentBooking?: { id: string; bookingNumber: string; status: string; service: { title: string } } | null;
@@ -89,7 +89,7 @@ export default function CustomerPaymentsPage() {
             <CardContent className="p-5 space-y-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2"><p className="font-semibold text-navy">{title(p)}</p><span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${statusTone(p.status)}`}>{p.status.replaceAll("_"," ")}</span></div>
+                  <div className="flex flex-wrap items-center gap-2"><p className="font-semibold text-navy">{title(p)}</p><span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${statusTone(p.status)}`}>{p.status.replaceAll("_"," ")}</span>{p.isTestMode ? <span className="inline-flex rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">TEST MODE</span> : null}</div>
                   <p className="mt-1 text-xs text-muted-foreground">Ref {ref(p)} · {p.provider}</p>
                   <p className="mt-1 text-xs text-muted-foreground">Created {new Date(p.createdAt).toLocaleString()}{p.paidAt ? ` · Paid ${new Date(p.paidAt).toLocaleString()}` : ""}</p>
                   {p.refunds.length > 0 ? <p className="mt-2 text-xs text-amber-700">Refunds: {p.refunds.map((r) => `${money(r.amountCents, p.currency)} (${r.status})`).join(", ")}</p> : null}

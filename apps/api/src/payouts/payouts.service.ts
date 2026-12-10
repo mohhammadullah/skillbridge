@@ -78,14 +78,15 @@ export class PayoutsService {
     type EarningRef = { paymentId: string; grossAmountCents: number; netAmountCents: number; completionAt: Date | null; orderId: string | null };
     let earnings: EarningRef[] = [];
     if (recipientType === PayoutRecipientType.FREELANCER) {
-      const rows = await tx.freelancerEarning.findMany({ where: { freelancerId: userId, currency }, select: { paymentId: true, grossAmountCents: true, netAmountCents: true, orderId: true, order: { select: { completedAt: true } }, booking: { select: { completedAt: true } } } });
-      earnings = rows.map((r) => ({ paymentId: r.paymentId, grossAmountCents: r.grossAmountCents, netAmountCents: r.netAmountCents, completionAt: r.order?.completedAt ?? r.booking?.completedAt ?? null, orderId: r.orderId }));
+      const rows = await tx.freelancerEarning.findMany({ where: { freelancerId: userId, currency }, select: { paymentId: true, grossAmountCents: true, netAmountCents: true, orderId: true, order: { select: { completedAt: true } }, booking: { select: { completedAt: true } }, payment: { select: { isTestMode: true } } } });
+      // Test-mode settlements never enter real payout balances.
+      earnings = rows.filter((r) => !(r.payment?.isTestMode ?? false)).map((r) => ({ paymentId: r.paymentId, grossAmountCents: r.grossAmountCents, netAmountCents: r.netAmountCents, completionAt: r.order?.completedAt ?? r.booking?.completedAt ?? null, orderId: r.orderId }));
     } else if (recipientType === PayoutRecipientType.SELLER) {
-      const rows = await tx.sellerEarning.findMany({ where: { sellerId: userId, currency }, select: { paymentId: true, grossAmountCents: true, netAmountCents: true, productOrder: { select: { deliveredAt: true } } } });
-      earnings = rows.map((r) => ({ paymentId: r.paymentId, grossAmountCents: r.grossAmountCents, netAmountCents: r.netAmountCents, completionAt: r.productOrder.deliveredAt, orderId: null }));
+      const rows = await tx.sellerEarning.findMany({ where: { sellerId: userId, currency }, select: { paymentId: true, grossAmountCents: true, netAmountCents: true, productOrder: { select: { deliveredAt: true } }, payment: { select: { isTestMode: true } } } });
+      earnings = rows.filter((r) => !(r.payment?.isTestMode ?? false)).map((r) => ({ paymentId: r.paymentId, grossAmountCents: r.grossAmountCents, netAmountCents: r.netAmountCents, completionAt: r.productOrder.deliveredAt, orderId: null }));
     } else {
-      const rows = await tx.appointmentProviderEarning.findMany({ where: { providerUserId: userId, currency }, select: { paymentId: true, grossAmountCents: true, netAmountCents: true, appointmentBooking: { select: { completedAt: true } } } });
-      earnings = rows.map((r) => ({ paymentId: r.paymentId, grossAmountCents: r.grossAmountCents, netAmountCents: r.netAmountCents, completionAt: r.appointmentBooking.completedAt, orderId: null }));
+      const rows = await tx.appointmentProviderEarning.findMany({ where: { providerUserId: userId, currency }, select: { paymentId: true, grossAmountCents: true, netAmountCents: true, appointmentBooking: { select: { completedAt: true } }, payment: { select: { isTestMode: true } } } });
+      earnings = rows.filter((r) => !(r.payment?.isTestMode ?? false)).map((r) => ({ paymentId: r.paymentId, grossAmountCents: r.grossAmountCents, netAmountCents: r.netAmountCents, completionAt: r.appointmentBooking.completedAt, orderId: null }));
     }
     const totalEarnedCents = earnings.reduce((s, e) => s + e.netAmountCents, 0);
 
@@ -132,7 +133,7 @@ export class PayoutsService {
     // Subtract successful earning reversals (refund adjustments) from available balance.
     const reversalRefType = `EARNING_REVERSAL_${recipientType}`;
     const reversalAgg = await tx.ledgerEntry.aggregate({
-      where: { freelancerId: userId, currency, type: LedgerEntryType.ADJUSTMENT, referenceType: reversalRefType },
+      where: { freelancerId: userId, currency, payment: { isTestMode: false }, type: LedgerEntryType.ADJUSTMENT, referenceType: reversalRefType },
       _sum: { amountCents: true },
     });
     const reversedCents = reversalAgg._sum.amountCents ?? 0;

@@ -63,6 +63,12 @@ export class SslCommerzPaymentProvider implements PaymentProvider {
     return Boolean(this.storeId && this.storePassword && this.successUrl && this.failUrl && this.cancelUrl);
   }
 
+  public isTestMode(): boolean {
+    // SSLCommerz sandbox is not flagged as Stripe-test; separation applies to
+    // the Stripe test-mode configuration only.
+    return false;
+  }
+
   private baseUrl(): string {
     return this.isLive ? "https://securepay.sslcommerz.com" : "https://sandbox.sslcommerz.com";
   }

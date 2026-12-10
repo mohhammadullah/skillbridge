@@ -588,6 +588,10 @@ model Payment {
   amountCents       Int
   currency          String        @default("BDT")
   status            PaymentStatus @default(PENDING)
+  /// True when initiated through a test/sandbox provider credential (Stripe
+  /// sk_test_). Test payments settle into flagged earnings that are excluded
+  /// from real payout balances and real financial reporting totals.
+  isTestMode        Boolean       @default(false)
   provider          String
   providerReference String?
   idempotencyKey    String        @unique
@@ -609,6 +613,7 @@ model Payment {
   @@index([customerId, createdAt])
   @@index([freelancerId, createdAt])
   @@index([status, createdAt])
+  @@index([isTestMode, status, createdAt])
   @@index([provider, providerReference])
   @@map("payments")
 }

@@ -11,7 +11,7 @@ type BookingRow = {
   service: { id: string; title: string; priceCents: number; currency: string };
   customer: { id: string; email: string; name: string | null };
 };
-type PaymentRow = { id: string; bookingId: string | null; customerId: string; freelancerId: string; amountCents: number; currency: string; status: PaymentStatus; provider: string; idempotencyKey: string; createdAt: Date };
+type PaymentRow = { id: string; bookingId: string | null; customerId: string; freelancerId: string; amountCents: number; currency: string; status: PaymentStatus; provider: string; isTestMode: boolean; idempotencyKey: string; createdAt: Date };
 
 class FakePrisma {
   public bookings: BookingRow[] = [];
@@ -31,6 +31,7 @@ class FakePrisma {
         currency: data.currency,
         status: data.status,
         provider: data.provider,
+        isTestMode: data.isTestMode ?? false,
         idempotencyKey: data.idempotencyKey,
         createdAt: new Date(),
       };
@@ -76,7 +77,38 @@ void test("completed booking: creates payment from snapshot amount, then fails c
     assert.equal(p.freelancerId, "free-1");
     assert.equal(p.customerId, "cust-1");
     assert.equal(p.status, PaymentStatus.PENDING);
+    assert.equal(p.isTestMode, false, "provider none is not test-mode flagged");
   } finally { ctx.restore(); }
+});
+
+void test("Stripe test-mode provider flags created payments isTestMode=true (separation from real records)", async () => {
+  const saved = { p: process.env.PAYMENT_PROVIDER, k: process.env.STRIPE_SECRET_KEY, w: process.env.STRIPE_WEBHOOK_SECRET, s: process.env.STRIPE_SUCCESS_URL, c: process.env.STRIPE_CANCEL_URL };
+  process.env.PAYMENT_PROVIDER = "stripe";
+  process.env.STRIPE_SECRET_KEY = "sk_test_fake";
+  delete process.env.STRIPE_WEBHOOK_SECRET; // not configured -> fail closed AFTER payment creation, no network call
+  delete process.env.STRIPE_SUCCESS_URL;
+  delete process.env.STRIPE_CANCEL_URL;
+  const prisma = new FakePrisma();
+  prisma.bookings.push({
+    id: "b1", status: BookingStatus.COMPLETED, customerId: "cust-1", freelancerId: "free-1", serviceId: "svc-1",
+    priceCentsSnapshot: 5000, currencySnapshot: "BDT",
+    service: { id: "svc-1", title: "Test service", priceCents: 9999, currency: "BDT" },
+    customer: { id: "cust-1", email: "cust@example.com", name: "Cust" },
+  });
+  try {
+    const svc = new PaymentsService(prisma as any);
+    assert.equal(svc.getProviderStatus().testMode, true);
+    await assert.rejects(() => svc.initiateBookingPayment(CUSTOMER, "b1"), ServiceUnavailableException);
+    assert.equal(prisma.payments.length, 1);
+    assert.equal(prisma.payments[0].provider, "stripe");
+    assert.equal(prisma.payments[0].isTestMode, true);
+  } finally {
+    if (saved.p === undefined) delete process.env.PAYMENT_PROVIDER; else process.env.PAYMENT_PROVIDER = saved.p;
+    if (saved.k === undefined) delete process.env.STRIPE_SECRET_KEY; else process.env.STRIPE_SECRET_KEY = saved.k;
+    if (saved.w === undefined) delete process.env.STRIPE_WEBHOOK_SECRET; else process.env.STRIPE_WEBHOOK_SECRET = saved.w;
+    if (saved.s === undefined) delete process.env.STRIPE_SUCCESS_URL; else process.env.STRIPE_SUCCESS_URL = saved.s;
+    if (saved.c === undefined) delete process.env.STRIPE_CANCEL_URL; else process.env.STRIPE_CANCEL_URL = saved.c;
+  }
 });
 
 void test("legacy booking without snapshot falls back to current service price", async () => {
@@ -109,7 +141,7 @@ void test("wrong customer and non-customer roles are rejected (IDOR/role guards)
 void test("already-succeeded booking payment blocks duplicate initiation", async () => {
   const ctx = makeService();
   try {
-    ctx.prisma.payments.push({ id: "pay-done", bookingId: "b1", customerId: "cust-1", freelancerId: "free-1", amountCents: 5000, currency: "BDT", status: PaymentStatus.SUCCEEDED, provider: "stripe", idempotencyKey: "k1", createdAt: new Date() });
+    ctx.prisma.payments.push({ id: "pay-done", bookingId: "b1", customerId: "cust-1", freelancerId: "free-1", amountCents: 5000, currency: "BDT", status: PaymentStatus.SUCCEEDED, provider: "stripe", isTestMode: true, idempotencyKey: "k1", createdAt: new Date() });
     await assert.rejects(() => ctx.svc.initiateBookingPayment(CUSTOMER, "b1"), ConflictException);
     assert.equal(ctx.prisma.payments.length, 1);
   } finally { ctx.restore(); }
@@ -119,7 +151,7 @@ void test("expired booking payment is reset in place (no duplicate row, fresh ex
   const ctx = makeService();
   try {
     const oldCreatedAt = new Date(Date.now() - 31 * 60 * 1000);
-    ctx.prisma.payments.push({ id: "pay-old", bookingId: "b1", customerId: "cust-1", freelancerId: "free-1", amountCents: 5000, currency: "BDT", status: PaymentStatus.EXPIRED, provider: "stripe", idempotencyKey: "old-key", createdAt: oldCreatedAt });
+    ctx.prisma.payments.push({ id: "pay-old", bookingId: "b1", customerId: "cust-1", freelancerId: "free-1", amountCents: 5000, currency: "BDT", status: PaymentStatus.EXPIRED, provider: "stripe", isTestMode: true, idempotencyKey: "old-key", createdAt: oldCreatedAt });
     await assert.rejects(() => ctx.svc.initiateBookingPayment(CUSTOMER, "b1"), ServiceUnavailableException);
     assert.equal(ctx.prisma.payments.length, 1, "unique booking payment row is reused, not duplicated");
     const p = ctx.prisma.payments[0];

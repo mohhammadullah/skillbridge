@@ -51,9 +51,14 @@ export class StripePaymentProvider implements PaymentProvider {
 
   public isConfigured(): boolean {
     if (!this.secretKey || !this.webhookSecret || !this.successUrl || !this.cancelUrl) return false;
-    // Fail closed: never silently use a live key (staging must be test-mode).
+    // Fail closed: never silently use a live key. Live processing requires an
+    // explicit STRIPE_ALLOW_LIVE=true; test deployments use sk_test_ keys.
     if (this.secretKey.startsWith("sk_live_") && !this.allowLive) return false;
     return true;
+  }
+
+  public isTestMode(): boolean {
+    return this.secretKey.startsWith("sk_test_");
   }
 
   private getClient(): StripeCheckoutClientLike {

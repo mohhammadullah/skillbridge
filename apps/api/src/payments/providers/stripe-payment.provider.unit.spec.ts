@@ -77,6 +77,9 @@ void test("isConfigured requires test credentials and URLs; live key blocked unl
   assert.equal(new StripePaymentProvider({ ...baseEnv, STRIPE_WEBHOOK_SECRET: "" }).isConfigured(), false);
   assert.equal(new StripePaymentProvider({ ...baseEnv, STRIPE_SECRET_KEY: "sk_live_fake" }).isConfigured(), false);
   assert.equal(new StripePaymentProvider({ ...baseEnv, STRIPE_SECRET_KEY: "sk_live_fake", STRIPE_ALLOW_LIVE: "true" }).isConfigured(), true);
+  assert.equal(new StripePaymentProvider(baseEnv).isTestMode(), true, "sk_test_ key is test mode");
+  assert.equal(new StripePaymentProvider({ ...baseEnv, STRIPE_SECRET_KEY: "sk_live_fake", STRIPE_ALLOW_LIVE: "true" }).isTestMode(), false, "sk_live_ key is never test mode");
+  assert.equal(new StripePaymentProvider({}).isTestMode(), false);
 });
 
 void test("initiatePayment creates BDT Checkout Session with server-derived amount and idempotency key", async () => {

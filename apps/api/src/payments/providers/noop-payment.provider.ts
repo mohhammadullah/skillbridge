@@ -8,6 +8,10 @@ export class NoopPaymentProvider implements PaymentProvider {
     return false;
   }
 
+  public isTestMode(): boolean {
+    return false;
+  }
+
   public async initiatePayment(_input: PaymentInitiationInput): Promise<PaymentInitiationResult> {
     throw new ServiceUnavailableException("Payment provider is not configured. Set PAYMENT_PROVIDER and provider credentials.");
   }

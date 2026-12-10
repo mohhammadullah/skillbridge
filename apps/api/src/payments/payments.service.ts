@@ -106,7 +106,11 @@ export class PaymentsService {
   }
 
   public getProviderStatus() {
-    return { provider: this.provider.name, configured: this.provider.isConfigured(), platformFeeBps: getPlatformFeeBps() };
+    return { provider: this.provider.name, configured: this.provider.isConfigured(), testMode: this.provider.isTestMode?.() ?? false, platformFeeBps: getPlatformFeeBps() };
+  }
+
+  private providerIsTestMode(): boolean {
+    return this.provider.isTestMode?.() ?? false;
   }
 
   public async initiateOrderPayment(user: Pick<User, "id" | "role" | "email" | "name">, orderId: string, description?: string) {
@@ -159,6 +163,7 @@ export class PaymentsService {
             currency,
             status: PaymentStatus.PENDING,
             provider: this.provider.name,
+            isTestMode: this.providerIsTestMode(),
             idempotencyKey,
             description: description?.trim() || `Payment for order ${order.orderNumber}`,
           },
@@ -215,6 +220,7 @@ export class PaymentsService {
             currency,
             status: PaymentStatus.PENDING,
             provider: this.provider.name,
+            isTestMode: this.providerIsTestMode(),
             idempotencyKey,
             description: description?.trim() || `Payment for product order ${po.orderNumber}`,
           },
@@ -277,6 +283,7 @@ export class PaymentsService {
             currency,
             status: PaymentStatus.PENDING,
             provider: this.provider.name,
+            isTestMode: this.providerIsTestMode(),
             idempotencyKey,
             description: description?.trim() || `Payment for appointment ${appt.bookingNumber}`,
           },
@@ -299,14 +306,14 @@ export class PaymentsService {
       throw new ForbiddenException("Only customers can initiate payments");
     }
 
-    // Demo return routing: validate BEFORE any payment row is touched.
+    // Browser return routing: validate BEFORE any payment row is touched.
     let returnUrls: { successUrl: string; cancelUrl: string } | undefined;
     if (returnBaseUrl !== undefined) {
       const base = resolvePaymentReturnBaseUrl(returnBaseUrl);
       if (!base) throw new BadRequestException("Invalid payment return URL");
       returnUrls = {
-        successUrl: `${base}/demo/bookings?payment=success&bookingId=${bookingId}`,
-        cancelUrl: `${base}/demo/bookings?payment=cancelled&bookingId=${bookingId}`,
+        successUrl: `${base}/dashboard/customer/bookings?payment=success&bookingId=${bookingId}`,
+        cancelUrl: `${base}/dashboard/customer/bookings?payment=cancelled&bookingId=${bookingId}`,
       };
     }
 
@@ -343,6 +350,7 @@ export class PaymentsService {
             data: {
               status: PaymentStatus.PENDING,
               provider: this.provider.name,
+              isTestMode: this.providerIsTestMode(),
               providerReference: null,
               failureReason: null,
               paidAt: null,
@@ -366,6 +374,7 @@ export class PaymentsService {
             currency,
             status: PaymentStatus.PENDING,
             provider: this.provider.name,
+            isTestMode: this.providerIsTestMode(),
             idempotencyKey,
             description: description?.trim() || `Payment for booking ${booking.service.title}`,
           },
@@ -423,6 +432,7 @@ export class PaymentsService {
         data: {
           status: PaymentStatus.PROCESSING,
           provider: initiated.provider,
+          isTestMode: payment.isTestMode || this.providerIsTestMode(),
           providerReference: initiated.providerReference ?? payment.providerReference,
         },
         include: paymentInclude,
@@ -452,14 +462,15 @@ export class PaymentsService {
   public async getEarningsSummary(user: Pick<User, "id" | "role">) {
     if (user.role !== UserRole.FREELANCER && user.role !== UserRole.ADMIN) throw new ForbiddenException("Only freelancers can view earnings");
     const where: Prisma.FreelancerEarningWhereInput = user.role === UserRole.ADMIN ? {} : { freelancerId: user.id };
-    const [items, totals] = await Promise.all([
-      this.prisma.freelancerEarning.findMany({ where, orderBy: { createdAt: "desc" }, include: { order: { select: { id: true, orderNumber: true } } } }),
-      this.prisma.freelancerEarning.aggregate({ where, _sum: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true }, _count: true }),
+    const [items, totals, testTotals] = await Promise.all([
+      this.prisma.freelancerEarning.findMany({ where, orderBy: { createdAt: "desc" }, include: { order: { select: { id: true, orderNumber: true } }, payment: { select: { isTestMode: true } } } }),
+      this.prisma.freelancerEarning.aggregate({ where: { ...where, payment: { isTestMode: false } }, _sum: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true }, _count: true }),
+      this.prisma.freelancerEarning.aggregate({ where: { ...where, payment: { isTestMode: true } }, _sum: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true }, _count: true }),
     ]);
     const paymentIds = items.map(i => i.paymentId);
     const reversals = paymentIds.length ? await this.prisma.ledgerEntry.groupBy({ by: ["paymentId"], where: { paymentId: { in: paymentIds }, type: LedgerEntryType.ADJUSTMENT, referenceType: "EARNING_REVERSAL_FREELANCER" }, _sum: { amountCents: true }, _count: { _all: true } }) : [];
     const revMap = new Map(reversals.map(r => [r.paymentId ?? "", { reversedCents: r._sum.amountCents ?? 0, reversalCount: r._count._all }]));
-    const itemsWithReversal = items.map(i => { const r = revMap.get(i.paymentId); const reversedCents = r?.reversedCents ?? 0; return { ...i, reversedCents, reversalCount: r?.reversalCount ?? 0, reversalStatus: reversedCents <= 0 ? "NONE" : reversedCents >= i.netAmountCents ? "FULL" : "PARTIAL" }; });
+    const itemsWithReversal = items.map(i => { const r = revMap.get(i.paymentId); const reversedCents = r?.reversedCents ?? 0; return { ...i, isTestMode: i.payment?.isTestMode ?? false, reversedCents, reversalCount: r?.reversalCount ?? 0, reversalStatus: reversedCents <= 0 ? "NONE" : reversedCents >= i.netAmountCents ? "FULL" : "PARTIAL" }; });
     return {
       items: itemsWithReversal,
       totals: {
@@ -467,6 +478,12 @@ export class PaymentsService {
         grossAmountCents: totals._sum.grossAmountCents ?? 0,
         platformFeeCents: totals._sum.platformFeeCents ?? 0,
         netAmountCents: totals._sum.netAmountCents ?? 0,
+      },
+      testModeTotals: {
+        count: testTotals._count,
+        grossAmountCents: testTotals._sum.grossAmountCents ?? 0,
+        platformFeeCents: testTotals._sum.platformFeeCents ?? 0,
+        netAmountCents: testTotals._sum.netAmountCents ?? 0,
       },
       platformFeeBps: getPlatformFeeBps(),
     };
@@ -477,16 +494,17 @@ export class PaymentsService {
     const take = Math.min(100, Math.max(1, Math.floor(pageSize)));
     const skip = (Math.max(1, Math.floor(page)) - 1) * take;
     const where: Prisma.SellerEarningWhereInput = user.role === UserRole.ADMIN ? {} : { sellerId: user.id };
-    const [items, total, totals] = await Promise.all([
-      this.prisma.sellerEarning.findMany({ where, orderBy: { createdAt: "desc" }, skip, take, include: { productOrder: { select: { id: true, orderNumber: true, status: true } } } }),
+    const [items, total, totals, testTotals] = await Promise.all([
+      this.prisma.sellerEarning.findMany({ where, orderBy: { createdAt: "desc" }, skip, take, include: { productOrder: { select: { id: true, orderNumber: true, status: true } }, payment: { select: { isTestMode: true } } } }),
       this.prisma.sellerEarning.count({ where }),
-      this.prisma.sellerEarning.aggregate({ where, _sum: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true } }),
+      this.prisma.sellerEarning.aggregate({ where: { ...where, payment: { isTestMode: false } }, _sum: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true } }),
+      this.prisma.sellerEarning.aggregate({ where: { ...where, payment: { isTestMode: true } }, _sum: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true } }),
     ]);
     const paymentIds = items.map(i => i.paymentId);
     const reversals = paymentIds.length ? await this.prisma.ledgerEntry.groupBy({ by: ["paymentId"], where: { paymentId: { in: paymentIds }, type: LedgerEntryType.ADJUSTMENT, referenceType: "EARNING_REVERSAL_SELLER" }, _sum: { amountCents: true }, _count: { _all: true } }) : [];
     const revMap = new Map(reversals.map(r => [r.paymentId ?? "", { reversedCents: r._sum.amountCents ?? 0, reversalCount: r._count._all }]));
-    const itemsWithReversal = items.map(i => { const r = revMap.get(i.paymentId); const reversedCents = r?.reversedCents ?? 0; return { ...i, reversedCents, reversalCount: r?.reversalCount ?? 0, reversalStatus: reversedCents <= 0 ? "NONE" : reversedCents >= i.netAmountCents ? "FULL" : "PARTIAL" }; });
-    return { items: itemsWithReversal, total, page: Math.max(1, Math.floor(page)), pageSize: take, totals: { grossAmountCents: totals._sum.grossAmountCents ?? 0, platformFeeCents: totals._sum.platformFeeCents ?? 0, netAmountCents: totals._sum.netAmountCents ?? 0 } };
+    const itemsWithReversal = items.map(i => { const r = revMap.get(i.paymentId); const reversedCents = r?.reversedCents ?? 0; return { ...i, isTestMode: i.payment?.isTestMode ?? false, reversedCents, reversalCount: r?.reversalCount ?? 0, reversalStatus: reversedCents <= 0 ? "NONE" : reversedCents >= i.netAmountCents ? "FULL" : "PARTIAL" }; });
+    return { items: itemsWithReversal, total, page: Math.max(1, Math.floor(page)), pageSize: take, totals: { grossAmountCents: totals._sum.grossAmountCents ?? 0, platformFeeCents: totals._sum.platformFeeCents ?? 0, netAmountCents: totals._sum.netAmountCents ?? 0 }, testModeTotals: { grossAmountCents: testTotals._sum.grossAmountCents ?? 0, platformFeeCents: testTotals._sum.platformFeeCents ?? 0, netAmountCents: testTotals._sum.netAmountCents ?? 0 } };
   }
 
   public async getProviderEarnings(user: Pick<User, "id" | "role">, page = 1, pageSize = 20) {
@@ -494,16 +512,17 @@ export class PaymentsService {
     const take = Math.min(100, Math.max(1, Math.floor(pageSize)));
     const skip = (Math.max(1, Math.floor(page)) - 1) * take;
     const where: Prisma.AppointmentProviderEarningWhereInput = user.role === UserRole.ADMIN ? {} : { providerUserId: user.id };
-    const [items, total, totals] = await Promise.all([
-      this.prisma.appointmentProviderEarning.findMany({ where, orderBy: { createdAt: "desc" }, skip, take, include: { appointmentBooking: { select: { id: true, bookingNumber: true, status: true } } } }),
+    const [items, total, totals, testTotals] = await Promise.all([
+      this.prisma.appointmentProviderEarning.findMany({ where, orderBy: { createdAt: "desc" }, skip, take, include: { appointmentBooking: { select: { id: true, bookingNumber: true, status: true } }, payment: { select: { isTestMode: true } } } }),
       this.prisma.appointmentProviderEarning.count({ where }),
-      this.prisma.appointmentProviderEarning.aggregate({ where, _sum: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true } }),
+      this.prisma.appointmentProviderEarning.aggregate({ where: { ...where, payment: { isTestMode: false } }, _sum: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true } }),
+      this.prisma.appointmentProviderEarning.aggregate({ where: { ...where, payment: { isTestMode: true } }, _sum: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true } }),
     ]);
     const paymentIds = items.map(i => i.paymentId);
     const reversals = paymentIds.length ? await this.prisma.ledgerEntry.groupBy({ by: ["paymentId"], where: { paymentId: { in: paymentIds }, type: LedgerEntryType.ADJUSTMENT, referenceType: "EARNING_REVERSAL_APPOINTMENT_PROVIDER" }, _sum: { amountCents: true }, _count: { _all: true } }) : [];
     const revMap = new Map(reversals.map(r => [r.paymentId ?? "", { reversedCents: r._sum.amountCents ?? 0, reversalCount: r._count._all }]));
-    const itemsWithReversal = items.map(i => { const r = revMap.get(i.paymentId); const reversedCents = r?.reversedCents ?? 0; return { ...i, reversedCents, reversalCount: r?.reversalCount ?? 0, reversalStatus: reversedCents <= 0 ? "NONE" : reversedCents >= i.netAmountCents ? "FULL" : "PARTIAL" }; });
-    return { items: itemsWithReversal, total, page: Math.max(1, Math.floor(page)), pageSize: take, totals: { grossAmountCents: totals._sum.grossAmountCents ?? 0, platformFeeCents: totals._sum.platformFeeCents ?? 0, netAmountCents: totals._sum.netAmountCents ?? 0 } };
+    const itemsWithReversal = items.map(i => { const r = revMap.get(i.paymentId); const reversedCents = r?.reversedCents ?? 0; return { ...i, isTestMode: i.payment?.isTestMode ?? false, reversedCents, reversalCount: r?.reversalCount ?? 0, reversalStatus: reversedCents <= 0 ? "NONE" : reversedCents >= i.netAmountCents ? "FULL" : "PARTIAL" }; });
+    return { items: itemsWithReversal, total, page: Math.max(1, Math.floor(page)), pageSize: take, totals: { grossAmountCents: totals._sum.grossAmountCents ?? 0, platformFeeCents: totals._sum.platformFeeCents ?? 0, netAmountCents: totals._sum.netAmountCents ?? 0 }, testModeTotals: { grossAmountCents: testTotals._sum.grossAmountCents ?? 0, platformFeeCents: testTotals._sum.platformFeeCents ?? 0, netAmountCents: testTotals._sum.netAmountCents ?? 0 } };
   }
 
   public async adminListPayments(user: Pick<User, "id" | "role">, q: { status?: string; source?: string; provider?: string; search?: string; from?: string; to?: string; page?: number; pageSize?: number }) {
@@ -545,29 +564,46 @@ export class PaymentsService {
 
   public async getAdminSummary(user: Pick<User, "id" | "role">) {
     if (user.role !== UserRole.ADMIN) throw new ForbiddenException("Admin access required");
-    const [payments, refunds, earnings, sellerEarnings, providerEarnings, payouts, reversals] = await Promise.all([
-      this.prisma.payment.groupBy({ by: ["status"], _count: { _all: true }, _sum: { amountCents: true } }),
-      this.prisma.refund.groupBy({ by: ["status"], _count: { _all: true }, _sum: { amountCents: true } }),
-      this.prisma.freelancerEarning.aggregate({ _sum: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true }, _count: true }),
-      this.prisma.sellerEarning.aggregate({ _sum: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true }, _count: true }),
-      this.prisma.appointmentProviderEarning.aggregate({ _sum: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true }, _count: true }),
+    const [payments, testPayments, refunds, testRefunds, earnings, sellerEarnings, providerEarnings, testEarnings, testSellerEarnings, testProviderEarnings, payouts, reversals, testReversals] = await Promise.all([
+      this.prisma.payment.groupBy({ by: ["status"], where: { isTestMode: false }, _count: { _all: true }, _sum: { amountCents: true } }),
+      this.prisma.payment.groupBy({ by: ["status"], where: { isTestMode: true }, _count: { _all: true }, _sum: { amountCents: true } }),
+      this.prisma.refund.groupBy({ by: ["status"], where: { payment: { isTestMode: false } }, _count: { _all: true }, _sum: { amountCents: true } }),
+      this.prisma.refund.groupBy({ by: ["status"], where: { payment: { isTestMode: true } }, _count: { _all: true }, _sum: { amountCents: true } }),
+      this.prisma.freelancerEarning.aggregate({ where: { payment: { isTestMode: false } }, _sum: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true }, _count: true }),
+      this.prisma.sellerEarning.aggregate({ where: { payment: { isTestMode: false } }, _sum: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true }, _count: true }),
+      this.prisma.appointmentProviderEarning.aggregate({ where: { payment: { isTestMode: false } }, _sum: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true }, _count: true }),
+      this.prisma.freelancerEarning.aggregate({ where: { payment: { isTestMode: true } }, _sum: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true }, _count: true }),
+      this.prisma.sellerEarning.aggregate({ where: { payment: { isTestMode: true } }, _sum: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true }, _count: true }),
+      this.prisma.appointmentProviderEarning.aggregate({ where: { payment: { isTestMode: true } }, _sum: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true }, _count: true }),
       this.prisma.payout.groupBy({ by: ["status"], _count: { _all: true }, _sum: { amountCents: true } }),
-      this.prisma.ledgerEntry.groupBy({ by: ["referenceType"], where: { type: LedgerEntryType.ADJUSTMENT, referenceType: { in: ["EARNING_REVERSAL_FREELANCER","EARNING_REVERSAL_SELLER","EARNING_REVERSAL_APPOINTMENT_PROVIDER"] } }, _sum: { amountCents: true }, _count: { _all: true } }),
+      this.prisma.ledgerEntry.groupBy({ by: ["referenceType"], where: { type: LedgerEntryType.ADJUSTMENT, payment: { isTestMode: false }, referenceType: { in: ["EARNING_REVERSAL_FREELANCER","EARNING_REVERSAL_SELLER","EARNING_REVERSAL_APPOINTMENT_PROVIDER"] } }, _sum: { amountCents: true }, _count: { _all: true } }),
+      this.prisma.ledgerEntry.groupBy({ by: ["referenceType"], where: { type: LedgerEntryType.ADJUSTMENT, payment: { isTestMode: true }, referenceType: { in: ["EARNING_REVERSAL_FREELANCER","EARNING_REVERSAL_SELLER","EARNING_REVERSAL_APPOINTMENT_PROVIDER"] } }, _sum: { amountCents: true }, _count: { _all: true } }),
     ]);
     const revMap = new Map(reversals.map(r => [r.referenceType, r._sum.amountCents ?? 0]));
+    const testRevMap = new Map(testReversals.map(r => [r.referenceType, r._sum.amountCents ?? 0]));
     const payoutSum = (statuses: PayoutStatus[]) => payouts.filter(p => statuses.includes(p.status as PayoutStatus)).reduce((s,p) => s + (p._sum.amountCents ?? 0), 0);
     return {
       provider: this.getProviderStatus(),
       payments,
+      testPayments,
       refunds,
+      testRefunds,
       earnings,
       sellerEarnings,
       providerEarnings,
+      testEarnings,
+      testSellerEarnings,
+      testProviderEarnings,
       payouts,
       earningReversals: {
         freelancerReversedCents: revMap.get("EARNING_REVERSAL_FREELANCER") ?? 0,
         sellerReversedCents: revMap.get("EARNING_REVERSAL_SELLER") ?? 0,
         appointmentProviderReversedCents: revMap.get("EARNING_REVERSAL_APPOINTMENT_PROVIDER") ?? 0,
+      },
+      testEarningReversals: {
+        freelancerReversedCents: testRevMap.get("EARNING_REVERSAL_FREELANCER") ?? 0,
+        sellerReversedCents: testRevMap.get("EARNING_REVERSAL_SELLER") ?? 0,
+        appointmentProviderReversedCents: testRevMap.get("EARNING_REVERSAL_APPOINTMENT_PROVIDER") ?? 0,
       },
       payoutLiabilities: {
         // Outstanding = money still potentially owed/blocked for payout processing (REQUESTED+APPROVED+PROCESSING). PAID reported separately. FAILED/REJECTED/CANCELLED excluded.
@@ -1149,10 +1185,10 @@ export class PaymentsService {
 
       const reserveStatuses = [PayoutStatus.REQUESTED, PayoutStatus.APPROVED, PayoutStatus.PROCESSING, PayoutStatus.PAID] as const;
       let allEarned = 0;
-      if (recipientType === "FREELANCER") { const a = await tx.freelancerEarning.aggregate({ where: { freelancerId: payment.freelancerId, currency: payment.currency }, _sum: { netAmountCents: true } }); allEarned = a._sum.netAmountCents ?? 0; }
-      else if (recipientType === "SELLER") { const a = await tx.sellerEarning.aggregate({ where: { sellerId: payment.freelancerId, currency: payment.currency }, _sum: { netAmountCents: true } }); allEarned = a._sum.netAmountCents ?? 0; }
-      else { const a = await tx.appointmentProviderEarning.aggregate({ where: { providerUserId: payment.freelancerId, currency: payment.currency }, _sum: { netAmountCents: true } }); allEarned = a._sum.netAmountCents ?? 0; }
-      const allReversals = await tx.ledgerEntry.aggregate({ where: { freelancerId: payment.freelancerId, currency: payment.currency, type: LedgerEntryType.ADJUSTMENT, referenceType: reversalRefType }, _sum: { amountCents: true } });
+      if (recipientType === "FREELANCER") { const a = await tx.freelancerEarning.aggregate({ where: { freelancerId: payment.freelancerId, currency: payment.currency, payment: { isTestMode: payment.isTestMode } }, _sum: { netAmountCents: true } }); allEarned = a._sum.netAmountCents ?? 0; }
+      else if (recipientType === "SELLER") { const a = await tx.sellerEarning.aggregate({ where: { sellerId: payment.freelancerId, currency: payment.currency, payment: { isTestMode: payment.isTestMode } }, _sum: { netAmountCents: true } }); allEarned = a._sum.netAmountCents ?? 0; }
+      else { const a = await tx.appointmentProviderEarning.aggregate({ where: { providerUserId: payment.freelancerId, currency: payment.currency, payment: { isTestMode: payment.isTestMode } }, _sum: { netAmountCents: true } }); allEarned = a._sum.netAmountCents ?? 0; }
+      const allReversals = await tx.ledgerEntry.aggregate({ where: { freelancerId: payment.freelancerId, currency: payment.currency, payment: { isTestMode: payment.isTestMode }, type: LedgerEntryType.ADJUSTMENT, referenceType: reversalRefType }, _sum: { amountCents: true } });
       const allReserved = await tx.payout.aggregate({ where: { freelancerId: payment.freelancerId, recipientType: recipientType as PayoutRecipientType, currency: payment.currency, status: { in: [...reserveStatuses] } }, _sum: { amountCents: true } });
       const availableBefore = allEarned - (allReversals._sum.amountCents ?? 0) - (allReserved._sum.amountCents ?? 0);
       if (availableBefore - reversalCents < 0) {
@@ -1366,10 +1402,10 @@ export class PaymentsService {
       const reserveStatuses = [PayoutStatus.REQUESTED, PayoutStatus.APPROVED, PayoutStatus.PROCESSING, PayoutStatus.PAID] as const;
       // compute total earned from all earnings for this payee/type
       let allEarned = 0;
-      if (recipientType === "FREELANCER") { const a = await tx.freelancerEarning.aggregate({ where: { freelancerId: payment.freelancerId, currency: payment.currency }, _sum: { netAmountCents: true } }); allEarned = a._sum.netAmountCents ?? 0; }
-      else if (recipientType === "SELLER") { const a = await tx.sellerEarning.aggregate({ where: { sellerId: payment.freelancerId, currency: payment.currency }, _sum: { netAmountCents: true } }); allEarned = a._sum.netAmountCents ?? 0; }
-      else { const a = await tx.appointmentProviderEarning.aggregate({ where: { providerUserId: payment.freelancerId, currency: payment.currency }, _sum: { netAmountCents: true } }); allEarned = a._sum.netAmountCents ?? 0; }
-      const allReversals = await tx.ledgerEntry.aggregate({ where: { freelancerId: payment.freelancerId, currency: payment.currency, type: LedgerEntryType.ADJUSTMENT, referenceType: reversalRefType }, _sum: { amountCents: true } });
+      if (recipientType === "FREELANCER") { const a = await tx.freelancerEarning.aggregate({ where: { freelancerId: payment.freelancerId, currency: payment.currency, payment: { isTestMode: payment.isTestMode } }, _sum: { netAmountCents: true } }); allEarned = a._sum.netAmountCents ?? 0; }
+      else if (recipientType === "SELLER") { const a = await tx.sellerEarning.aggregate({ where: { sellerId: payment.freelancerId, currency: payment.currency, payment: { isTestMode: payment.isTestMode } }, _sum: { netAmountCents: true } }); allEarned = a._sum.netAmountCents ?? 0; }
+      else { const a = await tx.appointmentProviderEarning.aggregate({ where: { providerUserId: payment.freelancerId, currency: payment.currency, payment: { isTestMode: payment.isTestMode } }, _sum: { netAmountCents: true } }); allEarned = a._sum.netAmountCents ?? 0; }
+      const allReversals = await tx.ledgerEntry.aggregate({ where: { freelancerId: payment.freelancerId, currency: payment.currency, payment: { isTestMode: payment.isTestMode }, type: LedgerEntryType.ADJUSTMENT, referenceType: reversalRefType }, _sum: { amountCents: true } });
       const allReserved = await tx.payout.aggregate({ where: { freelancerId: payment.freelancerId, recipientType: recipientType as PayoutRecipientType, currency: payment.currency, status: { in: [...reserveStatuses] } }, _sum: { amountCents: true } });
       const availableBefore = allEarned - (allReversals._sum.amountCents ?? 0) - (allReserved._sum.amountCents ?? 0);
       if (availableBefore - reversalCents < 0) {
