@@ -9,7 +9,12 @@ import { Input } from "@/components/ui/input";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 
-type Biz={id:string;name:string;description:string;phone:string|null;publicEmail:string|null;websiteUrl:string|null;addressLine1:string;district:string|null;area:string|null;isVerified:boolean;category:{name:string}|null;sellerProfile?:{products:{id:string;title:string;priceCents:number;currency:string}[]}|null;appointmentProviderProfile?:{services:{id:string;title:string;durationMin:number;priceMinor:number;currency:string}[]}|null};
+type BizHour={dayOfWeek:number;openTime:string;closeTime:string;isClosed:boolean};
+type BizOverride={id:string;date:string;isClosed:boolean;openTime:string|null;closeTime:string|null;reason:string|null};
+type Biz={id:string;name:string;description:string;phone:string|null;publicEmail:string|null;websiteUrl:string|null;addressLine1:string;district:string|null;area:string|null;isVerified:boolean;logoUrl:string|null;coverImageUrl:string|null;timezone:string;hours:BizHour[];overrides:BizOverride[];category:{name:string}|null;sellerProfile?:{products:{id:string;title:string;priceCents:number;currency:string}[]}|null;appointmentProviderProfile?:{services:{id:string;title:string;durationMin:number;priceMinor:number;currency:string}[]}|null};
+
+const DAY_NAMES=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+function todayInTz(tz:string){ try{ return new Intl.DateTimeFormat("en-CA",{timeZone:tz,year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()); }catch{ return new Date().toISOString().slice(0,10); } }
 
 function money(minor:number,currency:string){ try { return new Intl.NumberFormat("en-BD",{style:"currency",currency,maximumFractionDigits:2}).format(minor/100); } catch { return `${currency} ${(minor/100).toFixed(2)}`; } }
 
@@ -29,9 +34,14 @@ export default function LocalBusinessDetail(){
       {!loading && err && !b ? <Card><CardContent className="space-y-4 py-10 text-center"><p className="text-lg font-semibold text-navy">Business unavailable</p><p className="text-sm text-muted-foreground">{err}</p><div><Button variant="outline" asChild><Link href="/local">Back to local businesses</Link></Button></div></CardContent></Card> : null}
       {!loading && b ? <>
         {err ? <Alert variant="destructive">{err}</Alert> : null}
+        {b.coverImageUrl ? <Card className="overflow-hidden"><CardContent className="p-0"><img src={b.coverImageUrl} alt="" className="max-h-64 w-full object-cover" /></CardContent></Card> : null}
         <Card><CardContent className="p-6 space-y-3">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Local Business</p>
-          <div className="flex flex-wrap items-center gap-2"><h1 className="text-3xl font-bold tracking-tight text-navy sm:text-4xl">{b.name}</h1>{b.isVerified?<span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">Verified</span>:null}</div>
+          <div className="flex flex-wrap items-center gap-3">
+            {b.logoUrl ? <img src={b.logoUrl} alt="" className="h-14 w-14 rounded-xl border border-border object-contain" /> : null}
+            <h1 className="text-3xl font-bold tracking-tight text-navy sm:text-4xl">{b.name}</h1>
+            {b.isVerified?<span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">Verified</span>:null}
+          </div>
           <p className="text-sm text-muted-foreground">{b.category?.name ?? 'Business'} · {[b.area,b.district].filter(Boolean).join(', ') || 'Location not specified'}</p>
           <p className="text-sm leading-7 text-muted-foreground whitespace-pre-line">{b.description}</p>
           <div className="grid gap-2 text-sm text-foreground sm:grid-cols-2">
@@ -41,6 +51,8 @@ export default function LocalBusinessDetail(){
             {b.websiteUrl?<p><span className="text-muted-foreground">Website:</span> <a className="text-electric-blue hover:underline" href={b.websiteUrl} target="_blank" rel="noreferrer">{b.websiteUrl}</a></p>:null}
           </div>
         </CardContent></Card>
+
+        {b.hours?.length ? <Card><CardContent className="p-6 space-y-3"><h2 className="text-lg font-semibold text-navy">Opening hours</h2><div className="grid gap-1.5 text-sm sm:grid-cols-2">{DAY_NAMES.map((name,day)=>{ const rule=b.hours.find(h=>h.dayOfWeek===day); return <p key={day} className="flex justify-between rounded-lg border border-border px-3 py-2"><span className="font-medium text-navy">{name}</span><span className="text-muted-foreground">{!rule ? "Hours not set" : rule.isClosed ? "Closed" : `${rule.openTime} – ${rule.closeTime}`}</span></p>; })}</div>{b.overrides?.filter(o=>o.date.slice(0,10)>=todayInTz(b.timezone)).length ? <div className="space-y-1.5 border-t border-border pt-3"><p className="text-sm font-medium text-navy">Upcoming exceptions</p>{b.overrides.filter(o=>o.date.slice(0,10)>=todayInTz(b.timezone)).slice(0,5).map(o=><p key={o.id} className="text-sm text-muted-foreground">{o.date.slice(0,10)} — {o.isClosed ? "Closed" : `Open ${o.openTime} – ${o.closeTime}`}{o.reason ? ` · ${o.reason}` : ""}</p>)}</div> : null}<p className="text-xs text-muted-foreground">Times in {b.timezone}.</p></CardContent></Card> : null}
 
         {b.sellerProfile?.products?.length ? <Card><CardContent className="p-6 space-y-3"><h2 className="text-lg font-semibold text-navy">Products</h2><div className="grid gap-3 sm:grid-cols-2">{b.sellerProfile.products.map(p=><div key={p.id} className="rounded-xl border p-4"><p className="font-medium text-navy">{p.title}</p><p className="mt-1 text-sm text-muted-foreground">{money(p.priceCents,p.currency)}</p></div>)}</div></CardContent></Card> : null}
         {b.appointmentProviderProfile?.services?.length ? <Card><CardContent className="p-6 space-y-3"><h2 className="text-lg font-semibold text-navy">Appointment services</h2><div className="grid gap-3 sm:grid-cols-2">{b.appointmentProviderProfile.services.map(s=><div key={s.id} className="rounded-xl border p-4"><p className="font-medium text-navy">{s.title}</p><p className="mt-1 text-sm text-muted-foreground">{s.durationMin} min · {money(s.priceMinor,s.currency)}</p></div>)}</div></CardContent></Card> : null}

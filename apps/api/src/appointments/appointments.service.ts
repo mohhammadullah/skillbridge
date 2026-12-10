@@ -123,7 +123,13 @@ export class AppointmentsService {
     if (dto.isAvailable && (!dto.startTime || !dto.endTime)) throw new BadRequestException("startTime/endTime required for available override");
     if (dto.startTime && dto.endTime && parseHHMM(dto.startTime) >= parseHHMM(dto.endTime)) throw new BadRequestException("startTime must be before endTime");
     const date = new Date(`${dto.date}T00:00:00.000Z`);
-    return this.prisma.appointmentAvailabilityOverride.create({ data: { providerProfileId: profile.id, date, isAvailable: dto.isAvailable, startTime: dto.startTime ?? null, endTime: dto.endTime ?? null, reason: dto.reason?.trim() || null } });
+    // One override per date: replacing keeps slot generation deterministic
+    // (there is no unique constraint, and findFirst would otherwise pick an
+    // arbitrary row when duplicates exist).
+    return this.prisma.$transaction(async (tx) => {
+      await tx.appointmentAvailabilityOverride.deleteMany({ where: { providerProfileId: profile.id, date } });
+      return tx.appointmentAvailabilityOverride.create({ data: { providerProfileId: profile.id, date, isAvailable: dto.isAvailable, startTime: dto.startTime ?? null, endTime: dto.endTime ?? null, reason: dto.reason?.trim() || null } });
+    });
   }
   public async removeOverride(user: Pick<User, "id">, id: string) {
     const profile = await this.getMyProvider(user);
@@ -153,6 +159,8 @@ export class AppointmentsService {
     const profile = svc.providerProfile;
     const tz = profile.timezone;
     const [year, month, day] = dateStr.split("-").map(Number);
+    const probe = new Date(Date.UTC(year, month - 1, day));
+    if (probe.getUTCFullYear() !== year || probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== day) throw new BadRequestException("Invalid date");
     const now = new Date();
     const nowParts = partsInTz(now, tz);
     const todayStr = `${nowParts.year}-${pad(nowParts.month)}-${pad(nowParts.day)}`;
@@ -200,7 +208,10 @@ export class AppointmentsService {
         slots.push({ startAt: startAt.toISOString(), endAt: endAt.toISOString(), label: `${minutesToHHMM(m)} - ${minutesToHHMM(m + duration)}` });
       }
     }
-    return { serviceId, date: dateStr, timezone: tz, slots };
+    // Overlapping weekly rules can generate the same slot twice; dedupe.
+    const seen = new Set<string>();
+    const uniqueSlots = slots.filter((s) => (seen.has(s.startAt) ? false : (seen.add(s.startAt), true)));
+    return { serviceId, date: dateStr, timezone: tz, slots: uniqueSlots };
   }
 
   public async book(user: Pick<User, "id">, dto: { serviceId:string; startAt:string; mode?: AppointmentMode; customerNotes?:string; idempotencyKey?:string }) {
@@ -326,6 +337,19 @@ export class AppointmentsService {
     // the other party must accept
     if (appt.rescheduleRequestedByUserId === user.id) throw new ForbiddenException("Requester cannot accept their own reschedule");
     if (appt.customerId !== user.id && appt.providerUserId !== user.id) throw new ForbiddenException("Access denied");
+    // Revalidate against current availability: a block/override added after
+    // the request must not be silently accepted into.
+    const requestedStart = appt.rescheduleRequestedStartAt;
+    const local = partsInTz(requestedStart, appt.timezoneSnapshot);
+    const dateStr = `${local.year}-${pad(local.month)}-${pad(local.day)}`;
+    let avail: Awaited<ReturnType<AppointmentsService["getAvailableSlots"]>>;
+    try {
+      avail = await this.getAvailableSlots(appt.serviceId, dateStr);
+    } catch (e: unknown) {
+      if (e instanceof NotFoundException) throw new ConflictException("Requested reschedule slot is no longer available");
+      throw e;
+    }
+    if (!avail.slots.some((s) => s.startAt === requestedStart.toISOString())) throw new ConflictException("Requested reschedule slot is no longer available");
     return this.prisma.$transaction(async (tx) => {
       const conflict = await tx.appointmentBooking.findFirst({ where: { id: { not: appt.id }, providerUserId: appt.providerUserId, status: { in: [AppointmentBookingStatus.PENDING, AppointmentBookingStatus.CONFIRMED, AppointmentBookingStatus.RESCHEDULE_REQUESTED] }, startAt: { lt: appt.rescheduleRequestedEndAt! }, endAt: { gt: appt.rescheduleRequestedStartAt! } }, select: { id: true } });
       if (conflict) throw new ConflictException("Requested reschedule slot is no longer available");

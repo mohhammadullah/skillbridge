@@ -1,11 +1,13 @@
 import { ValidationPipe } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { NestFactory } from "@nestjs/core";
+import type { NestExpressApplication } from "@nestjs/platform-express";
+import { resolve } from "node:path";
 import { AppModule } from "./app.module";
 import { configureSwagger } from "./config/swagger.config";
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule, { rawBody: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
   const config = app.get(ConfigService);
 
   const port = config.get<number>("PORT", 3001);
@@ -13,6 +15,14 @@ async function bootstrap(): Promise<void> {
   app.enableCors({ origin: corsOrigin.split(",").map((origin) => origin.trim()) });
 
   app.setGlobalPrefix("api", { exclude: ["health"] });
+
+  // Local image storage: uploaded files are served read-only under /uploads.
+  // Only active when STORAGE_PROVIDER=local; S3 mode needs no static serving.
+  const storageProvider = (config.get<string>("STORAGE_PROVIDER") ?? "").trim().toLowerCase();
+  if (storageProvider === "local") {
+    const uploadDir = resolve((config.get<string>("UPLOAD_DIR") ?? "").trim() || "uploads");
+    app.useStaticAssets(uploadDir, { prefix: "/uploads/", index: false });
+  }
 
   app.useGlobalPipes(
     new ValidationPipe({

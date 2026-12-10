@@ -1,6 +1,5 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { LocalBusinessStatus, NotificationType, Prisma, UserRole } from "@skillbridge/prisma";
-import type { LocalBusinessInquiryStatus } from "@skillbridge/prisma";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { LocalBusinessInquiryStatus, LocalBusinessStatus, NotificationType, Prisma, UserRole } from "@skillbridge/prisma";
 import type { User } from "@skillbridge/prisma";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { PrismaService } from "../prisma/prisma.service";
@@ -14,6 +13,20 @@ const businessInclude = {
   sellerProfile: { select: { id: true, displayName: true, slug: true } },
   appointmentProviderProfile: { select: { id: true, displayName: true, slug: true } },
 } satisfies Prisma.LocalBusinessInclude;
+
+export const INQUIRY_TRANSITIONS: Record<LocalBusinessInquiryStatus, LocalBusinessInquiryStatus[]> = {
+  [LocalBusinessInquiryStatus.OPEN]: [LocalBusinessInquiryStatus.RESPONDED, LocalBusinessInquiryStatus.CLOSED, LocalBusinessInquiryStatus.SPAM],
+  [LocalBusinessInquiryStatus.RESPONDED]: [LocalBusinessInquiryStatus.OPEN, LocalBusinessInquiryStatus.CLOSED, LocalBusinessInquiryStatus.SPAM],
+  [LocalBusinessInquiryStatus.CLOSED]: [LocalBusinessInquiryStatus.OPEN],
+  [LocalBusinessInquiryStatus.SPAM]: [],
+};
+
+export function assertInquiryTransition(from: LocalBusinessInquiryStatus, to: LocalBusinessInquiryStatus) {
+  if (from === to) return; // note-only updates stay allowed in any state
+  if (!INQUIRY_TRANSITIONS[from]?.includes(to)) {
+    throw new ConflictException(`Cannot move inquiry from ${from} to ${to}`);
+  }
+}
 
 function slugify(v: string) { return v.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 70) || "business"; }
 function assertTimezone(tz: string) { try { Intl.DateTimeFormat("en-US", { timeZone: tz }).format(new Date()); } catch { throw new BadRequestException("Invalid timezone"); } }
@@ -111,23 +124,54 @@ export class LocalMarketplaceService {
     return { items, total, page, limit };
   }
 
-  // Hours
-  public async upsertHours(user: Pick<User, "id">, rules: Array<{ dayOfWeek: number; openTime: string; closeTime: string; isClosed?: boolean }>) {
-    const b = await this.prisma.localBusiness.findFirst({ where: { ownerId: user.id } });
+  // Hours. Id-scoped variants resolve the exact business (owner-only);
+  // the legacy /me variants keep resolving the owner's first business.
+  private async resolveHoursBusiness(userId: string, businessId?: string) {
+    if (businessId) return this.requireOwnedBusiness(userId, businessId);
+    const b = await this.prisma.localBusiness.findFirst({ where: { ownerId: userId } });
     if (!b) throw new NotFoundException("Business not found");
-    for (const r of rules) { if (!r.isClosed && (!r.openTime || !r.closeTime)) throw new BadRequestException("open/close required"); if (!r.isClosed && r.openTime === r.closeTime) throw new BadRequestException("openTime and closeTime cannot be the same"); }
+    return b;
+  }
+
+  public async getHours(user: Pick<User, "id">, businessId: string) {
+    const b = await this.requireOwnedBusiness(user.id, businessId);
+    const [hours, overrides] = await Promise.all([
+      this.prisma.localBusinessHour.findMany({ where: { businessId: b.id }, orderBy: [{ dayOfWeek: "asc" }, { openTime: "asc" }] }),
+      this.prisma.localBusinessHourOverride.findMany({ where: { businessId: b.id }, orderBy: { date: "asc" } }),
+    ]);
+    return { businessId: b.id, hours, overrides };
+  }
+
+  public async upsertHours(user: Pick<User, "id">, rules: Array<{ dayOfWeek: number; openTime: string; closeTime: string; isClosed?: boolean }>, businessId?: string) {
+    const b = await this.resolveHoursBusiness(user.id, businessId);
+    const seenDays = new Set<number>();
+    for (const r of rules) {
+      if (seenDays.has(r.dayOfWeek)) throw new BadRequestException("Only one rule per day of week is allowed");
+      seenDays.add(r.dayOfWeek);
+      if (!r.isClosed && (!r.openTime || !r.closeTime)) throw new BadRequestException("open/close required");
+      if (!r.isClosed && r.openTime === r.closeTime) throw new BadRequestException("openTime and closeTime cannot be the same");
+      if (!r.isClosed && r.openTime > r.closeTime) throw new BadRequestException("openTime must be before closeTime");
+    }
     return this.prisma.$transaction(async (tx) => {
       await tx.localBusinessHour.deleteMany({ where: { businessId: b.id } });
       if (rules.length) await tx.localBusinessHour.createMany({ data: rules.map(r => ({ businessId: b.id, dayOfWeek: r.dayOfWeek, openTime: r.openTime, closeTime: r.closeTime, isClosed: r.isClosed ?? false })) });
       return tx.localBusinessHour.findMany({ where: { businessId: b.id }, orderBy: [{ dayOfWeek: "asc" }, { openTime: "asc" }] });
     });
   }
-  public async addHourOverride(user: Pick<User, "id">, dto: { date: string; isClosed: boolean; openTime?: string; closeTime?: string; reason?: string }) {
-    const b = await this.prisma.localBusiness.findFirst({ where: { ownerId: user.id } }); if (!b) throw new NotFoundException("Business not found");
-    return this.prisma.localBusinessHourOverride.create({ data: { businessId: b.id, date: new Date(`${dto.date}T00:00:00.000Z`), isClosed: dto.isClosed, openTime: dto.openTime ?? null, closeTime: dto.closeTime ?? null, reason: dto.reason?.trim() || null } });
+  public async addHourOverride(user: Pick<User, "id">, dto: { date: string; isClosed: boolean; openTime?: string; closeTime?: string; reason?: string }, businessId?: string) {
+    const b = await this.resolveHoursBusiness(user.id, businessId);
+    if (!dto.isClosed && (!dto.openTime || !dto.closeTime)) throw new BadRequestException("openTime/closeTime required for open overrides");
+    if (!dto.isClosed && dto.openTime && dto.closeTime && dto.openTime >= dto.closeTime) throw new BadRequestException("openTime must be before closeTime");
+    const date = new Date(`${dto.date}T00:00:00.000Z`);
+    if (Number.isNaN(date.getTime())) throw new BadRequestException("Invalid date");
+    // One override per date (replace semantics keep the public page unambiguous).
+    return this.prisma.$transaction(async (tx) => {
+      await tx.localBusinessHourOverride.deleteMany({ where: { businessId: b.id, date } });
+      return tx.localBusinessHourOverride.create({ data: { businessId: b.id, date, isClosed: dto.isClosed, openTime: dto.isClosed ? null : dto.openTime ?? null, closeTime: dto.isClosed ? null : dto.closeTime ?? null, reason: dto.reason?.trim() || null } });
+    });
   }
-  public async removeHourOverride(user: Pick<User, "id">, id: string) {
-    const b = await this.prisma.localBusiness.findFirst({ where: { ownerId: user.id } }); if (!b) throw new NotFoundException("Business not found");
+  public async removeHourOverride(user: Pick<User, "id">, id: string, businessId?: string) {
+    const b = await this.resolveHoursBusiness(user.id, businessId);
     const row = await this.prisma.localBusinessHourOverride.findUnique({ where: { id } }); if (!row || row.businessId !== b.id) throw new NotFoundException("Override not found");
     await this.prisma.localBusinessHourOverride.delete({ where: { id } }); return { ok: true };
   }
@@ -252,9 +296,15 @@ export class LocalMarketplaceService {
     await this.requireBusinessPermission(user.id, bId, { manageInquiries: true });
     return this.prisma.localBusinessInquiry.findMany({ where: { businessId: bId }, orderBy: { createdAt: "desc" }, select: { id: true, subject: true, message: true, contactPhone: true, status: true, ownerNote: true, createdAt: true, sender: { select: { id: true, name: true } } } });
   }
+  public async listBusinessInquiries(user: Pick<User, "id">, businessId: string) {
+    await this.requireBusinessPermission(user.id, businessId, { manageInquiries: true });
+    return this.prisma.localBusinessInquiry.findMany({ where: { businessId }, orderBy: { createdAt: "desc" }, select: { id: true, subject: true, message: true, contactPhone: true, status: true, ownerNote: true, createdAt: true, sender: { select: { id: true, name: true } } } });
+  }
+
   public async updateInquiryStatus(user: Pick<User, "id">, inquiryId: string, status: LocalBusinessInquiryStatus, ownerNote?: string) {
     const inq = await this.prisma.localBusinessInquiry.findUnique({ where: { id: inquiryId } }); if (!inq) throw new NotFoundException("Inquiry not found");
     await this.requireBusinessPermission(user.id, inq.businessId, { manageInquiries: true });
+    assertInquiryTransition(inq.status, status);
     return this.prisma.localBusinessInquiry.update({ where: { id: inquiryId }, data: { status, ownerNote: ownerNote?.trim() || inq.ownerNote } });
   }
 

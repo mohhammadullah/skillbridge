@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { UserRole } from "@skillbridge/prisma";
-import type { LocalBusinessInquiryStatus, LocalBusinessStatus } from "@skillbridge/prisma";
+import type { LocalBusinessStatus } from "@skillbridge/prisma";
 import type { AuthenticatedUser } from "../auth/auth.interfaces";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { AuthService } from "../auth/auth.service";
@@ -13,7 +13,7 @@ import { RolesGuard } from "../auth/guards/roles.guard";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { LocalMarketplaceService } from "./local-marketplace.service";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
-import { BusinessHourOverrideDto, CreateBusinessInquiryDto, CreateLocalBusinessDto, ModerateBusinessDto, UpdateLocalBusinessDto, UpsertBusinessHourDto } from "./dto/local-business.dto";
+import { BusinessHourOverrideDto, CreateBusinessInquiryDto, CreateLocalBusinessDto, ModerateBusinessDto, UpdateInquiryStatusDto, UpdateLocalBusinessDto, UpsertBusinessHourDto } from "./dto/local-business.dto";
 
 @ApiTags("local-marketplace")
 @Controller()
@@ -64,6 +64,22 @@ export class LocalMarketplaceController {
   public async removeOverride(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string) { const u = await this.auth.getAuthenticatedUser(user.id); return this.svc.removeHourOverride(u, id); }
 
   @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard)
+  @Get("local-businesses/:id/hours")
+  public async getHours(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string) { const u = await this.auth.getAuthenticatedUser(user.id); return this.svc.getHours(u, id); }
+
+  @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard)
+  @Put("local-businesses/:id/hours")
+  public async upsertHoursForBusiness(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Body() body: { rules: UpsertBusinessHourDto[] }) { const u = await this.auth.getAuthenticatedUser(user.id); return this.svc.upsertHours(u, body.rules ?? [], id); }
+
+  @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard)
+  @Post("local-businesses/:id/hours/overrides")
+  public async addOverrideForBusiness(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Body() dto: BusinessHourOverrideDto) { const u = await this.auth.getAuthenticatedUser(user.id); return this.svc.addHourOverride(u, dto, id); }
+
+  @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard)
+  @Delete("local-businesses/:id/hours/overrides/:overrideId")
+  public async removeOverrideForBusiness(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Param("overrideId", new ParseUUIDPipe()) overrideId: string) { const u = await this.auth.getAuthenticatedUser(user.id); return this.svc.removeHourOverride(u, overrideId, id); }
+
+  @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard)
   @Post("local-businesses/:id/inquiries")
   public async createInquiry(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Body() dto: CreateBusinessInquiryDto) { const u = await this.auth.getAuthenticatedUser(user.id); return this.svc.createInquiry(u, id, dto); }
 
@@ -72,8 +88,12 @@ export class LocalMarketplaceController {
   public async myInquiries(@CurrentUser() user: AuthenticatedUser) { const u = await this.auth.getAuthenticatedUser(user.id); return this.svc.listMyInquiries(u); }
 
   @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard)
+  @Get("local-businesses/:id/inquiries")
+  public async businessInquiries(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string) { const u = await this.auth.getAuthenticatedUser(user.id); return this.svc.listBusinessInquiries(u, id); }
+
+  @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard)
   @Patch("local-business-inquiries/:id/status")
-  public async updateInquiry(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Body() body: { status: LocalBusinessInquiryStatus; ownerNote?: string }) { const u = await this.auth.getAuthenticatedUser(user.id); return this.svc.updateInquiryStatus(u, id, body.status, body.ownerNote); }
+  public async updateInquiry(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Body() body: UpdateInquiryStatusDto) { const u = await this.auth.getAuthenticatedUser(user.id); return this.svc.updateInquiryStatus(u, id, body.status, body.ownerNote); }
 
   @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard)
   @Get("local-businesses/:id/members")

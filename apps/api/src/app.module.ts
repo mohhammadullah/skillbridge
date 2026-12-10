@@ -23,6 +23,8 @@ import { LivenessController } from "./health/liveness.controller";
 import { ReadinessController } from "./health/readiness.controller";
 import { MarketplaceModule } from "./marketplace/marketplace.module";
 import { PrismaModule } from "./prisma/prisma.module";
+import { StorageModule } from "./storage/storage.module";
+import { ProvidersModule } from "./providers/providers.module";
 
 @Module({
   imports: [
@@ -53,6 +55,8 @@ import { PrismaModule } from "./prisma/prisma.module";
     CommerceModule,
     AppointmentsModule,
     LocalMarketplaceModule,
+    StorageModule,
+    ProvidersModule,
   ],
   controllers: [LivenessController, ReadinessController],
 })

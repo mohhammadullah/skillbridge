@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { ApiClientError } from "@/lib/api/client";
 import { listCategories } from "@/lib/marketplace/client";
@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { uploadImage } from "@/lib/upload-image";
 
 interface Props {
   initial?: Service;
@@ -28,6 +29,8 @@ export function ServiceForm({ initial, submitLabel, onSubmit }: Props): React.JS
     register,
     handleSubmit,
     watch,
+    setValue,
+    getValues,
     formState: { errors, isSubmitting },
   } = useForm<ServiceFormValues>({
     resolver: zodResolver(serviceFormSchema),
@@ -49,6 +52,27 @@ export function ServiceForm({ initial, submitLabel, onSubmit }: Props): React.JS
 
   const type = watch("type");
   const deliveryMode = watch("deliveryMode");
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const [imageBusy, setImageBusy] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
+
+  const uploadServiceImage = async (file: File | undefined) => {
+    if (!file) return;
+    setImageError(null);
+    setImageBusy(true);
+    try {
+      const uploaded = await uploadImage(file);
+      const current = getValues("imageUrls") ?? "";
+      const lines = current.split("\n").map((l) => l.trim()).filter(Boolean);
+      if (lines.length >= 10) throw new Error("Maximum 10 images per service.");
+      setValue("imageUrls", [...lines, uploaded.url].join("\n"), { shouldValidate: true, shouldDirty: true });
+    } catch (e) {
+      setImageError(e instanceof Error ? e.message : "Image upload failed");
+    } finally {
+      setImageBusy(false);
+      if (imageInputRef.current) imageInputRef.current.value = "";
+    }
+  };
 
   useEffect(() => {
     void listCategories()
@@ -168,9 +192,14 @@ export function ServiceForm({ initial, submitLabel, onSubmit }: Props): React.JS
 
       <Card><CardContent className="space-y-3 p-6">
         <div>
-          <Label htmlFor="imageUrls">Image URLs (one per line)</Label>
-          <p className="text-muted-foreground mt-1 text-xs">Safe URL-based images only. File upload/storage is not configured in this phase; use trusted HTTPS image URLs.</p>
+          <Label htmlFor="imageUrls">Images</Label>
+          <p className="text-muted-foreground mt-1 text-xs">Upload a file (PNG, JPEG, WEBP or GIF up to 5 MB — stored on the server) or paste trusted HTTPS image URLs, one per line.</p>
         </div>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" disabled={imageBusy} onClick={() => imageInputRef.current?.click()}>{imageBusy ? "Uploading…" : "Upload image"}</Button>
+          <input ref={imageInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => void uploadServiceImage(e.target.files?.[0])} />
+        </div>
+        {imageError ? <Alert variant="destructive">{imageError}</Alert> : null}
         <textarea id="imageUrls" rows={4} className="border-input bg-card focus-visible:ring-ring w-full rounded-md border px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2" placeholder={"https://example.com/image-1.jpg\nhttps://example.com/image-2.jpg"} {...register("imageUrls")} />
         {errors.imageUrls ? <p className="text-sm text-red-600">{errors.imageUrls.message}</p> : null}
       </CardContent></Card>

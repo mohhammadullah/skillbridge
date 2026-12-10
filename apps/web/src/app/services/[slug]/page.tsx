@@ -111,9 +111,14 @@ export default function ServiceDetailPage(): React.JSX.Element {
                 <div className="mt-5 border-t border-border pt-5">
                   <p className="text-sm font-semibold text-navy">Provider</p>
                   <p className="mt-1 text-sm text-muted-foreground">{service.owner.name ?? "Freelancer"}</p>
-                  <Button variant="outline" size="sm" asChild className="mt-3">
-                    <Link href={`/providers/${service.owner.id}/reviews`}>View provider reviews</Link>
-                  </Button>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Button variant="outline" size="sm" asChild>
+                      <Link href={`/providers/${service.owner.id}`}>View public profile</Link>
+                    </Button>
+                    <Button variant="outline" size="sm" asChild>
+                      <Link href={`/providers/${service.owner.id}/reviews`}>View provider reviews</Link>
+                    </Button>
+                  </div>
                 </div>
               </CardContent>
             </Card>

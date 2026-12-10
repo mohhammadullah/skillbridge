@@ -1,5 +1,5 @@
 import { Type } from "class-transformer";
-import { IsBoolean, IsDateString, IsEmail, IsEnum, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength, Matches } from "class-validator";
+import { IsBoolean, IsDateString, IsEmail, IsEnum, IsInt, IsOptional, IsString, IsUUID, IsUrl, Max, MaxLength, Min, MinLength, Matches } from "class-validator";
 import { AppointmentMode } from "@skillbridge/prisma";
 
 export class RegisterAppointmentProviderDto {
@@ -26,7 +26,7 @@ export class CreateAppointmentServiceDto {
   @Type(() => Number) @IsInt() @Min(5) @Max(480) public durationMin!: number;
   @Type(() => Number) @IsInt() @Min(0) @Max(1000000000) public priceMinor!: number;
   @IsOptional() @IsString() @MinLength(3) @MaxLength(3) public currency?: string;
-  @IsOptional() @IsString() @MaxLength(500) public imageUrl?: string;
+  @IsOptional() @IsUrl({ require_protocol: true, protocols: ["http", "https"] }) @MaxLength(500) public imageUrl?: string;
   @IsOptional() @IsEnum(AppointmentMode) public mode?: AppointmentMode;
   @IsOptional() @IsString() @MaxLength(300) public locationLabel?: string;
   @IsOptional() @IsString() @MaxLength(2000) public preparationNotes?: string;
@@ -39,7 +39,7 @@ export class UpdateAppointmentServiceDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(5) @Max(480) public durationMin?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(1000000000) public priceMinor?: number;
   @IsOptional() @IsString() @MinLength(3) @MaxLength(3) public currency?: string;
-  @IsOptional() @IsString() @MaxLength(500) public imageUrl?: string;
+  @IsOptional() @IsUrl({ require_protocol: true, protocols: ["http", "https"] }) @MaxLength(500) public imageUrl?: string;
   @IsOptional() @IsEnum(AppointmentMode) public mode?: AppointmentMode;
   @IsOptional() @IsString() @MaxLength(300) public locationLabel?: string;
   @IsOptional() @IsString() @MaxLength(2000) public preparationNotes?: string;

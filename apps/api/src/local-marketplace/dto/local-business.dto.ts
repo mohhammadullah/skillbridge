@@ -1,13 +1,14 @@
 import { Type } from "class-transformer";
-import { IsBoolean, IsEmail, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength, Matches } from "class-validator";
+import { IsBoolean, IsEmail, IsEnum, IsInt, IsNumber, IsOptional, IsString, IsUUID, IsUrl, Max, MaxLength, Min, MinLength, Matches } from "class-validator";
+import { LocalBusinessInquiryStatus } from "@skillbridge/prisma";
 
 export class CreateLocalBusinessDto {
   @IsString() @MinLength(2) @MaxLength(160) public name!: string;
   @IsString() @MinLength(10) @MaxLength(5000) public description!: string;
   @IsOptional() @IsUUID() public categoryId?: string;
   @IsOptional() @IsString() @MaxLength(120) public subcategory?: string;
-  @IsOptional() @IsString() @MaxLength(500) public logoUrl?: string;
-  @IsOptional() @IsString() @MaxLength(500) public coverImageUrl?: string;
+  @IsOptional() @IsUrl({ require_protocol: true, protocols: ["http", "https"] }) @MaxLength(500) public logoUrl?: string;
+  @IsOptional() @IsUrl({ require_protocol: true, protocols: ["http", "https"] }) @MaxLength(500) public coverImageUrl?: string;
   @IsOptional() @IsString() @MaxLength(40) public phone?: string;
   @IsOptional() @IsEmail() @MaxLength(200) public publicEmail?: string;
   @IsOptional() @IsString() @MaxLength(500) public websiteUrl?: string;
@@ -43,6 +44,10 @@ export class CreateBusinessInquiryDto {
   @IsString() @MinLength(3) @MaxLength(160) public subject!: string;
   @IsString() @MinLength(10) @MaxLength(4000) public message!: string;
   @IsOptional() @IsString() @MaxLength(40) public contactPhone?: string;
+}
+export class UpdateInquiryStatusDto {
+  @IsEnum(LocalBusinessInquiryStatus) public status!: LocalBusinessInquiryStatus;
+  @IsOptional() @IsString() @MaxLength(1000) public ownerNote?: string;
 }
 export class ModerateBusinessDto {
   @IsOptional() @IsString() @MaxLength(1000) public reason?: string;
