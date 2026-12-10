@@ -10,11 +10,11 @@ export async function POST(request: Request) {
   const outgoing = new FormData();
   outgoing.append("file", file);
   const { response, refreshedTokens } = await authorizedBackendFetch("/api/uploads/images", { method: "POST", body: outgoing });
-  const payload = await readBackendJson<{ message?: string; error?: string }>(response);
+  const payload = await readBackendJson<{ message?: string; error?: string; url?: string; key?: string; mimeType?: string; sizeBytes?: number }>(response);
   if (!response.ok) {
     return withMaybeRefreshedCookies(errorResponse(response, payload, "Image upload failed"), refreshedTokens);
   }
-  const body = (await response.json().catch(() => null)) as { url?: string; key?: string; mimeType?: string; sizeBytes?: number } | null;
+  const body = payload;
   if (!body?.url) {
     return NextResponse.json({ message: "Image upload failed", error: "Bad Gateway", statusCode: 502 }, { status: 502 });
   }
