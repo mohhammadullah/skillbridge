@@ -8,16 +8,7 @@ import { RequireAuth } from "@/components/auth/require-auth";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-
-function statusBadge(status: string): string {
-  switch (status) {
-    case "APPROVED": return "bg-emerald-50 text-emerald-700 border-emerald-200";
-    case "PENDING_APPROVAL": return "bg-amber-50 text-amber-800 border-amber-200";
-    case "REJECTED": return "bg-red-50 text-red-700 border-red-200";
-    case "ARCHIVED": return "bg-slate-200 text-slate-700 border-slate-300";
-    default: return "bg-muted text-muted-foreground border-border";
-  }
-}
+import { StatusBadge } from "@/components/ui/status-badge";
 
 export default function MyServicesPage(): React.JSX.Element {
   const [items, setItems] = useState<Service[]>([]);
@@ -79,7 +70,7 @@ export default function MyServicesPage(): React.JSX.Element {
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-semibold text-navy">{service.title}</p>
-                    <span className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${statusBadge(service.status)}`}>{service.status.replaceAll("_", " ")}</span>
+                    <StatusBadge status={service.status} />
                   </div>
                   <p className="mt-1 text-sm text-muted-foreground">{service.category.name} · {service.type.toLowerCase()} · {service.currency} {(service.priceCents / 100).toFixed(2)}</p>
                 </div>

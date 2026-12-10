@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { RequireAuth } from "@/components/auth/require-auth";
 import { Button } from "@/components/ui/button";
+import { DashboardPageHeader } from "@/components/ui/dashboard-page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 const links = [
@@ -18,14 +19,12 @@ export default function FreelancerDashboardPage(): ReactNode {
   return (
     <RequireAuth roles={["FREELANCER", "ADMIN"]}>
       <div className="space-y-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Freelancer</p>
-            <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Freelancer workspace</h1>
-            <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Manage services, bookings, proposals, contracts, orders, and earnings.</p>
-          </div>
-          <Button asChild><Link href="/dashboard/freelancer/services/new">Create service</Link></Button>
-        </div>
+        <DashboardPageHeader
+          kicker="Freelancer"
+          title="Freelancer workspace"
+          description="Manage services, bookings, proposals, contracts, orders, and earnings."
+          actions={<Button asChild><Link href="/dashboard/freelancer/services/new">Create service</Link></Button>}
+        />
         <Card>
           <CardHeader><CardTitle className="text-lg">Quick actions</CardTitle><CardDescription>Common freelancer tasks.</CardDescription></CardHeader>
           <CardContent className="flex flex-wrap gap-3">

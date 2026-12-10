@@ -1,7 +1,7 @@
 ﻿import * as React from "react";
 import { cn } from "@/lib/utils";
 
-type BadgeVariant = "default" | "muted" | "success" | "warning" | "danger";
+export type BadgeVariant = "default" | "muted" | "success" | "warning" | "danger";
 
 const styles: Record<BadgeVariant, string> = {
   default: "bg-blue-50 text-electric-blue border-blue-100",

@@ -5,9 +5,10 @@ import { RequireAuth } from "@/components/auth/require-auth";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { StatusBadge } from "@/components/ui/status-badge";
 
 type Booking = { id: string; status: string; startAt: string; endAt: string; customerNotes: string | null; service: { title: string }; customer: { name: string | null } };
-function tone(s:string){ if(s==="COMPLETED") return "bg-emerald-50 text-emerald-700 border-emerald-100"; if(s==="CANCELLED"||s==="REJECTED") return "bg-slate-100 text-slate-600 border-slate-200"; if(s==="ACCEPTED") return "bg-blue-50 text-electric-blue border-blue-100"; return "bg-amber-50 text-amber-700 border-amber-100"; }
+
 
 export default function FreelancerBookingsPage() {
   const [items, setItems] = useState<Booking[]>([]);
@@ -26,7 +27,7 @@ export default function FreelancerBookingsPage() {
         {!loading && items.length === 0 ? <Card><CardContent className="py-14 text-center"><p className="font-semibold text-navy">No bookings yet</p><p className="mt-2 text-sm text-muted-foreground">Booking requests from customers will appear here.</p></CardContent></Card> : null}
         {!loading ? <div className="space-y-3">{items.map((b) => (
           <Card key={b.id}><CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="font-semibold text-navy">{b.service.title}</p><span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${tone(b.status)}`}>{b.status.replaceAll("_"," ")}</span></div><p className="mt-1 text-sm text-muted-foreground">{b.customer.name ?? "Customer"} · {new Date(b.startAt).toLocaleString()}</p>{b.customerNotes ? <p className="mt-2 text-sm leading-6 text-muted-foreground">{b.customerNotes}</p> : null}</div>
+            <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="font-semibold text-navy">{b.service.title}</p><StatusBadge status={b.status} /></div><p className="mt-1 text-sm text-muted-foreground">{b.customer.name ?? "Customer"} · {new Date(b.startAt).toLocaleString()}</p>{b.customerNotes ? <p className="mt-2 text-sm leading-6 text-muted-foreground">{b.customerNotes}</p> : null}</div>
             <div className="flex flex-wrap gap-2 shrink-0">
               {b.status === "REQUESTED" ? <><Button size="sm" disabled={busy===b.id+"accept"} onClick={() => void act(b.id, "accept")}>Accept</Button><Button size="sm" variant="outline" disabled={busy===b.id+"reject"} onClick={() => void act(b.id, "reject")}>Reject</Button></> : null}
               {b.status === "ACCEPTED" ? <><Button size="sm" disabled={busy===b.id+"complete"} onClick={() => void act(b.id, "complete")}>Complete</Button><Button size="sm" variant="outline" disabled={busy===b.id+"cancel"} onClick={() => void act(b.id, "cancel")}>Cancel</Button><Button size="sm" variant="outline" asChild><Link href={`/dashboard/freelancer/contracts/new?bookingId=${b.id}`}>Create contract</Link></Button></> : null}

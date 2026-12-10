@@ -4,16 +4,10 @@ import Link from "next/link";
 import { RequireAuth } from "@/components/auth/require-auth";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Card, CardContent } from "@/components/ui/card";
 
 type Booking = { id: string; status: string; startAt: string; endAt: string; customerNotes: string | null; service: { title: string; slug: string }; freelancer: { name: string | null } };
-
-function statusClass(status: string): string {
-  if (status === "COMPLETED") return "bg-emerald-50 text-emerald-700 border-emerald-100";
-  if (status === "CANCELLED" || status === "REJECTED") return "bg-slate-100 text-slate-600 border-slate-200";
-  if (status === "ACCEPTED") return "bg-blue-50 text-electric-blue border-blue-100";
-  return "bg-amber-50 text-amber-700 border-amber-100";
-}
 
 export default function CustomerBookingsPage() {
   const [items, setItems] = useState<Booking[]>([]);
@@ -43,7 +37,7 @@ export default function CustomerBookingsPage() {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="font-semibold text-navy">{b.service.title}</p>
-                <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${statusClass(b.status)}`}>{b.status.replaceAll("_"," ")}</span>
+                <StatusBadge status={b.status} />
               </div>
               <p className="mt-1 text-sm text-muted-foreground">{b.freelancer.name ?? "Freelancer"}</p>
               <p className="mt-2 text-sm text-muted-foreground">{new Date(b.startAt).toLocaleString()} — {new Date(b.endAt).toLocaleString()}</p>

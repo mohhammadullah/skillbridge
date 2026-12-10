@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { RequireAuth } from "@/components/auth/require-auth";
 import { Button } from "@/components/ui/button";
+import { DashboardPageHeader } from "@/components/ui/dashboard-page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 const links = [
@@ -21,13 +22,7 @@ export default function CustomerDashboardPage(): ReactNode {
   return (
     <RequireAuth roles={["CUSTOMER", "ADMIN"]}>
       <div className="space-y-6">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Customer</p>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Customer workspace</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-            Manage bookings, orders, appointments, purchases, payments, and account activity from one place.
-          </p>
-        </div>
+        <DashboardPageHeader kicker="Customer" title="Customer workspace" description="Manage bookings, orders, appointments, purchases, payments, and account activity from one place." />
 
         <Card>
           <CardHeader>

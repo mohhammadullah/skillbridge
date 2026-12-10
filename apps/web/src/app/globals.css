@@ -2,20 +2,22 @@
 
 /* Tailwind CSS v4 theme tokens. Brand values mirror packages/constants. */
 @theme inline {
-  --color-navy: #0f1f3d;
+  --color-navy: #0d1b33;
   --color-electric-blue: #2563eb;
-  --color-background: #f7f9fc;
-  --color-foreground: #111827;
+  --color-background: #f8fafc;
+  --color-foreground: #0f172a;
   --color-card: #ffffff;
-  --color-muted: #f1f5f9;
-  --color-muted-foreground: #64748b;
-  --color-border: #e5eaf2;
+  --color-muted: #eef2f7;
+  --color-muted-foreground: #5b6b82;
+  --color-border: #e4eaf2;
   --color-primary: #1d4ed8;
   --color-primary-foreground: #ffffff;
   --color-ring: #2563eb;
-  --color-success: #059669;
-  --color-warning: #d97706;
+  --color-success: #047857;
+  --color-warning: #b45309;
   --radius: 0.75rem;
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.05), 0 10px 28px -14px rgb(15 23 42 / 0.16);
+  --shadow-pop: 0 12px 32px -12px rgb(15 23 42 / 0.28);
 }
 
 @layer base {
@@ -37,4 +39,7 @@
   .section-kicker { @apply text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue; }
   .section-title { @apply mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl; }
   .section-desc { @apply mt-3 max-w-2xl text-sm leading-7 text-muted-foreground sm:text-base; }
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .card-lift { @apply transition-all duration-200 hover:-translate-y-0.5 hover:shadow-card; }
 }
