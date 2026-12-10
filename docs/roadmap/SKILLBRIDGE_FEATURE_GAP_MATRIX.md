@@ -8,33 +8,33 @@ Status vocabulary: **Verified** (browser-tested on main) · **Implemented** (wor
 | # | Gap | Classification | Evidence today | Roadmap |
 |---|---|---|---|---|
 | 1 | Session refresh-token race | **Fixed (deployed to production 2026-12-10)** | `2bccf6b`: family-scoped rotation + 60s previous-token grace (`auth.service.ts`), single-flight + retry in `lib/auth/server.ts`; staging probe 5/5 + browser burst 12/12; prod burst/two-tab/logout verified post-deploy, reconciliation 0 findings | AUTH-01 (P0) — closed; see Phase 1 report |
-| 2 | Seller product detail/edit | **Partial — UI placeholder** | `seller/products/[productId]/page.tsx` placeholder; backend PATCH + BFF exist | SELL-01 |
-| 3 | Seller order detail | **Partial — UI placeholder** | `seller/orders/[orderId]/page.tsx` placeholder; list actions work | SELL-02 |
-| 4 | Freelancer proposal detail | **Partial — UI placeholder** | `freelancer/proposals/[proposalId]/page.tsx` placeholder; list + withdraw path exists | FREE-01 |
-| 5 | Booking-start chat | **Partial — backend only** | `chat.controller.ts:42` endpoint exists; zero web BFF/UI references (grep-verified) | COMM-01 |
-| 6 | Product-order cancel (customer) | **Partial — backend only** | Commerce cancel endpoint exists; no button in customer product-order pages (grep-verified) | CUST-01 |
+| 2 | Seller product detail/edit | **Implemented on staging (prod pending approval)** | Real detail/edit page (`8963f70`): `GET seller/products/:id` added (own-check), form mirrors create, publish/archive retained; staging-verified stock edit | SELL-01 |
+| 3 | Seller order detail | **Implemented on staging (prod pending approval)** | Real detail page reusing party-checked `GET product-orders/:id`; items/buyer/shipping/tracking + status actions; staging-verified | SELL-02 |
+| 4 | Freelancer proposal detail | **Implemented on staging (prod pending approval)** | Real detail page (`GET proposals/:id` party-checked added); withdraw retained; staging-verified | FREE-01 |
+| 5 | Booking-start chat | **Implemented on staging (prod pending approval)** | BFF `POST /api/conversations/booking/[bookingId]` + Message buttons on both booking lists and detail; staging-verified end-to-end message | COMM-01 |
+| 6 | Product-order cancel (customer) | **Implemented on staging (prod pending approval)** | Cancel button on customer product-order detail (unpaid states), confirm dialog, stock-restore messaging; staging-verified | CUST-01 |
 | 7 | Product reviews | **Missing** | No product-order source in reviews service/DTOs; no UI | REV-01 |
-| 8 | Profile editing | **Missing** | Read-only profile page; no PATCH endpoint in auth controller | CUST-02 |
+| 8 | Profile editing | **Implemented on staging (prod pending approval)** | `PATCH /api/auth/me` (name only, trimmed 1–100) + editable profile form; email/role changes deliberately deferred; staging-verified change+revert | CUST-02 |
 
 ## 2. Customer features
 
 | Feature | Status | Notes / Roadmap |
 |---|---|---|
 | Registration, login, logout | Verified | Session race is AUTH-01 |
-| Profile edit (name) | Missing | CUST-02 |
+| Profile edit (name) | Implemented on staging | CUST-02 (`8963f70`); email/role still deferred |
 | Password change / email change | Missing | No endpoints found; include in CUST-02 design (email change needs verification flow — policy decision) |
 | Service discovery (search/filter/sort) | Implemented (Verified search; filters CODE-VERIFIED) | DSC-01 depth |
 | Service detail + slots + book | Verified | Duplicate-slot prevention verified |
 | Booking reschedule (service bookings) | Missing | No endpoint/UI found for service-booking reschedule (appointment reschedule = APPT-01) |
 | Booking cancel/reject tracking/review | Verified | — |
-| Booking chat start | Partial (Gap 5) | COMM-01 |
+| Booking chat start | Implemented on staging | COMM-01 (`8963f70`): BFF + Message buttons (lists + detail); staging-verified |
 | Orders (contract) pay/start/submit/revision/complete/cancel | Verified | Cancel button exists on order detail |
 | Product cart qty update/remove | Fixed | Was FAIL, controls added in `46ce760` |
 | Product checkout/pay/track | Verified | — |
-| Product-order cancel | Partial (Gap 6) | CUST-01 |
+| Product-order cancel | Implemented on staging | CUST-01 (`8963f70`): detail-page cancel for unpaid orders; staging-verified |
 | Product reviews | Missing (Gap 7) | REV-01 |
 | Appointments book/cancel/pay | Verified | — |
-| Appointment reschedule | Partial (backend only) | APPT-01 |
+| Appointment reschedule | Implemented on staging | APPT-01 (`8963f70`): customer request panel + provider accept; full loop staging-verified |
 | Projects publish/manage proposals | Verified | — |
 | Contracts view/accept | Verified | — |
 | Messaging (order conversations) | Verified | COMM-02 grouping next |
@@ -57,14 +57,14 @@ Status vocabulary: **Verified** (browser-tested on main) · **Implemented** (wor
 | Availability weekly + exceptions | Verified | Delete UI fixed & verified |
 | Bookings accept/reject/complete | Verified | Freelancer-cancel CODE-VERIFIED |
 | Seller activation | Implemented (already active on owner acct) | Activation form exists |
-| Product create/publish/archive | Verified | Edit missing (SELL-01) |
-| Product stock management | Partial | Stock set at create; no stock editor (SELL-01 covers) |
-| Seller orders fulfillment | Verified | Detail page missing (SELL-02) |
+| Product create/publish/archive | Verified | Edit page added SELL-01 (staging) |
+| Product stock management | Implemented on staging | Stock editor on product detail (SELL-01); staging-verified |
+| Seller orders fulfillment | Verified | Detail page added SELL-02 (staging-verified render) |
 | Appointment provider services | Partial | Create/activate/deactivate verified; edit UI missing (FREE-02) |
 | Provider availability weekly | Verified | Overrides/blocked periods UI missing (FREE-03) |
 | Appointments confirm/complete | Verified | Reject/no-show CODE-VERIFIED |
 | Verification submit | Verified | Badge display = FREE-06/VER-01 |
-| Proposals list/submit/withdraw | Verified (submit/list); withdraw CODE-VERIFIED | Detail missing (FREE-01) |
+| Proposals list/submit/withdraw | Verified (submit/list); withdraw CODE-VERIFIED | Detail page added FREE-01 (staging-verified) |
 | Contracts (manual draft/send) | Verified | — |
 | Orders start/submit | Verified | — |
 | Earnings/payouts | Verified | Guardrails tested; analytics = SELL-03 |

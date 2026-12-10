@@ -97,42 +97,42 @@ Solution — BE: a single `finance-regression` CI job (payments+payouts+reconcil
 
 ### Phase 2 — Complete the Core Marketplace Loops (placeholders & backend-only gaps)
 
-**SELL-01 · P1 · Still missing** — Seller product detail/edit page.
+**SELL-01 · P1 · Implemented on staging (prod pending approval)** — Seller product detail/edit page.
 Evidence: placeholder at `dashboard/seller/products/[productId]/page.tsx`; backend `PATCH seller/products/:id` + publish/archive exist; list verified.
 Problem: sellers cannot correct price/stock/title/images after creation except by luck (list buttons only).
 Solution — FE: real detail/edit page (load via BFF GET seller product — add if missing; form mirrors create; stock/price editing with validation; image URL list). BE: verify PATCH ownership + audit. DB: none. Deps: none. Risk: low. Test: browser create→edit price/stock→public detail reflects; IDOR check (other seller 403/404). Acceptance: edit persists and appears on public product page. **Size: M.**
 
-**SELL-02 · P1 · Still missing** — Seller order detail page.
+**SELL-02 · P1 · Implemented on staging (prod pending approval)** — Seller order detail page.
 Evidence: placeholder at `dashboard/seller/orders/[orderId]/page.tsx`; list fulfillment verified.
 Problem: sellers can't see line items/addresses/tracking context for an order.
 Solution — FE: detail page (items, buyer, shipping address, status actions with confirm for cancel). BE: GET seller order detail endpoint if BFF missing (list endpoint exists). DB: none. Deps: SELL-01 page patterns. Risk: PII (address) — owner-only. Test: browser fulfill from detail; other-seller IDOR negative. Acceptance: detail matches list actions; address visible only to seller+buyer+admin. **Size: M.**
 
-**CUST-01 · P1 · Partially implemented** — Product-order cancellation (customer UI).
+**CUST-01 · P1 · Implemented on staging (prod pending approval)** — Product-order cancellation (customer UI).
 Evidence: backend cancel endpoint exists; customer list/detail have no cancel button (verified).
 Problem: customers who placed an order (paid or pending) cannot cancel from UI; paid-order cancel/refund interplay undefined in UI.
 Solution — FE: Cancel button on list+detail gated by backend-eligible states with confirm dialog + resulting status refresh. BE: verify state machine (PENDING_PAYMENT cancel restores stock; PAID cancel → refund-request guidance, not silent reversal). DB: none expected. Deps: none. Risk: stock double-restore — rely on existing transactional guards + tests. Test: browser cancel pending order (stock restored), cancel attempt on delivered order rejected with message. Acceptance: both paths behave per backend rules. **Size: S–M.**
 
-**COMM-01 · P1 · Partially implemented** — Booking-start chat (BFF + buttons).
+**COMM-01 · P1 · Implemented on staging (prod pending approval)** — Booking-start chat (BFF + buttons).
 Evidence: `POST /api/chat/conversations/booking/:bookingId` (`chat.controller.ts:42`); zero web references (grep-verified).
 Problem: parties to a service booking cannot message from the booking UI (only order conversations exist), despite messaging copy promising booking conversations.
 Solution — FE: "Message" button on customer + freelancer booking cards/detail → POST BFF → navigate to conversation. BE: BFF route `/api/chat/conversations/booking/[bookingId]` mirroring order route; verify participant-only creation. DB: none (ConversationParticipant exists). Deps: none. Risk: low. Test: browser both roles open/send; non-party 403. Acceptance: conversation appears in both inboxes. **Size: S.**
 
-**FREE-01 · P1 · Still missing** — Freelancer proposal detail page.
+**FREE-01 · P1 · Implemented on staging (prod pending approval)** — Freelancer proposal detail page.
 Evidence: placeholder at `dashboard/freelancer/proposals/[proposalId]/page.tsx`; list + withdraw exist.
 Problem: freelancers cannot see full proposal/project context or withdraw from a detail view.
 Solution — FE: detail page (project summary, own proposal terms, withdraw with confirm). BE: GET proposal-by-id BFF if missing (check `proposals/me` shape first). DB: none. Deps: none. Risk: low. Test: browser open from list, withdraw a test proposal, status updates. Acceptance: no placeholder route remains. **Size: S–M.**
 
-**CUST-02 · P1 · Missing** — Profile editing.
+**CUST-02 · P1 · Implemented on staging (prod pending approval)** — Profile editing.
 Evidence: read-only `/dashboard/profile`; no PATCH endpoint in auth controller.
 Problem: users cannot fix name (or future avatar/contact fields); wrong names persist (audit account shows "ali").
 Solution — BE: `PATCH /api/auth/me` (name only first; email change = separate verified flow, defer). FE: editable name field on profile page + success/error states. DB: none (User.name exists). Deps: AUTH-01 (session work touches same area). Risk: low (name-only). Test: browser edit→dashboard greeting updates; empty-name validation. Acceptance: name change persists across re-login. **Size: S.**
 
-**APPT-01 · P2 · Partially implemented** — Customer appointment reschedule UI.
+**APPT-01 · P2 · Implemented on staging (prod pending approval)** — Customer appointment reschedule UI.
 Evidence: backend reschedule/reschedule-accept endpoints exist; zero web references (grep-verified).
 Problem: customers must cancel+rebook to move a session, losing the slot/thread.
 Solution — FE: Reschedule button on confirmed appointments → date/slot picker → request; provider accept/reject in provider appointments. BE: BFF routes if missing; verify slot-conflict handling. DB: none expected. Deps: COMM-01 patterns. Risk: double-booking race — backend slot checks must hold. Test: browser both roles; conflict slot rejected. Acceptance: rescheduled appointment shows new time on both sides. **Size: M.**
 
-**CUST-03 · P2 · Partially implemented** — Booking/order detail depth.
+**CUST-03 · P2 · Implemented on staging (prod pending approval)** — Booking/order detail depth.
 Evidence: customer bookings are list-only cards (no detail route); order detail exists; appointment list has no detail link.
 Problem: long bookings/proposals lack a single contextual page (timeline, parties, actions, links to chat/payment).
 Solution — FE: `/dashboard/customer/bookings/[id]` + appointment detail (reuse order-detail patterns). BE: none (GET endpoints exist). DB: none. Deps: COMM-01 (chat button lands here too). Risk: low. Test: browser open from list, actions present per state. Acceptance: every list item links to a working detail. **Size: M.**
