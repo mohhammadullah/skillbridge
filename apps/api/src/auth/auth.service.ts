@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -212,6 +213,14 @@ export class AuthService {
         data: { revokedAt: new Date(), revokedReason: "LOGOUT" },
       });
     }
+  }
+
+  public async updateProfileName(userId: string, name: string): Promise<User> {
+    const trimmed = name.trim();
+    if (!trimmed) {
+      throw new BadRequestException("Name is required");
+    }
+    return this.prisma.user.update({ where: { id: userId }, data: { name: trimmed } });
   }
 
   public async getAuthenticatedUser(userId: string): Promise<User> {

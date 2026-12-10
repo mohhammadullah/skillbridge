@@ -58,6 +58,12 @@ export class CommerceService {
       }, include: productInclude,
     });
   }
+  public async getMyProduct(user: Pick<User, "id">, id: string) {
+    const seller = await this.requireSeller(user);
+    const product = await this.prisma.product.findUnique({ where: { id }, include: productInclude });
+    if (!product || product.sellerProfileId !== seller.id) throw new NotFoundException("Product not found");
+    return product;
+  }
   public async updateProduct(user: Pick<User, "id">, id: string, dto: { title?:string; description?:string; category?:string; brand?:string; sku?:string; priceCents?:number; compareAtPriceCents?:number; currency?:string; stockQuantity?:number; imageUrls?:string[] }) {
     const seller = await this.requireSeller(user);
     const product = await this.prisma.product.findUnique({ where: { id }, include: productInclude });

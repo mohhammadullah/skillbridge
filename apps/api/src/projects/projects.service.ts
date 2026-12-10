@@ -180,6 +180,13 @@ export class ProjectsService {
     return this.prisma.projectProposal.findMany({ where: { freelancerId: user.id }, include: proposalInclude, orderBy: { createdAt: "desc" } });
   }
 
+  public async getProposalById(user: Pick<User, "id" | "role">, proposalId: string) {
+    const proposal = await this.prisma.projectProposal.findUnique({ where: { id: proposalId }, include: proposalInclude });
+    if (!proposal) throw new NotFoundException("Proposal not found");
+    if (proposal.freelancerId !== user.id && proposal.project.ownerId !== user.id && user.role !== UserRole.ADMIN) throw new ForbiddenException("You do not have access to this proposal");
+    return proposal;
+  }
+
   public async shortlistProposal(user: Pick<User, "id" | "role">, proposalId: string) {
     return this.updateProposalStatusByOwner(user, proposalId, ProposalStatus.SHORTLISTED);
   }

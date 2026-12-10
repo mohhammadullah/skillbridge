@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { RequireAuth } from "@/components/auth/require-auth";
 import { Alert } from "@/components/ui/alert";
@@ -10,6 +11,7 @@ import { Card, CardContent } from "@/components/ui/card";
 type Booking = { id: string; status: string; startAt: string; endAt: string; customerNotes: string | null; service: { title: string; slug: string }; freelancer: { name: string | null } };
 
 export default function CustomerBookingsPage() {
+  const router = useRouter();
   const [items, setItems] = useState<Booking[]>([]);
   const [reviewedBookingIds, setReviewedBookingIds] = useState<Set<string>>(new Set());
   const [paidBookingIds, setPaidBookingIds] = useState<Set<string>>(new Set());
@@ -42,6 +44,7 @@ export default function CustomerBookingsPage() {
   }, []);
   const cancel = async (id: string) => { if (!confirm("Cancel this booking?")) return; setBusyId(id); const r = await fetch(`/api/booking/bookings/${id}/cancel`, { method: "PATCH" }); if (!r.ok) { const d = await r.json().catch(()=>null); setError((d as {message?:string}|null)?.message ?? "Cancel failed"); } await load(); setBusyId(null); };
   const payNow = async (id: string) => { const key = `pay-${id}`; setBusyId(key); setError(null); try { const r = await fetch(`/api/payments/bookings/${id}/initiate`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }); const d = await r.json().catch(()=>null) as { checkoutUrl?: string | null; message?: string } | null; if (!r.ok) throw new Error(d?.message ?? "Payment initiation failed"); if (!d?.checkoutUrl) throw new Error("Checkout could not be started for this booking"); window.location.href = d.checkoutUrl; } catch (e) { setError(e instanceof Error ? e.message : "Payment initiation failed"); setBusyId(null); } };
+  const openConversation = async (id: string) => { setBusyId(`msg-${id}`); setError(null); try { const r = await fetch(`/api/conversations/booking/${id}`, { method: "POST" }); const d = await r.json().catch(()=>null) as {id?:string;message?:string}|null; if (!r.ok) throw new Error(d?.message ?? "Failed to open conversation"); if (!d?.id) throw new Error("Failed to open conversation"); router.push(`/dashboard/messages/${d.id}`); } catch (e) { setError(e instanceof Error ? e.message : "Failed to open conversation"); } setBusyId(null); };
   return (
     <RequireAuth roles={["CUSTOMER", "ADMIN"]}>
       <div className="space-y-6">
@@ -63,7 +66,7 @@ export default function CustomerBookingsPage() {
           <Card key={b.id}><CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="font-semibold text-navy">{b.service.title}</p>
+                <Link href={`/dashboard/customer/bookings/${b.id}`} className="font-semibold text-navy hover:text-electric-blue hover:underline">{b.service.title}</Link>
                 <StatusBadge status={b.status} />
               </div>
               <p className="mt-1 text-sm text-muted-foreground">{b.freelancer.name ?? "Freelancer"}</p>
@@ -71,6 +74,7 @@ export default function CustomerBookingsPage() {
               {b.customerNotes ? <p className="mt-3 text-sm leading-6 text-muted-foreground">{b.customerNotes}</p> : null}
             </div>
             <div className="shrink-0 flex flex-col items-end gap-2">
+              <Button variant="outline" size="sm" disabled={busyId===`msg-${b.id}`} onClick={() => void openConversation(b.id)}>{busyId===`msg-${b.id}`?"Opening...":"Message"}</Button>
               {(b.status === "REQUESTED" || b.status === "ACCEPTED") ? <Button variant="outline" size="sm" disabled={busyId===b.id} onClick={() => void cancel(b.id)}>{busyId===b.id?"Cancelling...":"Cancel booking"}</Button> : null}
               {b.status === "COMPLETED" && reviewedBookingIds.has(b.id) ? <span className="inline-flex rounded-full border border-emerald-100 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">Reviewed</span> : null}
               {b.status === "COMPLETED" && paidBookingIds.has(b.id) ? <><StatusBadge status="PAID" />{testPaidBookingIds.has(b.id) ? <span className="inline-flex rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">TEST</span> : null}</> : null}

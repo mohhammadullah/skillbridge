@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { RequireAuth } from "@/components/auth/require-auth";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,7 @@ type Booking = { id: string; status: string; startAt: string; endAt: string; cus
 
 
 export default function FreelancerBookingsPage() {
+  const router = useRouter();
   const [items, setItems] = useState<Booking[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -18,6 +20,7 @@ export default function FreelancerBookingsPage() {
   const load = async () => { setLoading(true); setError(null); try { const r = await fetch("/api/booking/bookings/me", { cache: "no-store" }); const d = await r.json().catch(()=>null); if (!r.ok) throw new Error((d as {message?:string}|null)?.message ?? "Failed to load bookings"); setItems(((d as {items?:Booking[]}|null)?.items) ?? []); } catch (e) { setError(e instanceof Error ? e.message : "Failed to load bookings"); } finally { setLoading(false); } };
   useEffect(() => { void load(); }, []);
   const act = async (id: string, action: "accept"|"reject"|"cancel"|"complete") => { setBusy(id+action); const r = await fetch(`/api/booking/bookings/${id}/${action}`, { method: "PATCH" }); if (!r.ok) { const d = await r.json().catch(()=>null); setError((d as {message?:string}|null)?.message ?? "Action failed"); } await load(); setBusy(null); };
+  const openConversation = async (id: string) => { setBusy(`msg-${id}`); setError(null); try { const r = await fetch(`/api/conversations/booking/${id}`, { method: "POST" }); const d = await r.json().catch(()=>null) as {id?:string;message?:string}|null; if (!r.ok) throw new Error(d?.message ?? "Failed to open conversation"); if (!d?.id) throw new Error("Failed to open conversation"); router.push(`/dashboard/messages/${d.id}`); } catch (e) { setError(e instanceof Error ? e.message : "Failed to open conversation"); } setBusy(null); };
   return (
     <RequireAuth roles={["FREELANCER", "ADMIN"]}>
       <div className="space-y-6">
@@ -29,6 +32,7 @@ export default function FreelancerBookingsPage() {
           <Card key={b.id}><CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="font-semibold text-navy">{b.service.title}</p><StatusBadge status={b.status} /></div><p className="mt-1 text-sm text-muted-foreground">{b.customer.name ?? "Customer"} · {new Date(b.startAt).toLocaleString()}</p>{b.customerNotes ? <p className="mt-2 text-sm leading-6 text-muted-foreground">{b.customerNotes}</p> : null}</div>
             <div className="flex flex-wrap gap-2 shrink-0">
+              <Button size="sm" variant="outline" disabled={busy===`msg-${b.id}`} onClick={() => void openConversation(b.id)}>{busy===`msg-${b.id}`?"Opening...":"Message"}</Button>
               {b.status === "REQUESTED" ? <><Button size="sm" disabled={busy===b.id+"accept"} onClick={() => void act(b.id, "accept")}>Accept</Button><Button size="sm" variant="outline" disabled={busy===b.id+"reject"} onClick={() => void act(b.id, "reject")}>Reject</Button></> : null}
               {b.status === "ACCEPTED" ? <><Button size="sm" disabled={busy===b.id+"complete"} onClick={() => void act(b.id, "complete")}>Complete</Button><Button size="sm" variant="outline" disabled={busy===b.id+"cancel"} onClick={() => void act(b.id, "cancel")}>Cancel</Button><Button size="sm" variant="outline" asChild><Link href={`/dashboard/freelancer/contracts/new?bookingId=${b.id}`}>Create contract</Link></Button></> : null}
             </div>

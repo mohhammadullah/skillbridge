@@ -43,6 +43,10 @@ export class CommerceController {
   public async myProducts(@CurrentUser() user: AuthenticatedUser) { const u = await this.auth.getAuthenticatedUser(user.id); return this.commerce.listMyProducts(u); }
 
   @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard)
+  @Get("seller/products/:id")
+  public async myProduct(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string) { const u = await this.auth.getAuthenticatedUser(user.id); return this.commerce.getMyProduct(u, id); }
+
+  @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard)
   @Patch("seller/products/:id")
   public async updateProduct(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Body() dto: UpdateProductDto) { const u = await this.auth.getAuthenticatedUser(user.id); return this.commerce.updateProduct(u, id, dto); }
 

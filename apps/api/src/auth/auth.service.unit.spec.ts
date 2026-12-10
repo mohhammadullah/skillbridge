@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import test from "node:test";
 import { createHash } from "node:crypto";
-import { UnauthorizedException } from "@nestjs/common";
+import { BadRequestException, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import type { User, UserRole } from "@skillbridge/prisma";
 import { AuthService } from "./auth.service";
@@ -40,6 +40,12 @@ class FakePrismaService {
         updatedAt: new Date("2026-01-01T00:00:00.000Z"),
       };
       this.users.push(user);
+      return user;
+    },
+    update: async ({ where, data }: { where: { id: string }; data: Partial<User> }): Promise<User> => {
+      const user = this.users.find((u) => u.id === where.id);
+      if (!user) throw new Error("User not found");
+      Object.assign(user, data);
       return user;
     },
     findUnique: async ({ where }: { where: { id?: string; email?: string } }): Promise<User | null> => {
@@ -287,6 +293,20 @@ void test("refresh rejects a revoked refresh token", async () => {
     assert.equal((error as UnauthorizedException).message, "Refresh token is no longer valid");
     return true;
   });
+});
+
+void test("updateProfileName trims, persists, and rejects blank names", async () => {
+  const { service, prisma } = makeService();
+  const reg = await registerTestUser(service);
+  const userId = prisma.users[0].id;
+  const updated = await service.updateProfileName(userId, "  Renamed User  ");
+  assert.equal(updated.name, "Renamed User");
+  assert.equal(prisma.users[0].name, "Renamed User");
+  await assert.rejects(() => service.updateProfileName(userId, "   "), (error: unknown) => {
+    assert.ok(error instanceof BadRequestException);
+    return true;
+  });
+  assert.ok(reg.refreshToken.length > 0);
 });
 
 void test("refresh rejects an expired refresh token record", async () => {

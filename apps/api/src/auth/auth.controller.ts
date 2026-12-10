@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Patch,
   Post,
   UseGuards,
 } from "@nestjs/common";
@@ -35,6 +36,7 @@ import { RefreshTokenDto } from "./dto/refresh-token.dto";
 // Runtime import required: NestJS uses emitDecoratorMetadata for constructor DI.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { RegisterDto } from "./dto/register.dto";
+import { UpdateProfileDto } from "./dto/update-profile.dto";
 // Runtime import required: NestJS uses emitDecoratorMetadata for constructor DI.
  
 import { UserResponseDto } from "./dto/user-response.dto";
@@ -107,5 +109,16 @@ export class AuthController {
   public async me(@CurrentUser() user: AuthenticatedUser): Promise<UserResponseDto> {
     const freshUser = await this.authService.getAuthenticatedUser(user.id);
     return this.authService.toUserResponse(freshUser);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch("me")
+  @ApiBearerAuth()
+  @ApiOperation({ summary: "Update the currently authenticated user's profile name" })
+  @ApiOkResponse({ type: UserResponseDto })
+  @ApiUnauthorizedResponse({ description: "Missing or invalid access token" })
+  public async updateMe(@CurrentUser() user: AuthenticatedUser, @Body() dto: UpdateProfileDto): Promise<UserResponseDto> {
+    const updated = await this.authService.updateProfileName(user.id, dto.name);
+    return this.authService.toUserResponse(updated);
   }
 }

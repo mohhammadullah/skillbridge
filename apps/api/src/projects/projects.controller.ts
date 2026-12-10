@@ -81,6 +81,10 @@ export class ProjectsController {
   public async myProposals(@CurrentUser() user: AuthenticatedUser) { const u = await this.auth.getAuthenticatedUser(user.id); return this.projects.listMyProposals(u); }
 
   @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard)
+  @Get("proposals/:id") @Roles(UserRole.CUSTOMER, UserRole.FREELANCER, UserRole.ADMIN)
+  public async getProposal(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string) { const u = await this.auth.getAuthenticatedUser(user.id); return this.projects.getProposalById(u, id); }
+
+  @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard)
   @Post("proposals/:id/shortlist") @Roles(UserRole.CUSTOMER, UserRole.ADMIN)
   public async shortlist(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string) { const u = await this.auth.getAuthenticatedUser(user.id); return this.projects.shortlistProposal(u, id); }
 
