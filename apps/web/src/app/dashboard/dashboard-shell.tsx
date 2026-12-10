@@ -35,7 +35,7 @@ const NAV_ITEMS: ReadonlyArray<NavItem> = [
   { href: "/dashboard/provider/earnings", label: "Provider Earnings", roles: ["FREELANCER", "ADMIN"], capability: "provider" },
   { href: "/dashboard/business/profile", label: "My Business", roles: ["FREELANCER", "ADMIN"] },
   { href: "/dashboard/business/team", label: "Business Team", roles: ["FREELANCER", "ADMIN"] },
-  { href: "/dashboard/customer/disputes", label: "Disputes", roles: ["CUSTOMER", "FREELANCER", "ADMIN"] },
+  { href: "/dashboard/customer/disputes", label: "Disputes", roles: ["CUSTOMER", "ADMIN"] },
   { href: "/dashboard/freelancer", label: "Freelancer", roles: ["FREELANCER", "ADMIN"] },
   { href: "/dashboard/freelancer/earnings", label: "Earnings", roles: ["FREELANCER", "ADMIN"] },
   { href: "/dashboard/provider/verification", label: "Verification", roles: ["FREELANCER", "ADMIN"] },
