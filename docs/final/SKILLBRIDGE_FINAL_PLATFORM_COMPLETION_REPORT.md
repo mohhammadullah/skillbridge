@@ -33,7 +33,16 @@ Role/ownership guards hold under active probing (403s above); review parties der
 ## UI/UX state
 Verified defects fixed in this release line: freelancer dead Disputes nav link, booking-review entry point + Reviewed badge, archived-service badging/confirm copy. Known cosmetic items remaining: “Join SkillBridge” CTA visible when signed in, inert booking rows (no detail route), cart quantity controls absent in cart view, category creation has no UI (API only), profile editing intentionally absent (read-only identity by design). No fake/demo data is presented as real beyond the disclosed seeded production listings (cleanup decision pending — §6).
 
-## Production release state — **READY, awaiting your explicit approval**
+## Launch addendum (executed 2026-12-10, user-approved "Approve full launch")
+
+- Merged `fix/f1-f2-f5-staging` → `main` (fast-forward to `8ba487c`) and pushed `main` (`1ca38e6..8ba487c`).
+- Production Render build temporarily appended with `prisma migrate deploy`: first attempt failed `P1002` (transient DB reachability from build; deploy marked failed, previous Live retained — no partial state), retry succeeded → **migration `20261209120000_…` applied to production DB** (proven functionally by the archive below). Append then reverted; final clean production deploy Live.
+- Production Vercel deployed `8ba487c` as Production (Ready).
+- **Prod TEST service archived** via owner freelancer UI (Delete → confirm): row shows **ARCHIVED**, public slug **404**, search **0**, booking history intact (COMPLETED booking still listed). This also proves the F-1 fix live on production.
+- Post-launch probes: prod health 200; `provider-status` still `{"provider":"none","configured":false,"platformFeeBps":0}` — **payments remain disabled in production** (enabling any live provider is a separate launch).
+- Staging Render branch restored to `main` after launch docs push (staging and production now track the same tip).
+
+## Production release state — **LAUNCHED (2026-12-10, user-approved)**
 - Release candidate: `fix/f1-f2-f5-staging` (tip `68e0e9c` + final-docs commit), strictly ahead of local `main` (which itself holds 4 unpushed commits incl. dormant Stripe adapter — env-gated, prod-inert).
 - Production today: pre-fix code `1ca38e6`, payments **disabled** (`provider=none`), TEST service still public (archive is step 4 of the launch plan, using the fixed UI).
 - Launch = merge→`main` push (deploys prod frontend+API), one-time prod migration via temporary build-command append (reverted after), redeploy clean, owner-login archive of the prod TEST service, smoke probes. Rollback: platform instant rollback + additive migration notes in PRODUCTION_RELEASE_READINESS.md.
