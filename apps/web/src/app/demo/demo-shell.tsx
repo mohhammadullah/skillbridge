@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import type { AuthUser } from "@/lib/auth/types";
 
 export function DemoShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [checked, setChecked] = useState(false);
 
@@ -22,7 +23,7 @@ export function DemoShell({ children }: { children: React.ReactNode }) {
       finally { if (!cancelled) setChecked(true); }
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [pathname]);
 
   const logout = async () => {
     await fetch("/api/demo/auth/logout", { method: "POST" }).catch(() => null);
