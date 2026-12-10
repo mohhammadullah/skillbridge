@@ -53,22 +53,22 @@ Status vocabulary: **Verified** (browser-tested on main) · **Implemented** (wor
 | Feature | Status | Notes / Roadmap |
 |---|---|---|
 | Service CRUD + moderation cycle | Verified | Edit resubmits to pending (by design — consider draft-save UX in FREE-02 era) |
-| Service image upload | Missing | URL-only (FREE-05) |
+| Service image upload | Implemented on staging | FREE-05 (`01289a4`): real upload endpoint + field on service/product/appointment/business forms; staging local-disk provider, prod needs S3 vars |
 | Availability weekly + exceptions | Verified | Delete UI fixed & verified |
 | Bookings accept/reject/complete | Verified | Freelancer-cancel CODE-VERIFIED |
 | Seller activation | Implemented (already active on owner acct) | Activation form exists |
 | Product create/publish/archive | Verified | Edit page added SELL-01 (staging) |
 | Product stock management | Implemented (prod deployed) | Stock editor on product detail (SELL-01); staging + prod verified |
 | Seller orders fulfillment | Verified | Detail page added SELL-02 (staging + prod verified) |
-| Appointment provider services | Partial | Create/activate/deactivate verified; edit UI missing (FREE-02) |
-| Provider availability weekly | Verified | Overrides/blocked periods UI missing (FREE-03) |
+| Appointment provider services | Implemented on staging | FREE-02 (`01289a4`): full edit form incl. image upload; snapshot pricing protects existing bookings |
+| Provider availability weekly | Implemented on staging | FREE-03: overrides + blocked-periods UI (same-date replace, timezone-aware); reschedule-accept revalidates |
 | Appointments confirm/complete | Verified | Reject/no-show CODE-VERIFIED |
 | Verification submit | Verified | Badge display = FREE-06/VER-01 |
 | Proposals list/submit/withdraw | Verified (submit/list); withdraw CODE-VERIFIED | Detail page added FREE-01 (staging + prod verified) |
 | Contracts (manual draft/send) | Verified | — |
 | Orders start/submit | Verified | — |
-| Earnings/payouts | Verified | Guardrails tested; analytics = SELL-03 |
-| Public portfolio/profile page | Partial | Reviews page exists; no rich public profile (FREE-06) |
+| Earnings/payouts | Verified | Guardrails tested; analytics widgets added SELL-03 (staging: real/test split browser-verified with test purchase) |
+| Public portfolio/profile page | Implemented on staging | FREE-06 (`01289a4`): `/providers/[id]` safe aggregate + portfolio gallery from approved service images; badge only on APPROVED verification |
 | Location/service-area editor | Missing | LOC-01 |
 
 ## 4. Admin features
@@ -90,7 +90,7 @@ Status vocabulary: **Verified** (browser-tested on main) · **Implemented** (wor
 | Reports moderation | Verified | — |
 | Review moderation | Verified | — |
 | Verifications queue | Verified (inspect) | Approve loop = VER-01 |
-| Local businesses moderation | Verified | Hours/inquiry ops UI missing (FREE-04) |
+| Local businesses moderation | Verified | Hours editor + inquiry inbox added FREE-04 (`01289a4`, staging); public hours render integration-verified (no ACTIVE business on staging) |
 | Reconciliation | Verified | 0 findings; testMode summary present |
 | Audit logs | Verified | Attribution spot-verified |
 | User management | Missing | No admin users page/endpoints found (ADM-01) |
@@ -102,7 +102,7 @@ Status vocabulary: **Verified** (browser-tested on main) · **Implemented** (wor
 | Area | Status | Notes / Roadmap |
 |---|---|---|
 | Email notifications | Missing | COMM-04 (no mailer in code) |
-| File attachments (chat/deliveries) | Missing | COMM-03 depends FREE-05 |
+| File attachments (chat/deliveries) | Missing | COMM-03: FREE-05 storage now implemented on staging; attachment model/UI still to build |
 | Error tracking / uptime alerting | Missing | SEC-02 (no Sentry/alerting in code) |
 | Backups/restore drill | Missing (evidence) | SEC-03 |
 | SEO metadata/sitemap | Unknown — audit owed | DSC-02 (not inventoried in E2E audit) |
