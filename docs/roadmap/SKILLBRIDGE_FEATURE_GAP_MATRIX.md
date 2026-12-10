@@ -7,7 +7,7 @@ Status vocabulary: **Verified** (browser-tested on main) · **Implemented** (wor
 
 | # | Gap | Classification | Evidence today | Roadmap |
 |---|---|---|---|---|
-| 1 | Session refresh-token race | **Fixed on staging (prod pending approval)** | `2bccf6b`: family-scoped rotation + 60s previous-token grace (`auth.service.ts`), single-flight + retry in `lib/auth/server.ts`; staging probe 5/5 concurrent refreshes + browser burst 12/12 pass | AUTH-01 (P0) — see Phase 1 report |
+| 1 | Session refresh-token race | **Fixed (deployed to production 2026-12-10)** | `2bccf6b`: family-scoped rotation + 60s previous-token grace (`auth.service.ts`), single-flight + retry in `lib/auth/server.ts`; staging probe 5/5 + browser burst 12/12; prod burst/two-tab/logout verified post-deploy, reconciliation 0 findings | AUTH-01 (P0) — closed; see Phase 1 report |
 | 2 | Seller product detail/edit | **Partial — UI placeholder** | `seller/products/[productId]/page.tsx` placeholder; backend PATCH + BFF exist | SELL-01 |
 | 3 | Seller order detail | **Partial — UI placeholder** | `seller/orders/[orderId]/page.tsx` placeholder; list actions work | SELL-02 |
 | 4 | Freelancer proposal detail | **Partial — UI placeholder** | `freelancer/proposals/[proposalId]/page.tsx` placeholder; list + withdraw path exists | FREE-01 |
