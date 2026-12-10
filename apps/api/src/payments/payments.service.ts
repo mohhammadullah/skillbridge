@@ -12,7 +12,7 @@ import type { PaymentProvider } from "./providers";
 const paymentInclude = {
   order: { select: { id: true, orderNumber: true, status: true, contract: { select: { id: true, title: true, totalAmountCents: true, currency: true } } } },
   productOrder: { select: { id: true, orderNumber: true, status: true, totalCents: true, currency: true, sellerId: true, customerId: true } },
-  appointmentBooking: { select: { id: true, status: true, priceMinorSnapshot: true, currencySnapshot: true, providerUserId: true, customerId: true } },
+  appointmentBooking: { select: { id: true, status: true, priceMinorSnapshot: true, currencySnapshot: true, providerUserId: true, customerId: true, service: { select: { title: true } } } },
   booking: { select: { id: true, status: true, serviceId: true, customerId: true, freelancerId: true } },
   customer: { select: { id: true, name: true, email: true } },
   freelancer: { select: { id: true, name: true } },

@@ -72,6 +72,14 @@ export default function AvailabilityPage() {
     setExDate(""); setExReason(""); await load(); setMsg("Date marked unavailable.");
   };
 
+  const deleteException = async (id: string) => {
+    setErr(null); setMsg(null);
+    const r = await fetch(`/api/booking/availability/exceptions/${encodeURIComponent(id)}`, { method:"DELETE" });
+    const d = await r.json().catch(()=>null);
+    if (!r.ok) { setErr((d as {message?:string}|null)?.message ?? "Failed to remove exception"); return; }
+    await load(); setMsg("Unavailable date removed.");
+  };
+
   return (
     <RequireAuth roles={["FREELANCER"]}>
       <div className="space-y-6">
@@ -104,7 +112,7 @@ export default function AvailabilityPage() {
             <Input value={exReason} onChange={(e)=>setExReason(e.target.value)} placeholder="Reason (optional)" className="sm:max-w-[280px]" />
             <Button variant="outline" onClick={() => void addException()}>Mark unavailable</Button>
           </div>
-          <div className="space-y-2">{exceptions.map((ex)=>(<div key={ex.id} className="rounded-lg border border-border bg-slate-50 px-3 py-2 text-sm text-muted-foreground">{ex.date}{ex.reason ? ` — ${ex.reason}` : ""}</div>))}{exceptions.length===0 ? <p className="text-sm text-muted-foreground">No upcoming exceptions.</p> : null}</div>
+          <div className="space-y-2">{exceptions.map((ex)=>(<div key={ex.id} className="flex items-center justify-between gap-3 rounded-lg border border-border bg-slate-50 px-3 py-2 text-sm text-muted-foreground"><span>{ex.date}{ex.reason ? ` — ${ex.reason}` : ""}</span><Button size="sm" variant="outline" onClick={() => void deleteException(ex.id)}>Remove</Button></div>))}{exceptions.length===0 ? <p className="text-sm text-muted-foreground">No upcoming exceptions.</p> : null}</div>
         </CardContent></Card>
 
         <Card><CardHeader><CardTitle className="text-lg">Upcoming bookings</CardTitle><CardDescription>Quick view of upcoming requested/accepted bookings.</CardDescription></CardHeader><CardContent className="space-y-3">

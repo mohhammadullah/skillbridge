@@ -59,7 +59,7 @@ export class AdminAuditController {
   @ApiOperation({ summary: "Admin overview summary" })
   public async overview(@CurrentUser() user: AuthenticatedUser) {
     await this.authService.getAuthenticatedUser(user.id);
-    const [usersTotal, customers, freelancers, admins, pendingVerifications, openReports, activeDisputes, publishedReviews, bookings, orders, payments] = await Promise.all([
+    const [usersTotal, customers, freelancers, admins, pendingVerifications, openReports, activeDisputes, publishedReviews, bookings, orders, payments, testPaymentsAgg] = await Promise.all([
       this.prisma.user.count(),
       this.prisma.user.count({ where: { role: UserRole.CUSTOMER } }),
       this.prisma.user.count({ where: { role: UserRole.FREELANCER } }),
@@ -70,7 +70,8 @@ export class AdminAuditController {
       this.prisma.review.count({ where: { status: ReviewStatus.PUBLISHED } }),
       this.prisma.booking.groupBy({ by: ["status"], _count: { _all: true } }),
       this.prisma.order.groupBy({ by: ["status"], _count: { _all: true } }),
-      this.prisma.payment.groupBy({ by: ["status"], _count: { _all: true }, _sum: { amountCents: true } }),
+      this.prisma.payment.groupBy({ by: ["status"], where: { isTestMode: false }, _count: { _all: true }, _sum: { amountCents: true } }),
+      this.prisma.payment.groupBy({ by: ["status"], where: { isTestMode: true }, _count: { _all: true }, _sum: { amountCents: true } }),
     ]);
     return {
       users: { total: usersTotal, customers, freelancers, admins },
@@ -81,6 +82,7 @@ export class AdminAuditController {
       bookings: bookings.map((b) => ({ status: b.status, count: b._count._all })),
       orders: orders.map((o) => ({ status: o.status, count: o._count._all })),
       payments: payments.map((p) => ({ status: p.status, count: p._count._all, amountCents: p._sum.amountCents ?? 0 })),
+      testPayments: testPaymentsAgg.map((p) => ({ status: p.status, count: p._count._all, amountCents: p._sum.amountCents ?? 0 })),
     };
   }
 

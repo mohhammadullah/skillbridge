@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 
-type Order = { id:string; orderNumber:string; status:string; startedAt:string|null; submittedAt:string|null; completedAt:string|null; cancelledAt:string|null; payment:{status:string}|null; contract:{id:string;contractNumber:string;title:string;revisionLimit:number}; freelancer:{name:string|null} };
+type Order = { id:string; orderNumber:string; status:string; startedAt:string|null; submittedAt:string|null; completedAt:string|null; cancelledAt:string|null; payment:{status:string;isTestMode?:boolean}|null; contract:{id:string;contractNumber:string;title:string;revisionLimit:number}; freelancer:{name:string|null} };
 type Activity = { id:string; action:string; previousStatus:string|null; newStatus:string|null; message:string|null; createdAt:string; actor:{name:string|null;role:string} };
 function tone(s:string){ if(s==="COMPLETED") return "bg-emerald-50 text-emerald-700 border-emerald-100"; if(s==="CANCELLED") return "bg-slate-100 text-slate-600 border-slate-200"; if(s==="IN_PROGRESS"||s==="SUBMITTED"||s==="DELIVERED") return "bg-blue-50 text-electric-blue border-blue-100"; return "bg-amber-50 text-amber-700 border-amber-100"; }
 
@@ -37,7 +37,8 @@ export default function CustomerOrderDetailPage() {
               <div className="flex flex-wrap gap-2 border-t border-border pt-4">
                 {item.status==="SUBMITTED" && item.payment?.status==="SUCCEEDED" ? <Button disabled={busy==="complete"} onClick={()=>void act("complete")}>Accept delivery</Button> : null}
                 {(item.status==="REQUESTED" || item.status==="ACCEPTED" || item.status==="IN_PROGRESS" || item.status==="SUBMITTED") ? <Button variant="outline" disabled={busy==="cancel"} onClick={()=>void act("cancel")}>Cancel order</Button> : null}
-                {item.status==="CREATED" ? <Button disabled={busy==="pay"} onClick={()=>void pay()}>Pay now</Button> : null}
+                {item.status==="CREATED" && item.payment?.status!=="SUCCEEDED" ? <Button disabled={busy==="pay"} onClick={()=>void pay()}>Pay now</Button> : null}
+                {item.payment?.status==="SUCCEEDED" ? <span className="inline-flex items-center rounded-full border border-emerald-100 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">PAID{item.payment?.isTestMode ? " (TEST)" : ""}</span> : null}
                 <Button variant="outline" onClick={()=>router.push(`/dashboard/customer/disputes?orderId=${encodeURIComponent(item.id)}`)}>Open dispute</Button>
               </div>
               {item.status==="SUBMITTED" && item.payment?.status==="SUCCEEDED" ? <div className="space-y-2 border-t border-border pt-4"><Label htmlFor="revision">Request a revision</Label><textarea id="revision" className="min-h-[96px] w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" value={message} onChange={(e)=>setMessage(e.target.value)} placeholder="Describe what needs to change" /><Button variant="outline" onClick={()=>void act("request-revision")} disabled={!message.trim() || busy==="request-revision"}>{busy==="request-revision"?"Sending...":"Request revision"}</Button></div> : null}

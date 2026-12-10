@@ -14,7 +14,7 @@ export class CategoriesController {
   @ApiOkResponse({ type: [ServiceCategoryResponseDto] })
   public async list(): Promise<ServiceCategoryResponseDto[]> {
     const categories = await this.marketplaceService.listCategories();
-    return categories.map((c) => ({ id: c.id, name: c.name, slug: c.slug, description: c.description }));
+    return categories.map((c) => ({ id: c.id, name: c.name, slug: c.slug, description: c.description, _count: c._count }));
   }
 
   @Get(":slug")
@@ -26,6 +26,6 @@ export class CategoriesController {
     if (!category) {
       throw new NotFoundException("Category not found");
     }
-    return { id: category.id, name: category.name, slug: category.slug, description: category.description };
+    return { id: category.id, name: category.name, slug: category.slug, description: category.description, _count: category._count };
   }
 }

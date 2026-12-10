@@ -15,6 +15,11 @@ export class ServiceImageResponseDto {
   public sortOrder!: number;
 }
 
+export class ServiceCategoryCountDto {
+  @ApiProperty()
+  public services!: number;
+}
+
 export class ServiceCategoryResponseDto {
   @ApiProperty()
   public id!: string;
@@ -27,6 +32,9 @@ export class ServiceCategoryResponseDto {
 
   @ApiPropertyOptional({ type: String, nullable: true })
   public description!: string | null;
+
+  @ApiPropertyOptional({ type: () => ServiceCategoryCountDto })
+  public _count?: { services: number };
 }
 
 export class ServiceOwnerResponseDto {

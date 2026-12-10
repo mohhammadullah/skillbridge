@@ -17,7 +17,7 @@ type Payment = {
 type Refund = { id: string; amountCents: number; currency: string; status: string; reason: string | null; createdAt: string; payment: { id: string; status: string; orderId: string | null; productOrderId: string | null; appointmentBookingId: string | null } };
 
 function money(cents: number, currency: string) { return `${currency} ${(cents / 100).toFixed(2)}`; }
-function title(p: Payment) { return p.order?.contract.title ?? p.productOrder?.orderNumber ?? p.appointmentBooking?.service.title ?? (p.booking ? "Service booking" : "Payment"); }
+function title(p: Payment) { return p.order?.contract.title ?? p.productOrder?.orderNumber ?? p.appointmentBooking?.service?.title ?? (p.booking ? "Service booking" : "Payment"); }
 function ref(p: Payment) { return p.order?.orderNumber ?? p.productOrder?.orderNumber ?? p.appointmentBooking?.bookingNumber ?? (p.booking ? `Booking ${p.booking.id.slice(0, 8)}` : p.id); }
 function statusTone(status: string) {
   if (status.includes("SUCCEEDED") || status === "COMPLETED") return "bg-emerald-50 text-emerald-700 border-emerald-100";

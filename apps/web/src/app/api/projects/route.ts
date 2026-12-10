@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { authorizedBackendFetch, clearAuthCookies, errorResponse, readBackendJson, withMaybeRefreshedCookies } from "@/lib/auth/server";
-const API = process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
+import { authorizedBackendFetch, clearAuthCookies, errorResponse, readBackendJson, withMaybeRefreshedCookies, getApiBaseUrl } from "@/lib/auth/server";
+const API = getApiBaseUrl();
 export async function GET(request: Request): Promise<NextResponse> {
   const qs = new URL(request.url).searchParams.toString();
   const res = await fetch(`${API}/api/projects${qs ? `?${qs}` : ""}`, { cache: "no-store" });

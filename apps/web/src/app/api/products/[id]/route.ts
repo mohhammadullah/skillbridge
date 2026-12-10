@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-const API = process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
+import { getApiBaseUrl } from "@/lib/auth/server";
+const API = getApiBaseUrl();
 type Ctx = { params: Promise<{ id: string }> };
 export async function GET(_request: Request, context: Ctx): Promise<NextResponse> {
   const { id } = await context.params;

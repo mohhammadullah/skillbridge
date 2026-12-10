@@ -5,6 +5,7 @@ import { RequireAuth } from "@/components/auth/require-auth";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 
 type Category = {
   id: string;
@@ -22,6 +23,10 @@ export default function AdminCategoriesPage(): React.JSX.Element {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [newName, setNewName] = useState("");
+  const [newSlug, setNewSlug] = useState("");
+  const [newDescription, setNewDescription] = useState("");
+  const [creating, setCreating] = useState(false);
 
   const load = async (): Promise<void> => {
     setLoading(true);
@@ -44,6 +49,28 @@ export default function AdminCategoriesPage(): React.JSX.Element {
   };
 
   useEffect(() => { void load(); }, []);
+
+  const onCreate = async (): Promise<void> => {
+    setCreating(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/admin/categories", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: newName.trim(), slug: newSlug.trim() || undefined, description: newDescription.trim() || undefined }) });
+      const data = (await res.json().catch(() => null)) as { message?: string } | null;
+      if (!res.ok) {
+        throw new Error(data?.message ?? "Failed to create category.");
+      }
+      setNotice(`Category "${newName.trim()}" created.`);
+      setNewName("");
+      setNewSlug("");
+      setNewDescription("");
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to create category.");
+    } finally {
+      setCreating(false);
+    }
+  };
 
   const onDelete = async (cat: Category): Promise<void> => {
     const count = cat._count?.services ?? 0;
@@ -85,6 +112,21 @@ export default function AdminCategoriesPage(): React.JSX.Element {
 
         {error ? <Alert variant="destructive">{error}</Alert> : null}
         {notice ? <Alert variant="success">{notice}</Alert> : null}
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Create category</CardTitle>
+            <CardDescription>Add a service category. Slug is derived from the name when left blank.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div className="space-y-2"><label className="text-sm font-medium text-navy" htmlFor="cat-name">Name</label><Input id="cat-name" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Category name" /></div>
+              <div className="space-y-2"><label className="text-sm font-medium text-navy" htmlFor="cat-slug">Slug (optional)</label><Input id="cat-slug" value={newSlug} onChange={(e) => setNewSlug(e.target.value)} placeholder="category-slug" /></div>
+              <div className="space-y-2"><label className="text-sm font-medium text-navy" htmlFor="cat-desc">Description (optional)</label><Input id="cat-desc" value={newDescription} onChange={(e) => setNewDescription(e.target.value)} placeholder="Short description" /></div>
+            </div>
+            <Button className="mt-4" onClick={() => void onCreate()} disabled={!newName.trim() || creating}>{creating ? "Creating..." : "Create category"}</Button>
+          </CardContent>
+        </Card>
 
         <Card>
           <CardHeader>

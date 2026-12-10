@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-const API = process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
+import { getApiBaseUrl } from "@/lib/auth/server";
+const API = getApiBaseUrl();
 export async function GET(): Promise<NextResponse> {
   const res = await fetch(`${API}/api/local-business-categories`, { cache: "no-store" });
   const text = await res.text();
