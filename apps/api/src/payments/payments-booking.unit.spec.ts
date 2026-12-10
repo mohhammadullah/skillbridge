@@ -1,0 +1,118 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { strict as assert } from "node:assert";
+import test from "node:test";
+import { ConflictException, ForbiddenException, ServiceUnavailableException } from "@nestjs/common";
+import { BookingStatus, PaymentStatus, UserRole } from "@skillbridge/prisma";
+import { PaymentsService } from "./payments.service";
+
+type BookingRow = {
+  id: string; status: BookingStatus; customerId: string; freelancerId: string; serviceId: string;
+  priceCentsSnapshot: number | null; currencySnapshot: string | null;
+  service: { id: string; title: string; priceCents: number; currency: string };
+  customer: { id: string; email: string; name: string | null };
+};
+type PaymentRow = { id: string; bookingId: string | null; customerId: string; freelancerId: string; amountCents: number; currency: string; status: PaymentStatus; provider: string; idempotencyKey: string; createdAt: Date };
+
+class FakePrisma {
+  public bookings: BookingRow[] = [];
+  public payments: PaymentRow[] = [];
+  public booking = {
+    findUnique: async ({ where }: any) => this.bookings.find((b) => b.id === where.id) ?? null,
+  };
+  public payment = {
+    findUnique: async ({ where }: any) => this.payments.find((p) => p.bookingId === where.bookingId) ?? null,
+    create: async ({ data }: any) => {
+      const row: PaymentRow = {
+        id: `pay-${this.payments.length + 1}`,
+        bookingId: data.bookingId ?? null,
+        customerId: data.customerId,
+        freelancerId: data.freelancerId,
+        amountCents: data.amountCents,
+        currency: data.currency,
+        status: data.status,
+        provider: data.provider,
+        idempotencyKey: data.idempotencyKey,
+        createdAt: new Date(),
+      };
+      this.payments.push(row);
+      return { ...row, customer: { id: row.customerId, email: "cust@example.com", name: "Cust" }, order: null, productOrder: null, appointmentBooking: null, booking: null, refunds: [], earning: null, sellerEarning: null };
+    },
+  };
+  public $queryRaw = async () => [];
+  public async $transaction<T>(fn: (tx: this) => Promise<T>): Promise<T> { return fn(this); }
+}
+
+function makeService() {
+  const saved = process.env.PAYMENT_PROVIDER;
+  process.env.PAYMENT_PROVIDER = "none"; // provider intentionally not configured: initiation must fail AFTER payment creation
+  const prisma = new FakePrisma();
+  prisma.bookings.push({
+    id: "b1", status: BookingStatus.COMPLETED, customerId: "cust-1", freelancerId: "free-1", serviceId: "svc-1",
+    priceCentsSnapshot: 5000, currencySnapshot: "BDT",
+    service: { id: "svc-1", title: "Test service", priceCents: 9999, currency: "BDT" },
+    customer: { id: "cust-1", email: "cust@example.com", name: "Cust" },
+  });
+  const svc = new PaymentsService(prisma as any);
+  return { prisma, svc, restore: () => { if (saved === undefined) delete process.env.PAYMENT_PROVIDER; else process.env.PAYMENT_PROVIDER = saved; } };
+}
+
+const CUSTOMER = { id: "cust-1", role: UserRole.CUSTOMER, email: "cust@example.com", name: "Cust" };
+
+void test("completed booking: creates payment from snapshot amount, then fails closed at provider (none)", async () => {
+  const ctx = makeService();
+  try {
+    await assert.rejects(() => ctx.svc.initiateBookingPayment(CUSTOMER, "b1"), ServiceUnavailableException);
+    assert.equal(ctx.prisma.payments.length, 1);
+    const p = ctx.prisma.payments[0];
+    assert.equal(p.bookingId, "b1");
+    assert.equal(p.amountCents, 5000, "snapshot price wins over current service price");
+    assert.equal(p.currency, "BDT");
+    assert.equal(p.freelancerId, "free-1");
+    assert.equal(p.customerId, "cust-1");
+    assert.equal(p.status, PaymentStatus.PENDING);
+  } finally { ctx.restore(); }
+});
+
+void test("legacy booking without snapshot falls back to current service price", async () => {
+  const ctx = makeService();
+  try {
+    ctx.prisma.bookings[0].priceCentsSnapshot = null;
+    await assert.rejects(() => ctx.svc.initiateBookingPayment(CUSTOMER, "b1"), ServiceUnavailableException);
+    assert.equal(ctx.prisma.payments[0].amountCents, 9999);
+  } finally { ctx.restore(); }
+});
+
+void test("incomplete booking is rejected before any payment creation", async () => {
+  const ctx = makeService();
+  try {
+    ctx.prisma.bookings[0].status = BookingStatus.REQUESTED;
+    await assert.rejects(() => ctx.svc.initiateBookingPayment(CUSTOMER, "b1"), ConflictException);
+    assert.equal(ctx.prisma.payments.length, 0);
+  } finally { ctx.restore(); }
+});
+
+void test("wrong customer and non-customer roles are rejected (IDOR/role guards)", async () => {
+  const ctx = makeService();
+  try {
+    await assert.rejects(() => ctx.svc.initiateBookingPayment({ ...CUSTOMER, id: "other-1" }, "b1"), ForbiddenException);
+    await assert.rejects(() => ctx.svc.initiateBookingPayment({ id: "free-1", role: UserRole.FREELANCER, email: "f@example.com", name: "Free" }, "b1"), ForbiddenException);
+    assert.equal(ctx.prisma.payments.length, 0);
+  } finally { ctx.restore(); }
+});
+
+void test("already-succeeded booking payment blocks duplicate initiation", async () => {
+  const ctx = makeService();
+  try {
+    ctx.prisma.payments.push({ id: "pay-done", bookingId: "b1", customerId: "cust-1", freelancerId: "free-1", amountCents: 5000, currency: "BDT", status: PaymentStatus.SUCCEEDED, provider: "stripe", idempotencyKey: "k1", createdAt: new Date() });
+    await assert.rejects(() => ctx.svc.initiateBookingPayment(CUSTOMER, "b1"), ConflictException);
+    assert.equal(ctx.prisma.payments.length, 1);
+  } finally { ctx.restore(); }
+});
+
+void test("missing booking yields 404 semantics", async () => {
+  const ctx = makeService();
+  try {
+    await assert.rejects(() => ctx.svc.initiateBookingPayment(CUSTOMER, "missing"), /Booking not found/);
+    assert.equal(ctx.prisma.payments.length, 0);
+  } finally { ctx.restore(); }
+});

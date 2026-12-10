@@ -206,6 +206,8 @@ export class BookingService {
             endAt,
             timezone: tz,
             status: BookingStatus.REQUESTED,
+            priceCentsSnapshot: service.priceCents,
+            currencySnapshot: service.currency,
             customerNotes: this.nullable(dto.customerNotes),
           },
           include: bookingInclude,
@@ -277,7 +279,7 @@ export class BookingService {
       }
 
       try {
-        const updated = await tx.booking.update({ where: { id: booking.id }, data: { status: opts.to }, include: bookingInclude });
+        const updated = await tx.booking.update({ where: { id: booking.id }, data: { status: opts.to, ...(opts.to === BookingStatus.COMPLETED ? { completedAt: new Date() } : {}) }, include: bookingInclude });
         const recipientId = user.id === booking.customerId ? booking.freelancerId : booking.customerId;
         const typeMap: Partial<Record<BookingStatus, NotificationType>> = {
           [BookingStatus.ACCEPTED]: NotificationType.BOOKING_ACCEPTED,

@@ -14,6 +14,7 @@ const groups = [
     { href: "/#categories", label: "Categories" },
     { href: "/register", label: "Create account" },
     { href: "/login", label: "Sign in" },
+    { href: "/demo", label: "Test Mode Demo" },
   ]},
 ];
 

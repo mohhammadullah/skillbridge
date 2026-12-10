@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { createHash } from "node:crypto";
-import { AppointmentBookingStatus, ChargebackStatus, ContractStatus, LedgerEntryType, OrderStatus, PaymentStatus, PayoutRecipientType, PayoutStatus, Prisma, ProductOrderStatus, ProductStatus, RefundStatus, UserRole } from "@skillbridge/prisma";
+import { AppointmentBookingStatus, BookingStatus, ChargebackStatus, ContractStatus, LedgerEntryType, OrderStatus, PaymentStatus, PayoutRecipientType, PayoutStatus, Prisma, ProductOrderStatus, ProductStatus, RefundStatus, UserRole } from "@skillbridge/prisma";
 import type { User } from "@skillbridge/prisma";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { PrismaService } from "../prisma/prisma.service";
@@ -13,6 +13,7 @@ const paymentInclude = {
   order: { select: { id: true, orderNumber: true, status: true, contract: { select: { id: true, title: true, totalAmountCents: true, currency: true } } } },
   productOrder: { select: { id: true, orderNumber: true, status: true, totalCents: true, currency: true, sellerId: true, customerId: true } },
   appointmentBooking: { select: { id: true, status: true, priceMinorSnapshot: true, currencySnapshot: true, providerUserId: true, customerId: true } },
+  booking: { select: { id: true, status: true, serviceId: true, customerId: true, freelancerId: true } },
   customer: { select: { id: true, name: true, email: true } },
   freelancer: { select: { id: true, name: true } },
   refunds: { orderBy: { createdAt: "desc" as const } },
@@ -277,6 +278,67 @@ export class PaymentsService {
 
     return this.initiateProviderCheckout(payment);
   }
+
+  public async initiateBookingPayment(user: Pick<User, "id" | "role" | "email" | "name">, bookingId: string, description?: string) {
+    if (user.role !== UserRole.CUSTOMER && user.role !== UserRole.ADMIN) {
+      throw new ForbiddenException("Only customers can initiate payments");
+    }
+
+    const payment = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "bookings" WHERE id = ${bookingId} FOR UPDATE`;
+      const booking = await tx.booking.findUnique({
+        where: { id: bookingId },
+        include: { customer: { select: { id: true, email: true, name: true } }, service: { select: { id: true, title: true, priceCents: true, currency: true } } },
+      });
+      if (!booking) throw new NotFoundException("Booking not found");
+      if (booking.customerId !== user.id && user.role !== UserRole.ADMIN) throw new ForbiddenException("You do not have access to this booking");
+      // Pay-after-completion eligibility: only a genuinely COMPLETED booking whose
+      // customer is the caller can be paid. Amount/currency derive server-side from
+      // the booking-time snapshot (legacy bookings without a snapshot fall back to
+      // the service's current price) — never from client input.
+      if (booking.status !== BookingStatus.COMPLETED) {
+        throw new ConflictException("Only completed bookings can be paid");
+      }
+      const amountCents = booking.priceCentsSnapshot ?? booking.service.priceCents;
+      const currency = booking.currencySnapshot ?? booking.service.currency;
+      if (!Number.isInteger(amountCents) || amountCents <= 0) throw new ConflictException("Booking has invalid payable amount");
+      assertBdtCurrency(currency);
+
+      const existing = await tx.payment.findUnique({ where: { bookingId: booking.id }, include: paymentInclude });
+      if (existing) {
+        if (existing.status === PaymentStatus.SUCCEEDED) throw new ConflictException("Payment already completed for this booking");
+        if (existing.status === PaymentStatus.EXPIRED || isPaymentExpired(existing.createdAt)) throw new ConflictException("Payment has expired; a new checkout cannot reuse this payment");
+        if (existing.amountCents !== amountCents || existing.currency !== currency) throw new ConflictException("Stored payment amount does not match booking amount");
+        return existing;
+      }
+
+      const idempotencyKey = createHash("sha256").update(`booking:${booking.id}:payment:v1`).digest("hex");
+      try {
+        return await tx.payment.create({
+          data: {
+            bookingId: booking.id,
+            customerId: booking.customerId,
+            freelancerId: booking.freelancerId, // payee user id (service owner)
+            amountCents,
+            currency,
+            status: PaymentStatus.PENDING,
+            provider: this.provider.name,
+            idempotencyKey,
+            description: description?.trim() || `Payment for booking ${booking.service.title}`,
+          },
+          include: paymentInclude,
+        });
+      } catch (error: unknown) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+          const raced = await tx.payment.findUnique({ where: { bookingId: booking.id }, include: paymentInclude });
+          if (raced) return raced;
+        }
+        throw error;
+      }
+    });
+
+    return this.initiateProviderCheckout(payment);
+  }
   private async initiateProviderCheckout(payment: PaymentWithRelations) {
 
     // Provider initiation outside the DB lock/tx. No fake success.
@@ -285,8 +347,8 @@ export class PaymentsService {
     }
 
     assertBdtCurrency(payment.currency);
-    const orderRef = payment.orderId ?? payment.productOrderId ?? payment.appointmentBookingId ?? "";
-    const displayNumber = payment.order?.orderNumber ?? payment.productOrder?.orderNumber ?? (payment.appointmentBookingId ? payment.appointmentBookingId : "payment");
+    const orderRef = payment.orderId ?? payment.productOrderId ?? payment.appointmentBookingId ?? payment.bookingId ?? "";
+    const displayNumber = payment.order?.orderNumber ?? payment.productOrder?.orderNumber ?? payment.booking?.id ?? (payment.appointmentBookingId ? payment.appointmentBookingId : "payment");
     const initiated = await this.provider.initiatePayment({
       paymentId: payment.id,
       orderId: orderRef,
@@ -409,6 +471,7 @@ export class PaymentsService {
     if (q.source === "ORDER") where.orderId = { not: null };
     if (q.source === "PRODUCT_ORDER") where.productOrderId = { not: null };
     if (q.source === "APPOINTMENT_BOOKING") where.appointmentBookingId = { not: null };
+    if (q.source === "BOOKING") where.bookingId = { not: null };
     if (q.provider && /^[a-z0-9_-]{1,40}$/i.test(q.provider)) where.provider = q.provider;
     if (q.from || q.to) {
       const createdAt: Prisma.DateTimeFilter = {};
@@ -424,6 +487,7 @@ export class PaymentsService {
         { order: { orderNumber: { contains: s, mode: "insensitive" } } },
         { productOrder: { orderNumber: { contains: s, mode: "insensitive" } } },
         { appointmentBooking: { bookingNumber: { contains: s, mode: "insensitive" } } },
+        { booking: { id: s.match(/^[0-9a-f-]{36}$/i) ? s : undefined } },
       ].filter((x) => Object.values(x)[0] !== undefined) as Prisma.PaymentWhereInput[];
       if (!where.OR.length) delete where.OR;
     }
@@ -798,6 +862,52 @@ export class PaymentsService {
           return { ok: true, status: "SUCCEEDED" };
         }
 
+        if (locked.bookingId) {
+          // Service booking settlement (pay-after-completion): the booking must be
+          // genuinely COMPLETED in persisted state, parties/amount derive from the
+          // booking + its service price snapshot — never from the webhook payload.
+          await tx.$queryRaw`SELECT id FROM "bookings" WHERE id = ${locked.bookingId} FOR UPDATE`;
+          const booking = await tx.booking.findUnique({
+            where: { id: locked.bookingId },
+            include: { service: { select: { id: true, priceCents: true, currency: true } } },
+          });
+          if (!booking) throw new NotFoundException("Booking not found");
+          if (booking.customerId !== locked.customerId || booking.freelancerId !== locked.freelancerId) throw new ConflictException("Payment/booking party mismatch");
+          const expectedAmountCents = booking.priceCentsSnapshot ?? booking.service.priceCents;
+          const expectedCurrency = booking.currencySnapshot ?? booking.service.currency;
+          if (expectedAmountCents !== locked.amountCents || expectedCurrency !== locked.currency) throw new ConflictException("Booking amount mismatch");
+          if (booking.status !== BookingStatus.COMPLETED) {
+            await tx.payment.update({ where: { id: locked.id }, data: { status: PaymentStatus.PROCESSING, failureReason: `Manual review required: verified payment but booking is ${booking.status}` } });
+            await tx.webhookEvent.update({ where: { id: event.id }, data: { paymentId: locked.id, processedAt: now, processingError: `Manual review: booking ${booking.status}` } });
+            return { ok: true, status: "PROCESSING", manualReview: true };
+          }
+
+          await tx.payment.update({ where: { id: locked.id }, data: { status: PaymentStatus.SUCCEEDED, paidAt: locked.paidAt ?? now, failureReason: null } });
+          await tx.ledgerEntry.createMany({
+            data: [
+              { paymentId: locked.id, bookingId: locked.bookingId, customerId: locked.customerId, freelancerId: locked.freelancerId, type: LedgerEntryType.PAYMENT_CAPTURED, amountCents: locked.amountCents, currency: locked.currency, referenceType: "PAYMENT", referenceId: locked.id },
+              { paymentId: locked.id, bookingId: locked.bookingId, customerId: locked.customerId, freelancerId: locked.freelancerId, type: LedgerEntryType.PLATFORM_FEE, amountCents: fee.platformFeeCents, currency: locked.currency, referenceType: "PAYMENT", referenceId: locked.id, metadata: { platformFeeBps: fee.platformFeeBps } as Prisma.InputJsonValue },
+              { paymentId: locked.id, bookingId: locked.bookingId, customerId: locked.customerId, freelancerId: locked.freelancerId, type: LedgerEntryType.FREELANCER_EARNING, amountCents: fee.netAmountCents, currency: locked.currency, referenceType: "PAYMENT", referenceId: locked.id },
+            ],
+          });
+          await tx.freelancerEarning.upsert({
+            where: { paymentId: locked.id },
+            create: {
+              paymentId: locked.id,
+              bookingId: locked.bookingId,
+              freelancerId: locked.freelancerId,
+              grossAmountCents: fee.grossAmountCents,
+              platformFeeCents: fee.platformFeeCents,
+              netAmountCents: fee.netAmountCents,
+              currency: locked.currency,
+              platformFeeBps: fee.platformFeeBps,
+            },
+            update: {}, // immutable snapshot; no double-counting
+          });
+          await tx.webhookEvent.update({ where: { id: event.id }, data: { paymentId: locked.id, processedAt: now, processingError: null } });
+          return { ok: true, status: "SUCCEEDED" };
+        }
+
         await tx.webhookEvent.update({ where: { id: event.id }, data: { paymentId: locked.id, processingError: "Unsupported payment source for settlement" } });
         throw new ConflictException("Unsupported payment source for settlement");
       }
@@ -827,7 +937,7 @@ export class PaymentsService {
    * progress — admin-reviewed partial only), COMPLETED (accepted work — no automatic
    * refund; documented admin review only). Source-specific by construction.
    */
-  private async refundTierForPayment(tx: Prisma.TransactionClient, payment: { orderId: string | null; productOrderId: string | null; appointmentBookingId: string | null }): Promise<"PRE_START" | "STARTED" | "COMPLETED"> {
+  private async refundTierForPayment(tx: Prisma.TransactionClient, payment: { orderId: string | null; productOrderId: string | null; appointmentBookingId: string | null; bookingId: string | null }): Promise<"PRE_START" | "STARTED" | "COMPLETED"> {
     if (payment.orderId) {
       const order = await tx.order.findUnique({ where: { id: payment.orderId }, select: { status: true, startedAt: true } });
       if (!order) throw new NotFoundException("Order not found");
@@ -839,6 +949,12 @@ export class PaymentsService {
       if (!po) throw new NotFoundException("Product order not found");
       if (po.status === ProductOrderStatus.DELIVERED) return "COMPLETED";
       return po.status === ProductOrderStatus.PROCESSING || po.status === ProductOrderStatus.SHIPPED ? "STARTED" : "PRE_START";
+    }
+    if (payment.bookingId) {
+      const booking = await tx.booking.findUnique({ where: { id: payment.bookingId }, select: { status: true } });
+      if (!booking) throw new NotFoundException("Booking not found");
+      if (booking.status === BookingStatus.COMPLETED) return "COMPLETED";
+      return booking.status === BookingStatus.ACCEPTED ? "STARTED" : "PRE_START";
     }
     if (payment.appointmentBookingId) {
       const appt = await tx.appointmentBooking.findUnique({ where: { id: payment.appointmentBookingId }, select: { status: true, startAt: true } });
@@ -948,7 +1064,7 @@ export class PaymentsService {
       if (payment.status !== PaymentStatus.SUCCEEDED) throw new ConflictException("Only succeeded payments can be charged back");
       if (payment.currency !== cb.currency) throw new ConflictException("Chargeback currency mismatch");
 
-      const recipientType: PayoutRecipientType | null = payment.orderId ? PayoutRecipientType.FREELANCER : payment.productOrderId ? PayoutRecipientType.SELLER : payment.appointmentBookingId ? PayoutRecipientType.APPOINTMENT_PROVIDER : null;
+      const recipientType: PayoutRecipientType | null = (payment.orderId || payment.bookingId) ? PayoutRecipientType.FREELANCER : payment.productOrderId ? PayoutRecipientType.SELLER : payment.appointmentBookingId ? PayoutRecipientType.APPOINTMENT_PROVIDER : null;
       if (!recipientType) throw new ConflictException("Unsupported payment source for chargeback");
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"payout:" + payment.freelancerId + ":" + recipientType + ":" + payment.currency}))`;
 
@@ -960,7 +1076,7 @@ export class PaymentsService {
 
       let originalNet = 0;
       let originalGross = 0;
-      if (payment.orderId) {
+      if (payment.orderId || payment.bookingId) {
         const e = await tx.freelancerEarning.findUnique({ where: { paymentId: payment.id } });
         if (!e) throw new ConflictException("Earning snapshot not found for chargeback");
         originalNet = e.netAmountCents; originalGross = e.grossAmountCents;
@@ -1004,7 +1120,7 @@ export class PaymentsService {
             paymentId: payment.id,
             orderId: payment.orderId,
             productOrderId: payment.productOrderId,
-            appointmentBookingId: payment.appointmentBookingId,
+            appointmentBookingId: payment.appointmentBookingId, bookingId: payment.bookingId,
             customerId: payment.customerId,
             freelancerId: payment.freelancerId,
             type: LedgerEntryType.CHARGEBACK_DEBIT,
@@ -1024,7 +1140,7 @@ export class PaymentsService {
               paymentId: payment.id,
               orderId: payment.orderId,
               productOrderId: payment.productOrderId,
-              appointmentBookingId: payment.appointmentBookingId,
+              appointmentBookingId: payment.appointmentBookingId, bookingId: payment.bookingId,
               customerId: payment.customerId,
               freelancerId: payment.freelancerId,
               type: LedgerEntryType.ADJUSTMENT,
@@ -1082,7 +1198,7 @@ export class PaymentsService {
             idempotencyKey,
           },
         });
-        const resourceType = payment.orderId ? "ORDER" : payment.productOrderId ? "PRODUCT_ORDER" : payment.appointmentBookingId ? "APPOINTMENT_BOOKING" : "UNKNOWN";
+        const resourceType = payment.orderId ? "ORDER" : payment.bookingId ? "BOOKING" : payment.productOrderId ? "PRODUCT_ORDER" : payment.appointmentBookingId ? "APPOINTMENT_BOOKING" : "UNKNOWN";
         await this.requireAdminAudit().log(tx, { actorId: user.id, action: "REFUND_REQUESTED", entityType: "REFUND", entityId: created.id, summary: `Refund requested ${created.id} for payment ${payment.id}`, metadata: { refundId: created.id, paymentId: payment.id, resourceType, amountCents, currency: payment.currency, from: null, to: RefundStatus.REQUESTED } });
         return created;
       } catch (error: unknown) {
@@ -1097,19 +1213,19 @@ export class PaymentsService {
 
   public async listMyRefunds(user: Pick<User, "id" | "role">) {
     const where: Prisma.RefundWhereInput = user.role === UserRole.ADMIN ? {} : { OR: [{ requestedById: user.id }, { payment: { customerId: user.id } }] };
-    return this.prisma.refund.findMany({ where, orderBy: { createdAt: "desc" }, include: { payment: { select: { id: true, amountCents: true, currency: true, status: true, orderId: true, productOrderId: true, appointmentBookingId: true } } } });
+    return this.prisma.refund.findMany({ where, orderBy: { createdAt: "desc" }, include: { payment: { select: { id: true, amountCents: true, currency: true, status: true, orderId: true, productOrderId: true, appointmentBookingId: true, bookingId: true } } } });
   }
 
   public async adminListRefunds(user: Pick<User, "id" | "role">, status?: string) {
     if (user.role !== UserRole.ADMIN) throw new ForbiddenException("Admin access required");
     const where: Prisma.RefundWhereInput = {};
     if (status && ["REQUESTED","PROCESSING","SUCCEEDED","FAILED","CANCELLED"].includes(status)) where.status = status as RefundStatus;
-    return this.prisma.refund.findMany({ where, orderBy: { createdAt: "desc" }, include: { payment: { select: { id: true, amountCents: true, currency: true, status: true, orderId: true, productOrderId: true, appointmentBookingId: true, customerId: true, freelancerId: true } }, requestedBy: { select: { id: true, name: true, email: true } } } });
+    return this.prisma.refund.findMany({ where, orderBy: { createdAt: "desc" }, include: { payment: { select: { id: true, amountCents: true, currency: true, status: true, orderId: true, productOrderId: true, appointmentBookingId: true, bookingId: true, customerId: true, freelancerId: true } }, requestedBy: { select: { id: true, name: true, email: true } } } });
   }
 
   public async adminGetRefund(user: Pick<User, "id" | "role">, id: string) {
     if (user.role !== UserRole.ADMIN) throw new ForbiddenException("Admin access required");
-    const refund = await this.prisma.refund.findUnique({ where: { id }, include: { payment: { select: { id: true, amountCents: true, currency: true, status: true, orderId: true, productOrderId: true, appointmentBookingId: true, customerId: true, freelancerId: true } }, requestedBy: { select: { id: true, name: true, email: true } } } });
+    const refund = await this.prisma.refund.findUnique({ where: { id }, include: { payment: { select: { id: true, amountCents: true, currency: true, status: true, orderId: true, productOrderId: true, appointmentBookingId: true, bookingId: true, customerId: true, freelancerId: true } }, requestedBy: { select: { id: true, name: true, email: true } } } });
     if (!refund) throw new NotFoundException("Refund not found");
     return refund;
   }
@@ -1117,12 +1233,12 @@ export class PaymentsService {
   public async adminRejectRefund(user: Pick<User, "id" | "role">, id: string, reason?: string) {
     if (user.role !== UserRole.ADMIN) throw new ForbiddenException("Admin access required");
     return this.prisma.$transaction(async (tx) => {
-      const refund = await tx.refund.findUnique({ where: { id }, include: { payment: { select: { id: true, orderId: true, productOrderId: true, appointmentBookingId: true } } } });
+      const refund = await tx.refund.findUnique({ where: { id }, include: { payment: { select: { id: true, orderId: true, productOrderId: true, appointmentBookingId: true, bookingId: true } } } });
       if (!refund) throw new NotFoundException("Refund not found");
       if (refund.status !== RefundStatus.REQUESTED && refund.status !== RefundStatus.PROCESSING) throw new ConflictException(`Cannot reject refund in status ${refund.status}`);
       const next = RefundStatus.FAILED;
       const updated = await tx.refund.update({ where: { id }, data: { status: next, failureReason: (reason ?? "Rejected by admin").trim().slice(0,500), reviewedById: user.id, reviewedAt: new Date(), processedAt: new Date() } });
-      const resourceType = refund.payment.orderId ? "ORDER" : refund.payment.productOrderId ? "PRODUCT_ORDER" : refund.payment.appointmentBookingId ? "APPOINTMENT_BOOKING" : "UNKNOWN";
+      const resourceType = refund.payment.orderId ? "ORDER" : refund.payment.bookingId ? "BOOKING" : refund.payment.productOrderId ? "PRODUCT_ORDER" : refund.payment.appointmentBookingId ? "APPOINTMENT_BOOKING" : "UNKNOWN";
       await this.requireAdminAudit().log(tx, { actorId: user.id, action: "REFUND_REJECTED", entityType: "REFUND", entityId: refund.id, summary: `Refund ${refund.id} ${refund.status} -> ${next}`, metadata: { refundId: refund.id, paymentId: refund.paymentId, resourceType, from: refund.status, to: next, amountCents: refund.amountCents, currency: refund.currency, reason: (reason ?? "Rejected by admin").trim().slice(0,200), hasEvidence: false } });
       return updated;
     });
@@ -1160,7 +1276,7 @@ export class PaymentsService {
       if (approvedAmountCents > refund.amountCents) throw new ConflictException("Approved refund amount exceeds requested amount");
 
       // Lock payout balance for this payee/source to prevent concurrent overspend.
-      const recipientType: PayoutRecipientType | null = payment.orderId ? PayoutRecipientType.FREELANCER : payment.productOrderId ? PayoutRecipientType.SELLER : payment.appointmentBookingId ? PayoutRecipientType.APPOINTMENT_PROVIDER : null;
+      const recipientType: PayoutRecipientType | null = (payment.orderId || payment.bookingId) ? PayoutRecipientType.FREELANCER : payment.productOrderId ? PayoutRecipientType.SELLER : payment.appointmentBookingId ? PayoutRecipientType.APPOINTMENT_PROVIDER : null;
       if (!recipientType) throw new ConflictException("Unsupported payment source for refund");
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"payout:" + payment.freelancerId + ":" + recipientType + ":" + payment.currency}))`;
 
@@ -1171,7 +1287,7 @@ export class PaymentsService {
       // Determine earning snapshot and prior reversals.
       let originalNet = 0;
       let originalGross = 0;
-      if (payment.orderId) {
+      if (payment.orderId || payment.bookingId) {
         const e = await tx.freelancerEarning.findUnique({ where: { paymentId: payment.id } });
         if (!e) throw new ConflictException("Earning snapshot not found for refund");
         originalNet = e.netAmountCents; originalGross = e.grossAmountCents;
@@ -1223,7 +1339,7 @@ export class PaymentsService {
           paymentId: payment.id,
           orderId: payment.orderId,
           productOrderId: payment.productOrderId,
-          appointmentBookingId: payment.appointmentBookingId,
+          appointmentBookingId: payment.appointmentBookingId, bookingId: payment.bookingId,
           customerId: payment.customerId,
           freelancerId: payment.freelancerId,
           type: LedgerEntryType.REFUND_DEBIT,
@@ -1242,7 +1358,7 @@ export class PaymentsService {
               paymentId: payment.id,
               orderId: payment.orderId,
               productOrderId: payment.productOrderId,
-              appointmentBookingId: payment.appointmentBookingId,
+              appointmentBookingId: payment.appointmentBookingId, bookingId: payment.bookingId,
               customerId: payment.customerId,
               freelancerId: payment.freelancerId,
               type: LedgerEntryType.ADJUSTMENT,
@@ -1256,7 +1372,7 @@ export class PaymentsService {
         }
       }
 
-      const resourceType = payment.orderId ? "ORDER" : payment.productOrderId ? "PRODUCT_ORDER" : "APPOINTMENT_BOOKING";
+      const resourceType = payment.orderId ? "ORDER" : payment.bookingId ? "BOOKING" : payment.productOrderId ? "PRODUCT_ORDER" : "APPOINTMENT_BOOKING";
       await this.requireAdminAudit().log(tx, { actorId: user.id, action: "REFUND_COMPLETED_MANUAL", entityType: "REFUND", entityId: refund.id, summary: `Refund ${refund.id} ${refund.status} -> ${RefundStatus.SUCCEEDED}`, metadata: { refundId: refund.id, paymentId: payment.id, resourceType, from: refund.status, to: RefundStatus.SUCCEEDED, amountCents: approvedAmountCents, requestedAmountCents: refund.amountCents, refundTier: tier, currency: refund.currency, reversalCents, recipientType, reason: (dto.reason ?? "").trim().slice(0,200) || null, hasEvidence: true, hasManualReference: true } });
       return updated;
     });

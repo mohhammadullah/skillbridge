@@ -249,12 +249,19 @@ model Booking {
   status          BookingStatus @default(REQUESTED)
   customerNotes   String?
   freelancerNotes String?
+  /// Price snapshot captured at booking creation (payable amount basis for completed-booking payments).
+  priceCentsSnapshot Int?
+  currencySnapshot   String?
+  completedAt     DateTime?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
   contract     Contract?
   conversation Conversation?
   reviews      Review[]
+  payments     Payment[]
+  ledgerEntries LedgerEntry[]
+  freelancerEarnings FreelancerEarning[]
 
   @@index([customerId, startAt])
   @@index([freelancerId, startAt])
@@ -570,6 +577,9 @@ model Payment {
   /// Future appointment booking source. Exactly one source must be set (not settled in 14.5.3A).
   appointmentBookingId String?    @unique
   appointmentBooking   AppointmentBooking? @relation(fields: [appointmentBookingId], references: [id], onDelete: Restrict)
+  /// Service booking source (pay-after-completion). Exactly one source must be set.
+  bookingId       String?       @unique
+  booking         Booking?      @relation(fields: [bookingId], references: [id], onDelete: Restrict)
   customerId        String
   customer          User          @relation("CustomerPayments", fields: [customerId], references: [id], onDelete: Restrict)
   /// Payee user (freelancer/seller/provider). Name kept for backward compatibility.
@@ -709,6 +719,8 @@ model LedgerEntry {
   productOrder  ProductOrder?   @relation(fields: [productOrderId], references: [id], onDelete: Restrict)
   appointmentBookingId String?
   appointmentBooking AppointmentBooking? @relation(fields: [appointmentBookingId], references: [id], onDelete: Restrict)
+  bookingId     String?
+  booking       Booking?        @relation(fields: [bookingId], references: [id], onDelete: Restrict)
   customerId    String?
   customer      User?           @relation("LedgerCustomer", fields: [customerId], references: [id], onDelete: Restrict)
   /// Payee user (freelancer/seller/provider). Name kept for backward compatibility.
@@ -725,6 +737,7 @@ model LedgerEntry {
   @@index([paymentId, createdAt])
   @@index([productOrderId, createdAt])
   @@index([appointmentBookingId, createdAt])
+  @@index([bookingId, createdAt])
   @@index([orderId, createdAt])
   @@index([customerId, createdAt])
   @@index([freelancerId, createdAt])
@@ -736,8 +749,10 @@ model FreelancerEarning {
   id                 String   @id @default(uuid())
   paymentId          String   @unique
   payment            Payment  @relation(fields: [paymentId], references: [id], onDelete: Restrict)
-  orderId            String
-  order              Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  orderId            String?
+  order              Order?   @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  bookingId          String?
+  booking            Booking? @relation(fields: [bookingId], references: [id], onDelete: Restrict)
   freelancerId       String
   freelancer         User     @relation(fields: [freelancerId], references: [id], onDelete: Restrict)
   grossAmountCents   Int
@@ -750,6 +765,7 @@ model FreelancerEarning {
 
   @@index([freelancerId, createdAt])
   @@index([orderId])
+  @@index([bookingId])
   @@map("freelancer_earnings")
 }
 

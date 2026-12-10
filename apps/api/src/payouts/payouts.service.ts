@@ -78,8 +78,8 @@ export class PayoutsService {
     type EarningRef = { paymentId: string; grossAmountCents: number; netAmountCents: number; completionAt: Date | null; orderId: string | null };
     let earnings: EarningRef[] = [];
     if (recipientType === PayoutRecipientType.FREELANCER) {
-      const rows = await tx.freelancerEarning.findMany({ where: { freelancerId: userId, currency }, select: { paymentId: true, grossAmountCents: true, netAmountCents: true, orderId: true, order: { select: { completedAt: true } } } });
-      earnings = rows.map((r) => ({ paymentId: r.paymentId, grossAmountCents: r.grossAmountCents, netAmountCents: r.netAmountCents, completionAt: r.order.completedAt, orderId: r.orderId }));
+      const rows = await tx.freelancerEarning.findMany({ where: { freelancerId: userId, currency }, select: { paymentId: true, grossAmountCents: true, netAmountCents: true, orderId: true, order: { select: { completedAt: true } }, booking: { select: { completedAt: true } } } });
+      earnings = rows.map((r) => ({ paymentId: r.paymentId, grossAmountCents: r.grossAmountCents, netAmountCents: r.netAmountCents, completionAt: r.order?.completedAt ?? r.booking?.completedAt ?? null, orderId: r.orderId }));
     } else if (recipientType === PayoutRecipientType.SELLER) {
       const rows = await tx.sellerEarning.findMany({ where: { sellerId: userId, currency }, select: { paymentId: true, grossAmountCents: true, netAmountCents: true, productOrder: { select: { deliveredAt: true } } } });
       earnings = rows.map((r) => ({ paymentId: r.paymentId, grossAmountCents: r.grossAmountCents, netAmountCents: r.netAmountCents, completionAt: r.productOrder.deliveredAt, orderId: null }));

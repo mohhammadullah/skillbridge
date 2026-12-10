@@ -84,6 +84,20 @@ export class PaymentsController {
 
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
+  @Post("bookings/:bookingId/initiate")
+  @Roles(UserRole.CUSTOMER, UserRole.ADMIN)
+  @ApiOperation({ summary: "Initiate payment for a completed service booking (customer)" })
+  public async initiateBooking(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("bookingId", new ParseUUIDPipe()) bookingId: string,
+    @Body() dto: InitiatePaymentDto,
+  ) {
+    const u = await this.authService.getAuthenticatedUser(user.id);
+    return this.paymentsService.initiateBookingPayment(u, bookingId, dto.description);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Get("me")
   @ApiOperation({ summary: "List my payments" })
   public async listMine(@CurrentUser() user: AuthenticatedUser) {
