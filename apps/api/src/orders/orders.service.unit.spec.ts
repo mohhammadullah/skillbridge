@@ -17,6 +17,9 @@ class FakePrisma {
     findUnique: async ({ where }: { where: { id: string } }) => { const o = this.orders.find((x) => x.id === where.id); return o ? this.hydrate(o) : null; },
     update: async ({ where, data }: { where: { id: string }; data: Partial<Order> }) => { const o = this.orders.find((x) => x.id === where.id)!; Object.assign(o, data); o.updatedAt = new Date(); return this.hydrate(o); },
   };
+  // Fulfillment transitions require a settled payment (15C.3 gate); the fake
+  // hydrates a SUCCEEDED payment for every order.
+  public payment = { findUnique: async () => ({ status: "SUCCEEDED" }) };
   public notifications: Array<Record<string, unknown>> = [];
   public notification = { create: async ({ data }: { data: Record<string, unknown> }) => { const row = { id: `n-${this.notifications.length + 1}`, ...data }; this.notifications.push(row); return row; } };
   public orderActivity = {

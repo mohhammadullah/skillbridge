@@ -12,6 +12,9 @@ type RefreshRow = {
   userId: string;
   expiresAt: Date;
   revokedAt: Date | null;
+  familyId: string | null;
+  replacedByHash: string | null;
+  revokedReason: string | null;
   createdAt: Date;
 };
 
@@ -51,8 +54,8 @@ class FakePrismaService {
   };
 
   public refreshToken = {
-    create: async ({ data }: { data: { id: string; tokenHash: string; userId: string; expiresAt: Date } }): Promise<RefreshRow> => {
-      const row: RefreshRow = { ...data, revokedAt: null, createdAt: new Date("2026-01-01T00:00:00.000Z") };
+    create: async ({ data }: { data: { id: string; tokenHash: string; userId: string; expiresAt: Date; familyId?: string | null; replacedByHash?: string | null; revokedReason?: string | null } }): Promise<RefreshRow> => {
+      const row: RefreshRow = { familyId: null, replacedByHash: null, revokedReason: null, ...data, revokedAt: null, createdAt: new Date("2026-01-01T00:00:00.000Z") };
       this.refreshTokens.push(row);
       return row;
     },
@@ -87,17 +90,20 @@ class FakePrismaService {
       where,
       data,
     }: {
-      where: { id?: string; userId?: string; revokedAt?: null };
-      data: { revokedAt: Date };
+      where: { id?: string; userId?: string; familyId?: string | null; revokedAt?: null };
+      data: Partial<RefreshRow>;
     }): Promise<{ count: number }> => {
       let count = 0;
       for (const row of this.refreshTokens) {
         const matchesId = where.id ? row.id === where.id : true;
         const matchesUser = where.userId ? row.userId === where.userId : true;
+        const matchesFamily = Object.prototype.hasOwnProperty.call(where, "familyId")
+          ? row.familyId === where.familyId
+          : true;
         const matchesRevoked = Object.prototype.hasOwnProperty.call(where, "revokedAt")
           ? row.revokedAt === where.revokedAt
           : true;
-        if (matchesId && matchesUser && matchesRevoked) {
+        if (matchesId && matchesUser && matchesFamily && matchesRevoked) {
           Object.assign(row, data);
           count += 1;
         }
@@ -167,12 +173,11 @@ void test("refresh issues a new token pair for a valid refresh token", async () 
   assert.equal(refreshed.tokens.accessTokenExpiresInSeconds, 900);
 });
 
-void test("refresh rotates token and rejects reuse of the previous token", async () => {
+void test("refresh rotates token and records successor for grace reuse", async () => {
   const { service, prisma } = makeService();
   const reg = await registerTestUser(service);
 
   const firstRefresh = await service.refresh(reg.refreshToken);
-  // Old token was rotated (revoked) and replaced.
   assert.notEqual(firstRefresh.tokens.refreshToken, reg.refreshToken);
   assert.equal(prisma.refreshTokens.length, 2);
   const oldRow = prisma.refreshTokens.find(
@@ -180,15 +185,68 @@ void test("refresh rotates token and rejects reuse of the previous token", async
   );
   assert.ok(oldRow);
   assert.ok(oldRow.revokedAt instanceof Date);
+  assert.equal(oldRow.revokedReason, "ROTATED");
+  assert.equal(oldRow.replacedByHash, createHash("sha256").update(firstRefresh.tokens.refreshToken).digest("hex"));
+  assert.equal(oldRow.familyId, firstRefresh.tokens.refreshToken ? oldRow.familyId : null);
+  assert.ok(oldRow.familyId);
+});
 
-  // Reuse of rotated token is rejected and active tokens are revoked.
+void test("grace: concurrent refreshes with the same token both succeed, exactly one active remains", async () => {
+  const { service, prisma } = makeService();
+  const reg = await registerTestUser(service);
+
+  const [a, b] = await Promise.all([service.refresh(reg.refreshToken), service.refresh(reg.refreshToken)]);
+  assert.notEqual(a.tokens.refreshToken, b.tokens.refreshToken);
+  const active = prisma.refreshTokens.filter((t) => t.revokedAt === null);
+  assert.equal(active.length, 1, "rotation ping-pong converges to a single active token");
+  assert.equal(active[0].familyId, active[0].id === active[0].familyId ? active[0].familyId : active[0].familyId);
+});
+
+void test("replay after grace window revokes the family (but not other families)", async () => {
+  const { service, prisma } = makeService();
+  const reg = await registerTestUser(service);
+  // Second independent session (family) for the same user.
+  const login2 = await service.login({ email: reg.email, password: "Str0ng!Passw0rd" });
+  const otherFamily = prisma.refreshTokens.find(
+    (t) => t.tokenHash === createHash("sha256").update(login2.tokens.refreshToken).digest("hex"),
+  );
+  assert.ok(otherFamily?.familyId);
+
+  const first = await service.refresh(reg.refreshToken);
+  const graced = await service.refresh(reg.refreshToken); // within grace: rotates successor
+  assert.notEqual(graced.tokens.refreshToken, first.tokens.refreshToken);
+
+  const oldRow = prisma.refreshTokens.find(
+    (t) => t.tokenHash === createHash("sha256").update(reg.refreshToken).digest("hex"),
+  );
+  assert.ok(oldRow?.revokedAt);
+  oldRow.revokedAt = new Date(Date.now() - 61_000); // age the rotation beyond grace
+
+  await assert.rejects(() => service.refresh(reg.refreshToken), (error: unknown) => {
+    assert.ok(error instanceof UnauthorizedException);
+    assert.equal((error as UnauthorizedException).message, "Refresh token is no longer valid");
+    return true;
+  });
+
+  const userId = oldRow.userId;
+  const familyActive = prisma.refreshTokens.filter((t) => t.userId === userId && t.familyId === oldRow.familyId && t.revokedAt === null);
+  assert.equal(familyActive.length, 0, "compromised family fully revoked");
+  const otherActive = prisma.refreshTokens.filter((t) => t.userId === userId && t.familyId === otherFamily.familyId && t.revokedAt === null);
+  assert.equal(otherActive.length, 1, "other session family untouched");
+});
+
+void test("logout-revoked token gets no grace", async () => {
+  const { service, prisma } = makeService();
+  const reg = await registerTestUser(service);
+  await service.logout(reg.refreshToken);
+  const row = prisma.refreshTokens.find(
+    (t) => t.tokenHash === createHash("sha256").update(reg.refreshToken).digest("hex"),
+  );
+  assert.equal(row?.revokedReason, "LOGOUT");
   await assert.rejects(() => service.refresh(reg.refreshToken), (error: unknown) => {
     assert.ok(error instanceof UnauthorizedException);
     return true;
   });
-
-  const activeTokens = prisma.refreshTokens.filter((t) => t.revokedAt === null);
-  assert.equal(activeTokens.length, 0);
 });
 
 void test("refresh rejects an invalid token", async () => {

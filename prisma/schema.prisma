@@ -179,15 +179,24 @@ model ServiceImage {
 /// Stores only hashed refresh tokens. Raw tokens are issued to clients and must
 /// never be persisted.
 model RefreshToken {
-  id        String    @id @default(uuid())
-  tokenHash String    @unique
-  userId    String
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  expiresAt DateTime
-  revokedAt DateTime?
-  createdAt DateTime  @default(now())
+  id              String    @id @default(uuid())
+  tokenHash       String    @unique
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt       DateTime
+  revokedAt       DateTime?
+  /// Token family root id (first token in a login chain). Rotation keeps the
+  /// family; reuse-after-grace revokes only this family, not every device.
+  familyId        String?
+  /// Hash of the successor token when this token was rotated (grace lookup).
+  replacedByHash  String?
+  /// ROTATED | LOGOUT | THEFT | ADMIN — why revokedAt was set. Only ROTATED
+  /// tokens are eligible for the short rotation-grace window.
+  revokedReason   String?
+  createdAt       DateTime  @default(now())
 
   @@index([userId])
+  @@index([familyId])
   @@index([expiresAt])
   @@map("refresh_tokens")
 }

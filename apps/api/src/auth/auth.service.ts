@@ -30,6 +30,13 @@ import type { LoginDto } from "./dto/login.dto";
 import type { RegisterDto } from "./dto/register.dto";
 import { PublicRegistrationRole } from "./dto/register.dto";
 
+/** Previous-token grace window after rotation. Concurrent requests/tabs that
+ *  still hold the just-rotated token may exchange it once for a fresh pair
+ *  (rotating the successor) instead of triggering theft revocation. Replay
+ *  after this window, or of LOGOUT/THEFT-revoked tokens, still revokes the
+ *  whole token family. */
+export const REFRESH_ROTATION_GRACE_MS = 60_000;
+
 interface TokenConfig {
   accessSecret: string;
   refreshSecret: string;
@@ -100,32 +107,90 @@ export class AuthService {
     const payload = await this.verifyRefreshToken(refreshToken);
     const tokenHash = this.hashToken(refreshToken);
 
-    const storedToken = await this.prisma.refreshToken.findUnique({
+    const initial = await this.prisma.refreshToken.findUnique({
       where: { tokenHash },
       include: { user: true },
     });
 
-    if (!storedToken || storedToken.userId !== payload.sub) {
+    if (!initial || initial.userId !== payload.sub) {
       throw new UnauthorizedException("Refresh token is invalid");
     }
 
-    if (storedToken.revokedAt) {
-      // Reuse of a revoked refresh token indicates possible theft. Revoke all
-      // active tokens for this user to contain the blast radius.
-      this.logger.warn(`Revoked refresh token reuse detected for user ${storedToken.userId}`);
-      await this.prisma.refreshToken.updateMany({
-        where: { userId: storedToken.userId, revokedAt: null },
-        data: { revokedAt: new Date() },
+    let current: typeof initial = initial;
+
+    const user = current.user;
+
+    // Bounded hop loop: active token → rotate. Just-rotated token within the
+    // grace window → follow replacedByHash to the active successor and rotate
+    // that instead (concurrent-request/tab race). Anything else (logout- or
+    // theft-revoked, grace expired, missing successor) → family revocation.
+    for (let hop = 0; hop < 25; hop++) {
+      if (current.expiresAt.getTime() <= Date.now()) {
+        throw new UnauthorizedException("Refresh token has expired");
+      }
+
+      if (!current.revokedAt) {
+        try {
+          const tokens = await this.rotateRefreshToken(current, user);
+          return { user, tokens };
+        } catch (error) {
+          if (!(error instanceof UnauthorizedException)) throw error;
+          // Lost a concurrent rotation race: re-read and fall through to grace.
+          const reread = await this.prisma.refreshToken.findUnique({
+            where: { id: current.id },
+            include: { user: true },
+          });
+          if (!reread || reread.revokedAt === null) throw error;
+          current = reread;
+          continue;
+        }
+      }
+
+      const revokedAgeMs = Date.now() - current.revokedAt.getTime();
+      const rotationRevoked = current.revokedReason === "ROTATED" || (current.revokedReason === null && Boolean(current.replacedByHash));
+      const graceEligible = rotationRevoked && Boolean(current.replacedByHash) && revokedAgeMs <= REFRESH_ROTATION_GRACE_MS;
+
+      if (!graceEligible) {
+        this.logger.warn(`Revoked refresh token reuse detected for user ${current.userId}`);
+        await this.revokeTokenFamily(current.userId, current.familyId);
+        throw new UnauthorizedException("Refresh token is no longer valid");
+      }
+
+      const successor = await this.prisma.refreshToken.findUnique({
+        where: { tokenHash: current.replacedByHash as string },
+        include: { user: true },
       });
-      throw new UnauthorizedException("Refresh token is no longer valid");
+
+      if (!successor || successor.userId !== current.userId || successor.expiresAt.getTime() <= Date.now()) {
+        this.logger.warn(`Revoked refresh token reuse detected for user ${current.userId}`);
+        await this.revokeTokenFamily(current.userId, current.familyId);
+        throw new UnauthorizedException("Refresh token is no longer valid");
+      }
+
+      current = successor;
     }
 
-    if (storedToken.expiresAt.getTime() <= Date.now()) {
-      throw new UnauthorizedException("Refresh token has expired");
-    }
+    // Hop budget exhausted by an unusually deep concurrent-rotation chain:
+    // deny this attempt without family revocation (benign race, not theft);
+    // the caller retries with the freshest token it holds.
+    this.logger.warn(`Refresh grace chain too deep for user ${current.userId}`);
+    throw new UnauthorizedException("Refresh token is no longer valid");
+  }
 
-    const newTokens = await this.rotateRefreshToken(storedToken.id, storedToken.user);
-    return { user: storedToken.user, tokens: newTokens };
+  private async revokeTokenFamily(userId: string, familyId: string | null): Promise<void> {
+    const now = new Date();
+    if (familyId) {
+      await this.prisma.refreshToken.updateMany({
+        where: { userId, familyId, revokedAt: null },
+        data: { revokedAt: now, revokedReason: "THEFT" },
+      });
+    } else {
+      // Legacy token without a family: fall back to user-wide containment.
+      await this.prisma.refreshToken.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: now, revokedReason: "THEFT" },
+      });
+    }
   }
 
   public async logout(refreshToken: string): Promise<void> {
@@ -144,7 +209,7 @@ export class AuthService {
     if (!storedToken.revokedAt) {
       await this.prisma.refreshToken.update({
         where: { id: storedToken.id },
-        data: { revokedAt: new Date() },
+        data: { revokedAt: new Date(), revokedReason: "LOGOUT" },
       });
     }
   }
@@ -216,6 +281,7 @@ export class AuthService {
         tokenHash: this.hashToken(refreshToken),
         userId: user.id,
         expiresAt: refreshExpiresAt,
+        familyId: tokenId,
       },
     });
 
@@ -228,7 +294,7 @@ export class AuthService {
   }
 
   private async rotateRefreshToken(
-    oldTokenId: string,
+    oldToken: { id: string; familyId: string | null },
     user: Pick<User, "id" | "email" | "role">,
   ): Promise<AuthTokens> {
     const config = this.getTokenConfig();
@@ -261,11 +327,16 @@ export class AuthService {
       jwtid: tokenId,
     });
 
-    // Revoke old token and persist the replacement atomically.
+    const newTokenHash = this.hashToken(refreshToken);
+
+    // Revoke old token and persist the replacement atomically. The old row
+    // records its successor hash + ROTATED reason so a concurrent caller
+    // still holding the old token can be graced onto the successor instead
+    // of triggering theft revocation (see refresh()).
     await this.prisma.$transaction(async (tx) => {
       const revoked = await tx.refreshToken.updateMany({
-        where: { id: oldTokenId, revokedAt: null },
-        data: { revokedAt: new Date() },
+        where: { id: oldToken.id, revokedAt: null },
+        data: { revokedAt: new Date(), revokedReason: "ROTATED", replacedByHash: newTokenHash },
       });
 
       if (revoked.count !== 1) {
@@ -275,9 +346,10 @@ export class AuthService {
       await tx.refreshToken.create({
         data: {
           id: tokenId,
-          tokenHash: this.hashToken(refreshToken),
+          tokenHash: newTokenHash,
           userId: user.id,
           expiresAt: refreshExpiresAt,
+          familyId: oldToken.familyId ?? oldToken.id,
         },
       });
     });

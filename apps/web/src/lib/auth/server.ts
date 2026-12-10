@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import type { AuthSessionResponse, AuthUser } from "./types";
@@ -181,6 +182,8 @@ export function isAuthUser(value: unknown): value is AuthUser {
   );
 }
 
+const refreshInFlight = new Map<string, Promise<{ response: Response; payload: unknown }>>();
+
 export async function authorizedBackendFetch(path: string, init: RequestInit = {}): Promise<{ response: Response; refreshedTokens?: BackendTokens }> {
   const cookieStore = await cookies();
   const accessToken = cookieStore.get(ACCESS_TOKEN_COOKIE)?.value;
@@ -203,11 +206,44 @@ export async function authorizedBackendFetch(path: string, init: RequestInit = {
     return { response: new Response(JSON.stringify({ message: "Not authenticated", error: "Unauthorized", statusCode: 401 }), { status: 401, headers: { "content-type": "application/json" } }) };
   }
 
-  const refreshResponse = await backendFetch("/api/auth/refresh", {
-    method: "POST",
-    body: JSON.stringify({ refreshToken }),
-  });
-  const refreshPayload = await readBackendJson<unknown>(refreshResponse);
+  // Single-flight per refresh token: concurrent BFF calls in this server
+  // instance share one refresh attempt instead of racing rotation. Backend
+  // grace (AUTH-01) covers cross-instance/tab races. One network retry
+  // absorbs transient backend failures without clearing the session (502
+  // below is not treated as a definitive 401 by route handlers).
+  const flightKey = createHash("sha256").update(refreshToken).digest("hex");
+  let pending = refreshInFlight.get(flightKey);
+  if (!pending) {
+    pending = (async () => {
+      const attempt = async () => {
+        const response = await backendFetch("/api/auth/refresh", {
+          method: "POST",
+          body: JSON.stringify({ refreshToken }),
+        });
+        const payload = await readBackendJson<unknown>(response);
+        return { response, payload };
+      };
+      try {
+        return await attempt();
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        return attempt();
+      }
+    })();
+    refreshInFlight.set(flightKey, pending);
+    pending.then(
+      () => refreshInFlight.delete(flightKey),
+      () => refreshInFlight.delete(flightKey),
+    );
+  }
+
+  let refreshResponse: Response;
+  let refreshPayload: unknown;
+  try {
+    ({ response: refreshResponse, payload: refreshPayload } = await pending);
+  } catch {
+    return { response: new Response(JSON.stringify({ message: "Authentication service unavailable", error: "Bad Gateway", statusCode: 502 }), { status: 502, headers: { "content-type": "application/json" } }) };
+  }
   if (!refreshResponse.ok) {
     const payload = (refreshPayload && typeof refreshPayload === "object")
       ? (refreshPayload as BackendErrorPayload)
