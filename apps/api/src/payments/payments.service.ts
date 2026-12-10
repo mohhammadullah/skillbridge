@@ -52,6 +52,21 @@ export function isPaymentExpired(createdAt: Date, now: Date = new Date()): boole
   return now.getTime() - createdAt.getTime() >= PAYMENT_EXPIRY_MS;
 }
 
+/** Browser return origin for the isolated same-domain demo flow. The caller-supplied
+ *  base must EXACT-match an origin in PAYMENT_RETURN_BASE_ALLOWLIST (comma-separated,
+ *  env-configured on the test API only); otherwise null is returned and the caller
+ *  rejects. This prevents open-redirect abuse via provider success/cancel URLs while
+ *  letting the demo return to the exact frontend domain it was initiated from. */
+export function resolvePaymentReturnBaseUrl(input: string | undefined): string | null {
+  const base = (input ?? "").trim().replace(/\/+$/, "");
+  if (!base) return null;
+  const allowlist = (process.env.PAYMENT_RETURN_BASE_ALLOWLIST ?? "")
+    .split(",")
+    .map((s) => s.trim().replace(/\/+$/, ""))
+    .filter((s) => s.length > 0);
+  return allowlist.includes(base) ? base : null;
+}
+
 /** P-10 currency policy (approved 15B.1.2, implemented 15C.9): initial release is
  *  BDT-only. New payments/payouts in any other currency are rejected server-side;
  *  amounts are never silently converted. Historical non-BDT records (if any) keep
@@ -279,9 +294,20 @@ export class PaymentsService {
     return this.initiateProviderCheckout(payment);
   }
 
-  public async initiateBookingPayment(user: Pick<User, "id" | "role" | "email" | "name">, bookingId: string, description?: string) {
+  public async initiateBookingPayment(user: Pick<User, "id" | "role" | "email" | "name">, bookingId: string, description?: string, returnBaseUrl?: string) {
     if (user.role !== UserRole.CUSTOMER && user.role !== UserRole.ADMIN) {
       throw new ForbiddenException("Only customers can initiate payments");
+    }
+
+    // Demo return routing: validate BEFORE any payment row is touched.
+    let returnUrls: { successUrl: string; cancelUrl: string } | undefined;
+    if (returnBaseUrl !== undefined) {
+      const base = resolvePaymentReturnBaseUrl(returnBaseUrl);
+      if (!base) throw new BadRequestException("Invalid payment return URL");
+      returnUrls = {
+        successUrl: `${base}/demo/bookings?payment=success&bookingId=${bookingId}`,
+        cancelUrl: `${base}/demo/bookings?payment=cancelled&bookingId=${bookingId}`,
+      };
     }
 
     const payment = await this.prisma.$transaction(async (tx) => {
@@ -354,9 +380,9 @@ export class PaymentsService {
       }
     });
 
-    return this.initiateProviderCheckout(payment);
+    return this.initiateProviderCheckout(payment, returnUrls);
   }
-  private async initiateProviderCheckout(payment: PaymentWithRelations) {
+  private async initiateProviderCheckout(payment: PaymentWithRelations, returnUrls?: { successUrl: string; cancelUrl: string }) {
 
     // Provider initiation outside the DB lock/tx. No fake success.
     if (!this.provider.isConfigured()) {
@@ -375,6 +401,8 @@ export class PaymentsService {
       customerEmail: payment.customer.email,
       customerName: payment.customer.name,
       idempotencyKey: payment.idempotencyKey,
+      successUrl: returnUrls?.successUrl,
+      cancelUrl: returnUrls?.cancelUrl,
     });
 
     const updated = await this.prisma.$transaction(async (tx) => {

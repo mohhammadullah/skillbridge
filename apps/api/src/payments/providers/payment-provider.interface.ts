@@ -7,6 +7,10 @@ export interface PaymentInitiationInput {
   customerEmail: string;
   customerName: string | null;
   idempotencyKey: string;
+  /** Optional per-payment browser return URLs. Service layer must allowlist-
+   *  validate these before passing; providers may ignore them (fallback env). */
+  successUrl?: string;
+  cancelUrl?: string;
 }
 
 export interface PaymentInitiationResult {

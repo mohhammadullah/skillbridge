@@ -1,9 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { strict as assert } from "node:assert";
 import test from "node:test";
-import { ConflictException, ForbiddenException, ServiceUnavailableException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, ServiceUnavailableException } from "@nestjs/common";
 import { BookingStatus, PaymentStatus, UserRole } from "@skillbridge/prisma";
-import { PaymentsService } from "./payments.service";
+import { PaymentsService, resolvePaymentReturnBaseUrl } from "./payments.service";
 
 type BookingRow = {
   id: string; status: BookingStatus; customerId: string; freelancerId: string; serviceId: string;
@@ -128,6 +128,55 @@ void test("expired booking payment is reset in place (no duplicate row, fresh ex
     assert.notEqual(p.idempotencyKey, "old-key");
     assert.ok(p.createdAt.getTime() > oldCreatedAt.getTime(), "expiry window restarts");
   } finally { ctx.restore(); }
+});
+
+void test("resolvePaymentReturnBaseUrl: exact allowlist match only (no open redirect)", () => {
+  const saved = process.env.PAYMENT_RETURN_BASE_ALLOWLIST;
+  try {
+    process.env.PAYMENT_RETURN_BASE_ALLOWLIST = "https://skillbridge-eight-umber.vercel.app, https://skillbridge-6sal.vercel.app/";
+    assert.equal(resolvePaymentReturnBaseUrl("https://skillbridge-eight-umber.vercel.app"), "https://skillbridge-eight-umber.vercel.app");
+    assert.equal(resolvePaymentReturnBaseUrl("https://skillbridge-eight-umber.vercel.app/"), "https://skillbridge-eight-umber.vercel.app");
+    assert.equal(resolvePaymentReturnBaseUrl("https://skillbridge-6sal.vercel.app"), "https://skillbridge-6sal.vercel.app");
+    assert.equal(resolvePaymentReturnBaseUrl("https://evil.example.com"), null);
+    assert.equal(resolvePaymentReturnBaseUrl("https://skillbridge-eight-umber.vercel.app.evil.example.com"), null);
+    assert.equal(resolvePaymentReturnBaseUrl("https://skillbridge-eight-umber.vercel.app/phish"), null);
+    assert.equal(resolvePaymentReturnBaseUrl("http://skillbridge-eight-umber.vercel.app"), null);
+    assert.equal(resolvePaymentReturnBaseUrl(undefined), null);
+    assert.equal(resolvePaymentReturnBaseUrl(""), null);
+    delete process.env.PAYMENT_RETURN_BASE_ALLOWLIST;
+    assert.equal(resolvePaymentReturnBaseUrl("https://skillbridge-eight-umber.vercel.app"), null, "no allowlist configured = fail closed");
+  } finally {
+    if (saved === undefined) delete process.env.PAYMENT_RETURN_BASE_ALLOWLIST;
+    else process.env.PAYMENT_RETURN_BASE_ALLOWLIST = saved;
+  }
+});
+
+void test("invalid demo returnBaseUrl is rejected before any payment creation", async () => {
+  const ctx = makeService();
+  const saved = process.env.PAYMENT_RETURN_BASE_ALLOWLIST;
+  process.env.PAYMENT_RETURN_BASE_ALLOWLIST = "https://skillbridge-eight-umber.vercel.app";
+  try {
+    await assert.rejects(() => ctx.svc.initiateBookingPayment(CUSTOMER, "b1", undefined, "https://evil.example.com"), BadRequestException);
+    assert.equal(ctx.prisma.payments.length, 0);
+  } finally {
+    if (saved === undefined) delete process.env.PAYMENT_RETURN_BASE_ALLOWLIST;
+    else process.env.PAYMENT_RETURN_BASE_ALLOWLIST = saved;
+    ctx.restore();
+  }
+});
+
+void test("allowlisted demo returnBaseUrl passes validation (then fails closed at provider none)", async () => {
+  const ctx = makeService();
+  const saved = process.env.PAYMENT_RETURN_BASE_ALLOWLIST;
+  process.env.PAYMENT_RETURN_BASE_ALLOWLIST = "https://skillbridge-eight-umber.vercel.app";
+  try {
+    await assert.rejects(() => ctx.svc.initiateBookingPayment(CUSTOMER, "b1", undefined, "https://skillbridge-eight-umber.vercel.app"), ServiceUnavailableException);
+    assert.equal(ctx.prisma.payments.length, 1);
+  } finally {
+    if (saved === undefined) delete process.env.PAYMENT_RETURN_BASE_ALLOWLIST;
+    else process.env.PAYMENT_RETURN_BASE_ALLOWLIST = saved;
+    ctx.restore();
+  }
 });
 
 void test("missing booking yields 404 semantics", async () => {

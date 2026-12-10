@@ -78,8 +78,8 @@ export class StripePaymentProvider implements PaymentProvider {
     const session = await this.getClient().checkout.sessions.create(
       {
         mode: "payment",
-        success_url: this.successUrl,
-        cancel_url: this.cancelUrl,
+        success_url: input.successUrl?.trim() || this.successUrl,
+        cancel_url: input.cancelUrl?.trim() || this.cancelUrl,
         client_reference_id: input.paymentId,
         metadata: { paymentId: input.paymentId, orderId: input.orderId },
         expires_at: Math.floor(Date.now() / 1000) + 35 * 60,

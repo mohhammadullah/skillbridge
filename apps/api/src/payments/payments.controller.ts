@@ -93,7 +93,7 @@ export class PaymentsController {
     @Body() dto: InitiatePaymentDto,
   ) {
     const u = await this.authService.getAuthenticatedUser(user.id);
-    return this.paymentsService.initiateBookingPayment(u, bookingId, dto.description);
+    return this.paymentsService.initiateBookingPayment(u, bookingId, dto.description, dto.returnBaseUrl);
   }
 
   @ApiBearerAuth()
