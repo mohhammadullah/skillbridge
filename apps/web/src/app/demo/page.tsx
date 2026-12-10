@@ -60,7 +60,7 @@ export default function TestModeDemoPage() {
           </CardHeader>
           <CardContent className="text-sm leading-6 text-muted-foreground">
             Use Stripe&apos;s documented test card <span className="font-mono text-foreground">4242 4242 4242 4242</span> (any future
-            expiry, any CVC), or <span className="font-mono text-foreground">4000 0000 0000 0341</span> to see a decline.
+            expiry, any CVC), or <span className="font-mono text-foreground">4000 0000 0000 0002</span> to see a decline.
             Settlement arrives by signed webhook and the booking shows <strong className="text-foreground">PAID</strong>.
           </CardContent>
         </Card>

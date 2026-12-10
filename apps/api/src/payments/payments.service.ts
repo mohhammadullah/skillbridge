@@ -306,9 +306,26 @@ export class PaymentsService {
 
       const existing = await tx.payment.findUnique({ where: { bookingId: booking.id }, include: paymentInclude });
       if (existing) {
-        if (existing.status === PaymentStatus.SUCCEEDED) throw new ConflictException("Payment already completed for this booking");
-        if (existing.status === PaymentStatus.EXPIRED || isPaymentExpired(existing.createdAt)) throw new ConflictException("Payment has expired; a new checkout cannot reuse this payment");
         if (existing.amountCents !== amountCents || existing.currency !== currency) throw new ConflictException("Stored payment amount does not match booking amount");
+        if (existing.status === PaymentStatus.SUCCEEDED) throw new ConflictException("Payment already completed for this booking");
+        if (existing.status === PaymentStatus.EXPIRED || isPaymentExpired(existing.createdAt)) {
+          // 30-min expiry ends a checkout session, not the booking's payability:
+          // bookingId is unique on payments, so reset the single row in place
+          // (fresh idempotency key, fresh expiry window) instead of dead-ending.
+          return await tx.payment.update({
+            where: { id: existing.id },
+            data: {
+              status: PaymentStatus.PENDING,
+              provider: this.provider.name,
+              providerReference: null,
+              failureReason: null,
+              paidAt: null,
+              createdAt: new Date(),
+              idempotencyKey: createHash("sha256").update(`booking:${booking.id}:payment:retry:${Date.now()}:${Math.random()}`).digest("hex"),
+            },
+            include: paymentInclude,
+          });
+        }
         return existing;
       }
 

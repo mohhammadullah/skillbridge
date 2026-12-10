@@ -37,6 +37,12 @@ class FakePrisma {
       this.payments.push(row);
       return { ...row, customer: { id: row.customerId, email: "cust@example.com", name: "Cust" }, order: null, productOrder: null, appointmentBooking: null, booking: null, refunds: [], earning: null, sellerEarning: null };
     },
+    update: async ({ where, data }: any) => {
+      const row = this.payments.find((p) => p.id === where.id);
+      if (!row) throw new Error("payment not found");
+      Object.assign(row, data);
+      return { ...row, customer: { id: row.customerId, email: "cust@example.com", name: "Cust" }, order: null, productOrder: null, appointmentBooking: null, booking: null, refunds: [], earning: null, sellerEarning: null };
+    },
   };
   public $queryRaw = async () => [];
   public async $transaction<T>(fn: (tx: this) => Promise<T>): Promise<T> { return fn(this); }
@@ -106,6 +112,21 @@ void test("already-succeeded booking payment blocks duplicate initiation", async
     ctx.prisma.payments.push({ id: "pay-done", bookingId: "b1", customerId: "cust-1", freelancerId: "free-1", amountCents: 5000, currency: "BDT", status: PaymentStatus.SUCCEEDED, provider: "stripe", idempotencyKey: "k1", createdAt: new Date() });
     await assert.rejects(() => ctx.svc.initiateBookingPayment(CUSTOMER, "b1"), ConflictException);
     assert.equal(ctx.prisma.payments.length, 1);
+  } finally { ctx.restore(); }
+});
+
+void test("expired booking payment is reset in place (no duplicate row, fresh expiry window)", async () => {
+  const ctx = makeService();
+  try {
+    const oldCreatedAt = new Date(Date.now() - 31 * 60 * 1000);
+    ctx.prisma.payments.push({ id: "pay-old", bookingId: "b1", customerId: "cust-1", freelancerId: "free-1", amountCents: 5000, currency: "BDT", status: PaymentStatus.EXPIRED, provider: "stripe", idempotencyKey: "old-key", createdAt: oldCreatedAt });
+    await assert.rejects(() => ctx.svc.initiateBookingPayment(CUSTOMER, "b1"), ServiceUnavailableException);
+    assert.equal(ctx.prisma.payments.length, 1, "unique booking payment row is reused, not duplicated");
+    const p = ctx.prisma.payments[0];
+    assert.equal(p.id, "pay-old");
+    assert.equal(p.status, PaymentStatus.PENDING);
+    assert.notEqual(p.idempotencyKey, "old-key");
+    assert.ok(p.createdAt.getTime() > oldCreatedAt.getTime(), "expiry window restarts");
   } finally { ctx.restore(); }
 });
 
