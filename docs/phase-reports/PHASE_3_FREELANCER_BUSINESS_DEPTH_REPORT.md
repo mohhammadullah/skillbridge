@@ -163,3 +163,17 @@ Under expanded authorization (free-tier-only storage; staging env configuration 
 **Git state:** branch `feat/phase3-freelancer-business-depth`; commits `01289a4`, `816fe7a`, `70406f4`, `197bdd4`, temp-script add/remove (`79092ad`/`ee7faf5`, net-zero), plus this addendum (local). `main` has since advanced to `92b7c8e` (homepage release) — merge preview (`git merge-tree`) is **clean with zero conflicts**, but a merge commit (not fast-forward) will be required. Merging still triggers automatic production deployment of both services; at that point set the eight S3 env vars on the **production** API (new bucket/key recommended) or uploads remain fail-closed by design.
 
 **Revised verdict: ACCEPTED FOR MERGE** — storage and admin-workflow blockers closed with executed evidence; the only remaining production step is provisioning production S3 env values at release time (names listed above), which does not affect merge safety because the provider fails closed when unconfigured.
+
+---
+
+## Production storage provisioning (2026-12-11, approved — vars saved, NOT deployed)
+
+Separate genuinely-free production storage was provisioned so the release step above is already done: a second **Supabase Free ($0)** project (`skillbridge-production`, ap-northeast-1; separate from staging, no payment details, no charges), bucket `skillbridge-production` (public read, image MIME restriction), S3 protocol enabled, and a **fresh production access key** (staging credentials/bucket not reused; the throwaway connectivity key created for testing was revoked, leaving one active prod key).
+
+Production Render API env now contains (names only): `STORAGE_PROVIDER=s3`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_ENDPOINT`, `S3_REGION`, `S3_KEY_PREFIX=images/`, `S3_PUBLIC_BASE_URL`. Values were transferred clipboard-only and never printed/committed.
+
+**Deploy-trigger inspection (performed before saving):** the prod env editor's primary button is "Save, rebuild, and deploy", but its dropdown offers **"Save only"** — vars were saved with that option. Verified afterwards: no deployment was triggered (prod still Live on `92b7c8e`, homepage release), no restart occurred, production code/DB untouched (current prod code does not yet contain the storage module, so the vars are inert until Phase 3 merges).
+
+**Connectivity lifecycle executed with the production credentials** (temp script, synthetic key `acceptance-probe/prod-connectivity-<uuid>.png`, deleted after): signed PUT → `200`; anonymous public GET → `200` with byte-identical content; signed DELETE → `204`; post-delete public GET returned cached `200` for ~50s (edge propagation), then `400` (gone); bucket listing empty. No staging object/credential involved. Temp secret files/scripts removed locally.
+
+Net effect on the verdict: none blocking remains for merge. At release, merging this branch auto-deploys prod API+FE with storage already configured; no further env work is required (values take effect on that deploy). Production application code and database were not changed by this provisioning step.
