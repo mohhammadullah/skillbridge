@@ -13,7 +13,7 @@ import { DashboardCapabilitiesProvider, useDashboardCapabilities } from "./capab
 type Capability = "seller" | "provider";
 type IconName =
   | "home" | "compass" | "calendar" | "calendarCheck" | "briefcase" | "box" | "cart" | "file" | "fileCheck"
-  | "wallet" | "star" | "shield" | "flag" | "message" | "bell" | "user" | "layers" | "clock" | "chart" | "badge" | "sliders" | "scale";
+  | "wallet" | "star" | "shield" | "flag" | "message" | "bell" | "user" | "layers" | "clock" | "chart" | "badge" | "sliders" | "scale" | "heart";
 type NavItem = {
   href: string;
   label: string;
@@ -44,6 +44,7 @@ const NAV_ITEMS: ReadonlyArray<NavItem> = [
   { href: "/dashboard/client/projects", label: "My Projects", roles: CA, group: "activity", icon: "briefcase" },
   { href: "/dashboard/customer/contracts", label: "Contracts", roles: CA, group: "activity", icon: "fileCheck" },
   { href: "/dashboard/customer/cart", label: "Cart", roles: CA, group: "activity", icon: "cart" },
+{ href: "/dashboard/customer/favorites", label: "Saved Items", roles: ALL, group: "activity", icon: "heart" },
   { href: "/dashboard/customer/payments", label: "Payments & Refunds", roles: CA, group: "finance", icon: "wallet" },
   { href: "/dashboard/customer/reviews", label: "Reviews", roles: CA, group: "support", icon: "star" },
   { href: "/dashboard/customer/reports", label: "Reports", roles: CA, group: "support", icon: "flag" },
@@ -137,6 +138,7 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
   badge: (<><circle cx="12" cy="10" r="6" /><path d="m9.5 10 2 2 3.5-3.5M8.5 15 7 21l5-2.6L17 21l-1.5-6" /></>),
   sliders: (<><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>),
   scale: (<><path d="M12 3v18M5 7l7-4 7 4M3 7l2 6a3.5 3.5 0 0 1-4 0zM19 7l2 6a3.5 3.5 0 0 1-4 0zM8 21h8" /></>),
+  heart: (<path d="M12 20.7C6.4 16.9 3 13.6 3 9.9 3 7.2 5 5 7.6 5c1.7 0 3.4 1 4.4 2.4C13 6 14.7 5 16.4 5 19 5 21 7.2 21 9.9c0 3.7-3.4 7-9 10.8z" />),
 };
 
 function NavIcon({ name }: { name: IconName }) {

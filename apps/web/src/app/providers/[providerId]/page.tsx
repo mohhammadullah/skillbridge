@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { VerifiedTransactionBadge } from "@/components/reviews/verified-transaction-badge";
+import { FavoriteButton } from "@/components/favorite-button";
 
 type Verification = {
   id: string;
@@ -160,7 +161,8 @@ export default function PublicProviderProfilePage() {
                 {primary && primary.serviceCategories.length > 0 ? (
                   <p className="text-sm text-muted-foreground"><span className="font-medium text-navy">Service areas:</span> {primary.serviceCategories.join(", ")}</p>
                 ) : null}
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <FavoriteButton targetType="PROVIDER" targetId={data.user.id} label={data.user.name ?? "this provider"} variant="labeled" />
                   <Button size="sm" variant="outline" asChild>
                     <Link href={`/providers/${data.user.id}/reviews`}>Reviews & ratings</Link>
                   </Button>

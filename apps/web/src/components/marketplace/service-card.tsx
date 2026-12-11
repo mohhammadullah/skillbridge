@@ -1,6 +1,7 @@
 ﻿import Link from "next/link";
 import type { Service } from "@/lib/marketplace/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { FavoriteButton } from "@/components/favorite-button";
 
 function formatPrice(priceCents: number, currency: string): string {
   const amount = priceCents / 100;
@@ -33,7 +34,10 @@ export function ServiceCard({ service }: { service: Service }): React.JSX.Elemen
             Service preview
           </div>
         )}
-        <div className="absolute left-3 top-3 flex flex-wrap gap-2">
+        <div className="absolute right-3 top-3 z-10">
+          <FavoriteButton targetType="SERVICE" targetId={service.id} label={service.title} />
+        </div>
+        <div className="absolute left-3 top-3 flex max-w-[80%] flex-wrap gap-2">
           <span className="rounded-full border border-white/70 bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-navy shadow-sm">
             {typeLabel(service.type)}
           </span>

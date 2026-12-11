@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { VerifiedTransactionBadge, reviewSourceLabel, type ReviewSourceKind } from "@/components/reviews/verified-transaction-badge";
+import { FavoriteButton } from "@/components/favorite-button";
 
 type Product = {
   id: string;
@@ -169,7 +170,10 @@ export default function ProductDetail() {
                   <label className="text-sm font-medium text-navy" htmlFor="qty">Quantity</label>
                   <Input id="qty" className="w-28" value={qty} onChange={(e) => setQty(e.target.value)} />
                 </div>
-                <Button onClick={() => void add()} disabled={p.stockQuantity <= 0} className="w-full sm:w-auto">Add to cart</Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button onClick={() => void add()} disabled={p.stockQuantity <= 0} className="w-full sm:w-auto">Add to cart</Button>
+                  <FavoriteButton targetType="PRODUCT" targetId={p.id} label={p.title} variant="labeled" />
+                </div>
                 {p.sellerProfile ? (
                   <div className="border-t border-border pt-4 text-sm">
                     <p className="text-muted-foreground">Sold by</p>

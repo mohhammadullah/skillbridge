@@ -7,6 +7,7 @@ import { getServiceBySlug } from "@/lib/marketplace/client";
 import type { Service } from "@/lib/marketplace/types";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { FavoriteButton } from "@/components/favorite-button";
 import { Card, CardContent } from "@/components/ui/card";
 import { BookingPanel } from "@/components/booking/booking-panel";
 import { SiteHeader } from "@/components/site-header";
@@ -111,7 +112,8 @@ export default function ServiceDetailPage(): React.JSX.Element {
                 <div className="mt-5 border-t border-border pt-5">
                   <p className="text-sm font-semibold text-navy">Provider</p>
                   <p className="mt-1 text-sm text-muted-foreground">{service.owner.name ?? "Freelancer"}</p>
-                  <div className="mt-3 flex flex-wrap gap-2">
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <FavoriteButton targetType="SERVICE" targetId={service.id} label={service.title} variant="labeled" />
                     <Button variant="outline" size="sm" asChild>
                       <Link href={`/providers/${service.owner.id}`}>View public profile</Link>
                     </Button>

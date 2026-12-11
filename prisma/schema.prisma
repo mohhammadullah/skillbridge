@@ -85,6 +85,7 @@ model User {
   chargebacksReviewed       Chargeback[]              @relation("ChargebackReviewedBy")
   reconciliationRunsTriggered ReconciliationRun[]     @relation("ReconciliationRunsTriggered")
   reconciliationFindingsReviewed ReconciliationFinding[] @relation("ReconciliationFindingsReviewed")
+  favorites                 Favorite[]
   reviewsGiven              Review[]                          @relation("ReviewsGiven")
   reviewsReceived          Review[]  @relation("ReviewsReceived")
   reportsMade              Report[]  @relation("ReportsMade")
@@ -909,6 +910,28 @@ model Review {
   @@index([orderId])
   @@index([productOrderId])
   @@map("reviews")
+}
+
+enum FavoriteTargetType {
+  SERVICE
+  PRODUCT
+  APPOINTMENT_SERVICE
+  PROVIDER
+  LOCAL_BUSINESS
+}
+
+model Favorite {
+  id         String             @id @default(uuid())
+  userId     String
+  user       User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  targetType FavoriteTargetType
+  targetId   String
+  createdAt  DateTime           @default(now())
+
+  @@unique([userId, targetType, targetId])
+  @@index([userId, targetType, createdAt])
+  @@index([targetType, targetId])
+  @@map("favorites")
 }
 
 

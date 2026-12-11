@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
+import { FavoriteButton } from "@/components/favorite-button";
 
 type S={id:string;title:string;description:string;durationMin:number;priceMinor:number;currency:string;providerProfile:{displayName:string;timezone:string}};
 type Slot={startAt:string;endAt:string;label:string};
@@ -40,9 +41,12 @@ export default function AppointmentDetail(){
             </div>
           </div>
           <p className="text-sm leading-7 text-muted-foreground whitespace-pre-line">{svc.description}</p>
-          <div className="rounded-xl border border-border bg-slate-50 p-4">
-            <p className="text-sm font-medium text-navy">Provider</p>
-            <p className="mt-1 text-sm text-muted-foreground">{svc.providerProfile.displayName}</p>
+          <div className="flex items-start justify-between gap-3 rounded-xl border border-border bg-slate-50 p-4">
+            <div>
+              <p className="text-sm font-medium text-navy">Provider</p>
+              <p className="mt-1 text-sm text-muted-foreground">{svc.providerProfile.displayName}</p>
+            </div>
+            <FavoriteButton targetType="APPOINTMENT_SERVICE" targetId={svc.id} label={svc.title} variant="labeled" />
           </div>
         </CardContent></Card>
 

@@ -25,6 +25,7 @@ import { MarketplaceModule } from "./marketplace/marketplace.module";
 import { PrismaModule } from "./prisma/prisma.module";
 import { StorageModule } from "./storage/storage.module";
 import { ProvidersModule } from "./providers/providers.module";
+import { FavoritesModule } from "./favorites/favorites.module";
 
 @Module({
   imports: [
@@ -57,6 +58,7 @@ import { ProvidersModule } from "./providers/providers.module";
     LocalMarketplaceModule,
     StorageModule,
     ProvidersModule,
+    FavoritesModule,
   ],
   controllers: [LivenessController, ReadinessController],
 })
