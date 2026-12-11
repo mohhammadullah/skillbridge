@@ -25,6 +25,9 @@
     @apply border-border;
   }
   html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+  }
   body {
     @apply bg-background text-foreground antialiased;
     font-feature-settings: "ss01" 1, "cv01" 1;

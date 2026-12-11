@@ -113,7 +113,7 @@ export default function HomePage(): React.JSX.Element {
           </div>
 
           <div>
-            <h2 className="text-lg font-semibold text-navy">What you can do here</h2>
+            <p className="text-lg font-semibold text-navy">What you can do here</p>
             <ul className="mt-2 divide-y divide-border border-y border-border">
               {heroLinks.map((item) => (
                 <li key={item.label}>
