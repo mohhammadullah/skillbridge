@@ -38,7 +38,7 @@ export function getApiBaseUrl(): string {
 export async function backendFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const url = `${getApiBaseUrl()}${path}`;
   const headers = new Headers(init.headers);
-  if (init.body && !headers.has("content-type")) {
+  if (init.body && !(init.body instanceof FormData) && !headers.has("content-type")) {
     headers.set("content-type", "application/json");
   }
   return fetch(url, { ...init, headers, cache: "no-store" });

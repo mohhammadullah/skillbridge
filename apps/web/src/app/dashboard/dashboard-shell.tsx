@@ -70,6 +70,7 @@ const NAV_ITEMS: ReadonlyArray<NavItem> = [
   // Business
   { href: "/dashboard/business/profile", label: "My Business", roles: FA, group: "business", icon: "briefcase" },
   { href: "/dashboard/business/team", label: "Business Team", roles: FA, group: "business", icon: "user" },
+  { href: "/dashboard/business/inquiries", label: "Business Inquiries", roles: FA, group: "business", icon: "message" },
   // Freelancer finance + workspace home
   { href: "/dashboard/freelancer", label: "Freelancer Home", roles: FA, group: "work", icon: "briefcase" },
   { href: "/dashboard/freelancer/earnings", label: "Earnings", roles: FA, group: "finance", icon: "wallet" },

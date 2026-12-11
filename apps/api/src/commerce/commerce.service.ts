@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { NotificationType, Prisma, ProductOrderStatus, ProductStatus, SellerStatus } from "@skillbridge/prisma";
+import { LedgerEntryType, NotificationType, Prisma, ProductOrderStatus, ProductStatus, SellerStatus } from "@skillbridge/prisma";
 import type { User } from "@skillbridge/prisma";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { PrismaService } from "../prisma/prisma.service";
@@ -14,6 +14,8 @@ const productInclude = {
 const cartInclude = {
   items: { include: { product: { include: { images: { orderBy: { sortOrder: "asc" as const }, take: 1 }, sellerProfile: { select: { id: true, displayName: true, status: true } } } } }, orderBy: { createdAt: "asc" as const } },
 } satisfies Prisma.CartInclude;
+
+export const LOW_STOCK_THRESHOLD = 5;
 
 const orderInclude = {
   items: true,
@@ -282,6 +284,63 @@ export class CommerceService {
   public async listSellerOrders(user: Pick<User, "id">) {
     const seller = await this.requireSeller(user);
     return this.prisma.productOrder.findMany({ where: { sellerProfileId: seller.id }, include: orderInclude, orderBy: { createdAt: "desc" } });
+  }
+
+  /**
+   * Seller analytics-lite (SELL-03). Scoped to the caller's own ACTIVE seller
+   * profile. Real and test-mode money are returned in separate blocks and
+   * never summed together: test settlements (Payment.isTestMode) cannot
+   * inflate real sales/earnings. Earnings net subtracts completed
+   * EARNING_REVERSAL_SELLER ledger adjustments (mirrors payouts balance).
+   */
+  public async getSellerAnalytics(user: Pick<User, "id">) {
+    const seller = await this.requireSeller(user);
+    const settledStatuses = [ProductOrderStatus.PAID, ProductOrderStatus.PROCESSING, ProductOrderStatus.SHIPPED, ProductOrderStatus.DELIVERED];
+    const [byStatus, awaitingReal, awaitingTest, lowStock, activeProducts, realAgg, testAgg, realReversals, testReversals, topReal, topTest] = await Promise.all([
+      this.prisma.productOrder.groupBy({ by: ["status"], where: { sellerProfileId: seller.id }, _count: { _all: true } }),
+      this.prisma.productOrder.count({ where: { sellerProfileId: seller.id, status: ProductOrderStatus.PAID, payment: { isTestMode: false } } }),
+      this.prisma.productOrder.count({ where: { sellerProfileId: seller.id, status: ProductOrderStatus.PAID, payment: { isTestMode: true } } }),
+      this.prisma.product.findMany({
+        where: { sellerProfileId: seller.id, status: { in: [ProductStatus.ACTIVE, ProductStatus.OUT_OF_STOCK] }, stockQuantity: { lte: LOW_STOCK_THRESHOLD } },
+        orderBy: [{ stockQuantity: "asc" }, { title: "asc" }],
+        take: 20,
+        select: { id: true, title: true, slug: true, status: true, stockQuantity: true, priceCents: true, currency: true },
+      }),
+      this.prisma.product.count({ where: { sellerProfileId: seller.id, status: ProductStatus.ACTIVE } }),
+      this.prisma.sellerEarning.aggregate({ where: { sellerId: user.id, payment: { isTestMode: false } }, _sum: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true }, _count: { _all: true } }),
+      this.prisma.sellerEarning.aggregate({ where: { sellerId: user.id, payment: { isTestMode: true } }, _sum: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true }, _count: { _all: true } }),
+      this.prisma.ledgerEntry.aggregate({ where: { freelancerId: user.id, currency: "BDT", payment: { isTestMode: false }, type: LedgerEntryType.ADJUSTMENT, referenceType: "EARNING_REVERSAL_SELLER" }, _sum: { amountCents: true } }),
+      this.prisma.ledgerEntry.aggregate({ where: { freelancerId: user.id, currency: "BDT", payment: { isTestMode: true }, type: LedgerEntryType.ADJUSTMENT, referenceType: "EARNING_REVERSAL_SELLER" }, _sum: { amountCents: true } }),
+      this.prisma.productOrderItem.groupBy({ by: ["productId", "productTitle"], where: { order: { sellerProfileId: seller.id, status: { in: settledStatuses }, payment: { isTestMode: false } } }, _sum: { quantity: true, lineTotalCents: true }, _count: { _all: true }, orderBy: { _sum: { quantity: "desc" } }, take: 50 }),
+      this.prisma.productOrderItem.groupBy({ by: ["productId", "productTitle"], where: { order: { sellerProfileId: seller.id, status: { in: settledStatuses }, payment: { isTestMode: true } } }, _sum: { quantity: true, lineTotalCents: true }, _count: { _all: true }, orderBy: { _sum: { quantity: "desc" } }, take: 50 }),
+    ]);
+
+    const ordersByStatus = Object.fromEntries(byStatus.map((r) => [r.status, r._count._all])) as Partial<Record<ProductOrderStatus, number>>;
+    const topProducts = (rows: typeof topReal) =>
+      rows
+        .map((r) => ({ productId: r.productId, title: r.productTitle, unitsSold: r._sum.quantity ?? 0, revenueCents: r._sum.lineTotalCents ?? 0, orderLines: r._count._all }))
+        .sort((a, b) => b.unitsSold - a.unitsSold || b.revenueCents - a.revenueCents)
+        .slice(0, 5);
+    const money = (agg: typeof realAgg, reversedCents: number) => {
+      const gross = agg._sum.grossAmountCents ?? 0;
+      const fee = agg._sum.platformFeeCents ?? 0;
+      const net = agg._sum.netAmountCents ?? 0;
+      return { grossCents: gross, platformFeeCents: fee, netCents: net, reversedCents, netAfterReversalsCents: net - reversedCents, settlements: agg._count._all };
+    };
+
+    return {
+      currency: "BDT",
+      lowStockThreshold: LOW_STOCK_THRESHOLD,
+      activeProducts,
+      ordersByStatus,
+      awaitingFulfillment: { real: awaitingReal, test: awaitingTest },
+      processing: ordersByStatus[ProductOrderStatus.PROCESSING] ?? 0,
+      earningsReal: money(realAgg, realReversals._sum.amountCents ?? 0),
+      earningsTest: money(testAgg, testReversals._sum.amountCents ?? 0),
+      lowStock,
+      topProductsReal: topProducts(topReal),
+      topProductsTest: topProducts(topTest),
+    };
   }
   public async getProductOrder(user: Pick<User, "id">, id: string) {
     const order = await this.prisma.productOrder.findUnique({ where: { id }, include: orderInclude });

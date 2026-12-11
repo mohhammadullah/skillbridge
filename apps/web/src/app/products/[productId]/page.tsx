@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 
-type Product={id:string;title:string;description:string;priceCents:number;currency:string;stockQuantity:number};
+type Product={id:string;title:string;description:string;priceCents:number;currency:string;stockQuantity:number;images?:Array<{id:string;url:string;altText:string|null}>};
 function money(cents:number,currency:string){ try{return new Intl.NumberFormat("en-BD",{style:"currency",currency,maximumFractionDigits:2}).format(cents/100);}catch{return `${currency} ${(cents/100).toFixed(2)}`;} }
 
 export default function ProductDetail(){
@@ -28,6 +28,7 @@ export default function ProductDetail(){
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Product</p>
           <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">{p.title}</h1>
+          {p.images?.length ? <div className="mt-4 grid gap-3 sm:grid-cols-2">{p.images.map((img)=><div key={img.id} className="overflow-hidden rounded-2xl border border-border"><img src={img.url} alt={img.altText ?? p.title} className="aspect-[4/3] w-full object-cover" /></div>)}</div> : null}
           <p className="mt-3 text-sm leading-7 text-muted-foreground whitespace-pre-line">{p.description}</p>
         </div>
         <div className="rounded-2xl border bg-background p-5 space-y-4">

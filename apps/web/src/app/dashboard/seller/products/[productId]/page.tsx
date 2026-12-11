@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { uploadImage } from "@/lib/upload-image";
 
 type Product = {
   id: string; title: string; description: string; category: string | null; brand: string | null; sku: string | null;
@@ -32,6 +33,25 @@ export default function SellerProductDetailPage() {
   const [currency, setCurrency] = useState("BDT");
   const [stockQuantity, setStockQuantity] = useState("");
   const [imageUrls, setImageUrls] = useState("");
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const [imageBusy, setImageBusy] = useState(false);
+
+  const uploadProductImage = async (file: File | undefined) => {
+    if (!file) return;
+    setError(null);
+    setImageBusy(true);
+    try {
+      const uploaded = await uploadImage(file);
+      const lines = imageUrls.split("\n").map((s) => s.trim()).filter(Boolean);
+      if (lines.length >= 10) throw new Error("Maximum 10 images per product.");
+      setImageUrls([...lines, uploaded.url].join("\n"));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Image upload failed");
+    } finally {
+      setImageBusy(false);
+      if (imageInputRef.current) imageInputRef.current.value = "";
+    }
+  };
 
   const applyProduct = (p: Product) => {
     setProduct(p);
@@ -139,7 +159,15 @@ export default function SellerProductDetailPage() {
                 <div className="space-y-2"><Label htmlFor="sp-price">Price (minor units)</Label><Input id="sp-price" type="number" min={0} value={priceCents} disabled={archived} onChange={(e) => setPriceCents(e.target.value)} /></div>
                 <div className="space-y-2"><Label htmlFor="sp-compare">Compare-at price (minor units, optional)</Label><Input id="sp-compare" type="number" min={0} value={compareAtPriceCents} disabled={archived} onChange={(e) => setCompareAtPriceCents(e.target.value)} /></div>
                 <div className="space-y-2"><Label htmlFor="sp-stock">Stock quantity</Label><Input id="sp-stock" type="number" min={0} value={stockQuantity} disabled={archived} onChange={(e) => setStockQuantity(e.target.value)} /></div>
-                <div className="space-y-2 sm:col-span-2"><Label htmlFor="sp-images">Image URLs (one per line, https)</Label><textarea id="sp-images" className="min-h-[90px] w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" value={imageUrls} disabled={archived} onChange={(e) => setImageUrls(e.target.value)} /></div>
+                <div className="space-y-2 sm:col-span-2">
+                  <Label htmlFor="sp-images">Images (one URL per line, https)</Label>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" variant="outline" disabled={imageBusy || archived} onClick={() => imageInputRef.current?.click()}>{imageBusy ? "Uploading…" : "Upload image"}</Button>
+                    <input ref={imageInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => void uploadProductImage(e.target.files?.[0])} />
+                  </div>
+                  <p className="text-xs text-muted-foreground">Upload stores the file on the server (PNG/JPEG/WEBP/GIF up to 5 MB) and appends its URL below.</p>
+                  <textarea id="sp-images" className="min-h-[90px] w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" value={imageUrls} disabled={archived} onChange={(e) => setImageUrls(e.target.value)} />
+                </div>
               </div>
               <Button onClick={() => void save()} disabled={busy || archived}>{busy ? "Saving..." : "Save changes"}</Button>
             </CardContent>

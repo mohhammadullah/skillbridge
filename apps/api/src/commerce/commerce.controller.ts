@@ -99,6 +99,10 @@ export class CommerceController {
   public async sellerOrders(@CurrentUser() user: AuthenticatedUser) { const u = await this.auth.getAuthenticatedUser(user.id); return this.commerce.listSellerOrders(u); }
 
   @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard)
+  @Get("seller/analytics/me")
+  public async sellerAnalytics(@CurrentUser() user: AuthenticatedUser) { const u = await this.auth.getAuthenticatedUser(user.id); return this.commerce.getSellerAnalytics(u); }
+
+  @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard)
   @Get("product-orders/:id")
   public async getOrder(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string) { const u = await this.auth.getAuthenticatedUser(user.id); return this.commerce.getProductOrder(u, id); }
 
