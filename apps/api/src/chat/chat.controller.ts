@@ -1,22 +1,42 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Catch, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Res, UploadedFile, UseFilters, UseGuards, UseInterceptors, type ExceptionFilter } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
+import type { Response } from "express";
+import { memoryStorage, MulterError } from "multer";
 import type { AuthenticatedUser } from "../auth/auth.interfaces";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { AuthService } from "../auth/auth.service";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
-import { ChatService } from "./chat.service";
+import { ChatService, sanitizeAttachmentFileName } from "./chat.service";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { ListMessagesDto } from "./dto/list-messages.dto";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { SendMessageDto } from "./dto/send-message.dto";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { ChatGateway } from "../realtime/chat.gateway";
+import { MAX_ATTACHMENT_BYTES } from "../storage/attachment-sniff";
+
+type UploadedAttachmentFile = { buffer: Buffer; originalname: string; mimetype: string; size: number };
+
+@Catch(MulterError)
+export class ChatUploadExceptionFilter implements ExceptionFilter {
+  public catch(exception: MulterError) {
+    if (exception.code === "LIMIT_FILE_SIZE") {
+      throw new BadRequestException(`Attachment exceeds the ${MAX_ATTACHMENT_BYTES / (1024 * 1024)} MB limit`);
+    }
+    if (exception.code === "LIMIT_UNEXPECTED_FILE") {
+      throw new BadRequestException("Unexpected file field; send the attachment as form field 'file'");
+    }
+    throw new BadRequestException("Invalid file upload");
+  }
+}
 
 @ApiTags("conversations")
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
+@UseFilters(ChatUploadExceptionFilter)
 @Controller("conversations")
 export class ChatController {
   public constructor(
@@ -44,6 +64,13 @@ export class ChatController {
   public async getOrCreateForBooking(@CurrentUser() user: AuthenticatedUser, @Param("bookingId", new ParseUUIDPipe()) bookingId: string) {
     const u = await this.authService.getAuthenticatedUser(user.id);
     return this.chatService.getOrCreateForBooking(u, bookingId);
+  }
+
+  @Post("appointment/:appointmentBookingId")
+  @ApiOperation({ summary: "Get or create appointment conversation" })
+  public async getOrCreateForAppointment(@CurrentUser() user: AuthenticatedUser, @Param("appointmentBookingId", new ParseUUIDPipe()) appointmentBookingId: string) {
+    const u = await this.authService.getAuthenticatedUser(user.id);
+    return this.chatService.getOrCreateForAppointment(u, appointmentBookingId);
   }
 
   @Get(":id")
@@ -76,6 +103,41 @@ export class ChatController {
     this.chatGateway.emitMessageCreated(id, message);
     await this.chatGateway.emitNotificationHintForConversation(id, u.id);
     return message;
+  }
+
+  @Post(":id/attachments")
+  @ApiOperation({ summary: "Upload a chat attachment (JPEG/PNG/WebP/PDF, participants only)" })
+  @UseInterceptors(FileInterceptor("file", { storage: memoryStorage(), limits: { fileSize: MAX_ATTACHMENT_BYTES } }))
+  public async uploadAttachment(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @UploadedFile() file?: UploadedAttachmentFile,
+    @Body("caption") caption?: string,
+  ) {
+    const u = await this.authService.getAuthenticatedUser(user.id);
+    if (!file?.buffer || file.buffer.length === 0) throw new BadRequestException("A file is required");
+    const message = await this.chatService.uploadAttachmentMessage(u, id, { buffer: file.buffer, originalname: file.originalname || "attachment" }, caption);
+    this.chatGateway.emitMessageCreated(id, message);
+    await this.chatGateway.emitNotificationHintForConversation(id, u.id);
+    return message;
+  }
+
+  @Get(":id/attachments/:attachmentId/download")
+  @ApiOperation({ summary: "Download a chat attachment (participants only; streams bytes, never an object URL)" })
+  public async downloadAttachment(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Param("attachmentId", new ParseUUIDPipe()) attachmentId: string,
+    @Res() res: Response,
+  ) {
+    const u = await this.authService.getAuthenticatedUser(user.id);
+    const { buffer, mimeType, fileName } = await this.chatService.getAttachmentDownload(u, id, attachmentId);
+    res.setHeader("Content-Type", mimeType);
+    res.setHeader("Content-Disposition", `attachment; filename="${sanitizeAttachmentFileName(fileName).replace(/"/g, "")}"`);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("Content-Length", String(buffer.byteLength));
+    res.send(buffer);
   }
 
   @Patch(":id/read")

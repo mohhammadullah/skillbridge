@@ -10,8 +10,16 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 
 type Participant = { userId: string; user: { id: string; name: string | null; role: string } };
-type Message = { id: string; conversationId: string; senderId: string; content: string; messageType: "TEXT" | "SYSTEM"; createdAt: string; sender: { id: string; name: string | null; role: string } };
-type Conversation = { id: string; type: "ORDER" | "BOOKING"; orderId: string | null; order?: { orderNumber: string; status: string } | null; participants: Participant[] };
+type Attachment = { id: string; fileName: string; mimeType: string; sizeBytes: number; createdAt: string };
+type Message = { id: string; conversationId: string; senderId: string; content: string | null; messageType: "TEXT" | "SYSTEM" | "ATTACHMENT"; attachments?: Attachment[]; createdAt: string; sender: { id: string; name: string | null; role: string } };
+type Conversation = { id: string; type: "ORDER" | "BOOKING" | "APPOINTMENT"; orderId: string | null; order?: { orderNumber: string; status: string } | null; booking?: { id: string; status: string } | null; appointmentBooking?: { id: string; bookingNumber: string; status: string; service?: { title: string } | null } | null; participants: Participant[] };
+
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 type ServerToClient = {
   "message:created": (payload: { conversationId: string; message: Message & { clientMessageId?: string | null } }) => void;
@@ -59,10 +67,15 @@ export default function ConversationPage() {
   const socketRef = useRef<Socket<ServerToClient, ClientToServer> | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
 
   const title = useMemo(() => {
     if (!conversation) return "Conversation";
-    return conversation.order ? `Order ${conversation.order.orderNumber}` : `Conversation ${conversation.id.slice(0, 8)}`;
+    if (conversation.order) return `Order ${conversation.order.orderNumber}`;
+    if (conversation.appointmentBooking) return `Appointment ${conversation.appointmentBooking.bookingNumber}`;
+    if (conversation.booking) return `Booking ${conversation.booking.id.slice(0, 8)}`;
+    return `Conversation ${conversation.id.slice(0, 8)}`;
   }, [conversation]);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
@@ -139,20 +152,44 @@ export default function ConversationPage() {
     };
   }, [conversationId, user?.id]);
 
+  const onPickFile = (file: File | undefined) => {
+    setError(null);
+    if (!file) return;
+    if (file.size > MAX_ATTACHMENT_BYTES) {
+      setError("Attachment exceeds the 10 MB limit. Choose a smaller file.");
+      return;
+    }
+    setPendingFile(file);
+  };
+
   const onSend = async () => {
     const content = text.trim();
-    if (!content || sending) return;
+    if (sending || (!content && !pendingFile)) return;
     setSending(true);
     setError(null);
     try {
-      const res = await fetch(`/api/conversations/${conversationId}/messages`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content }) });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error((data as { message?: string } | null)?.message ?? "Failed to send message");
-      const msg = data as Message;
-      setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+      if (pendingFile) {
+        const form = new FormData();
+        form.append("file", pendingFile);
+        if (content) form.append("caption", content);
+        const res = await fetch(`/api/conversations/${conversationId}/attachments`, { method: "POST", body: form });
+        const data = await res.json().catch(() => null);
+        if (!res.ok) throw new Error((data as { message?: string } | null)?.message ?? "Attachment upload failed. Please retry.");
+        const msg = data as Message;
+        setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+        setPendingFile(null);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+      } else {
+        const res = await fetch(`/api/conversations/${conversationId}/messages`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content }) });
+        const data = await res.json().catch(() => null);
+        if (!res.ok) throw new Error((data as { message?: string } | null)?.message ?? "Failed to send message");
+        const msg = data as Message;
+        setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+      }
       setText("");
       socketRef.current?.emit("typing", { conversationId, isTyping: false });
     } catch (e) {
+      // Keep the selected file so the user can simply press Send again to retry.
       setError(e instanceof Error ? e.message : "Failed to send message");
     } finally {
       setSending(false);
@@ -219,7 +256,29 @@ export default function ConversationPage() {
                 <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
                   <div className={`max-w-[88%] sm:max-w-[75%] rounded-2xl px-4 py-3 text-sm shadow-sm ${mine ? "bg-navy text-white" : "bg-white border border-border text-foreground"}`}>
                     {!mine ? <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.08em] opacity-70">{m.sender.name ?? m.sender.role}</p> : null}
-                    <p className="whitespace-pre-wrap break-words leading-6">{m.content}</p>
+                    {m.content ? <p className="whitespace-pre-wrap break-words leading-6">{m.content}</p> : null}
+                    {m.attachments && m.attachments.length > 0 ? (
+                      <div className="mt-1 space-y-2">
+                        {m.attachments.map((a) => {
+                          const downloadUrl = `/api/conversations/${conversationId}/attachments/${a.id}/download`;
+                          if (a.mimeType.startsWith("image/")) {
+                            return (
+                              <a key={a.id} href={downloadUrl} target="_blank" rel="noreferrer" className="block">
+                                {/* Participant-checked API stream; never a public object URL. */}
+                                <img src={downloadUrl} alt={a.fileName} className="max-h-64 w-auto rounded-lg border border-black/10 object-contain" />
+                                <span className="mt-1 block text-[11px] opacity-80">{a.fileName} · {formatBytes(a.sizeBytes)}</span>
+                              </a>
+                            );
+                          }
+                          return (
+                            <a key={a.id} href={downloadUrl} target="_blank" rel="noreferrer" className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium ${mine ? "border-white/30 bg-white/10 hover:bg-white/20" : "border-border bg-slate-50 hover:bg-muted"}`}>
+                              <span>{a.fileName}</span>
+                              <span className="opacity-70">{formatBytes(a.sizeBytes)} · PDF</span>
+                            </a>
+                          );
+                        })}
+                      </div>
+                    ) : null}
                     <p className={`mt-2 text-[10px] ${mine ? "text-slate-300" : "text-muted-foreground"}`}>{new Date(m.createdAt).toLocaleString()}</p>
                   </div>
                 </div>
@@ -229,11 +288,20 @@ export default function ConversationPage() {
             <div ref={bottomRef} />
           </div>
           <div className="border-t border-border bg-white p-3 sm:p-4">
+            {pendingFile ? (
+              <div className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-slate-50 px-3 py-2 text-sm">
+                <span className="font-medium text-navy">{pendingFile.name}</span>
+                <span className="text-xs text-muted-foreground">{formatBytes(pendingFile.size)}</span>
+                <button type="button" className="ml-auto text-xs font-medium text-red-600 underline" disabled={sending} onClick={() => { setPendingFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }}>Remove</button>
+              </div>
+            ) : null}
             <div className="flex gap-2">
-              <Input value={text} onChange={(e) => onTyping(e.target.value)} placeholder="Write a message..." onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void onSend(); } }} />
-              <Button onClick={() => void onSend()} disabled={sending || !text.trim()}>{sending ? "Sending..." : "Send"}</Button>
+              <input ref={fileInputRef} type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" className="hidden" onChange={(e) => onPickFile(e.target.files?.[0])} />
+              <Button type="button" variant="outline" onClick={() => fileInputRef.current?.click()} disabled={sending} aria-label="Attach a file (JPEG, PNG, WebP or PDF, up to 10 MB)">Attach</Button>
+              <Input value={text} onChange={(e) => onTyping(e.target.value)} placeholder={pendingFile ? "Add a caption (optional)..." : "Write a message..."} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void onSend(); } }} />
+              <Button onClick={() => void onSend()} disabled={sending || (!text.trim() && !pendingFile)}>{sending ? (pendingFile ? "Uploading..." : "Sending...") : pendingFile ? "Send attachment" : "Send"}</Button>
             </div>
-            <p className="mt-2 text-[11px] text-muted-foreground">Press Enter to send. Messages are shared only with conversation participants.</p>
+            <p className="mt-2 text-[11px] text-muted-foreground">Press Enter to send. Attachments: JPEG, PNG, WebP or PDF up to 10 MB. Messages and attachments are shared only with conversation participants.</p>
           </div>
         </CardContent>
       </Card>

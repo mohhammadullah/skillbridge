@@ -2,6 +2,8 @@ import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/commo
 import type { NotificationType, Prisma, User } from "@skillbridge/prisma";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { PrismaService } from "../prisma/prisma.service";
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { MailService } from "../mail/mail.service";
 
 export interface CreateNotificationInput {
   recipientId: string;
@@ -31,13 +33,29 @@ export type NotificationDto = Prisma.NotificationGetPayload<{ select: typeof not
 
 @Injectable()
 export class NotificationsService {
-  public constructor(private readonly prisma: PrismaService) {}
+  public constructor(
+    private readonly prisma: PrismaService,
+    private readonly mail: MailService,
+  ) {}
+
+  private dispatchMail(notification: NotificationDto): void {
+    // Fire-and-forget: email must never break or delay in-app notification creation.
+    void this.mail
+      .dispatch({
+        notificationId: notification.id,
+        userId: notification.recipientId,
+        type: notification.type,
+        title: notification.title,
+        body: notification.body,
+      })
+      .catch(() => undefined);
+  }
 
   public async create(input: CreateNotificationInput): Promise<NotificationDto | null> {
     if (input.actorId && input.actorId === input.recipientId) {
       return null;
     }
-    return this.prisma.notification.create({
+    const created = await this.prisma.notification.create({
       data: {
         recipientId: input.recipientId,
         actorId: input.actorId ?? null,
@@ -49,22 +67,52 @@ export class NotificationsService {
       },
       select: notificationSelect,
     });
+    this.dispatchMail(created);
+    return created;
   }
 
   public async createMany(inputs: CreateNotificationInput[]): Promise<void> {
     const data = inputs.filter((i) => !i.actorId || i.actorId !== i.recipientId);
     if (data.length === 0) return;
-    await this.prisma.notification.createMany({
-      data: data.map((input) => ({
-        recipientId: input.recipientId,
-        actorId: input.actorId ?? null,
-        type: input.type,
-        title: input.title,
-        body: input.body,
-        resourceType: input.resourceType,
-        resourceId: input.resourceId,
-      })),
+    for (const input of data) {
+      const created = await this.prisma.notification.create({
+        data: {
+          recipientId: input.recipientId,
+          actorId: input.actorId ?? null,
+          type: input.type,
+          title: input.title,
+          body: input.body,
+          resourceType: input.resourceType,
+          resourceId: input.resourceId,
+        },
+        select: notificationSelect,
+      });
+      this.dispatchMail(created);
+    }
+  }
+
+  public async getPreferences(user: Pick<User, "id">) {
+    const prefs = await this.prisma.notificationPreference.findUnique({ where: { userId: user.id } });
+    return {
+      emailEnabled: prefs?.emailEnabled ?? true,
+      disabledEmailTypes: prefs?.disabledEmailTypes ?? [],
+    };
+  }
+
+  public async upsertPreferences(user: Pick<User, "id">, input: { emailEnabled?: boolean; disabledEmailTypes?: string[] }) {
+    const prefs = await this.prisma.notificationPreference.upsert({
+      where: { userId: user.id },
+      create: {
+        userId: user.id,
+        emailEnabled: input.emailEnabled ?? true,
+        disabledEmailTypes: input.disabledEmailTypes ?? [],
+      },
+      update: {
+        ...(input.emailEnabled !== undefined ? { emailEnabled: input.emailEnabled } : {}),
+        ...(input.disabledEmailTypes !== undefined ? { disabledEmailTypes: input.disabledEmailTypes } : {}),
+      },
     });
+    return { emailEnabled: prefs.emailEnabled, disabledEmailTypes: prefs.disabledEmailTypes };
   }
 
   public async listForUser(user: Pick<User, "id">, cursor?: string, limit = 20) {

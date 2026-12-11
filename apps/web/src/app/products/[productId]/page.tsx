@@ -155,7 +155,6 @@ export default function ProductDetail() {
                   <div className="mt-4 grid gap-3 sm:grid-cols-2">
                     {p.images.map((img) => (
                       <div key={img.id} className="overflow-hidden rounded-2xl border border-border">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img src={img.url} alt={img.altText ?? p.title} className="aspect-[4/3] w-full object-cover" />
                       </div>
                     ))}

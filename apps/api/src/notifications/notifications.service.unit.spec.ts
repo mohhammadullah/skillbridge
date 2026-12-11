@@ -23,7 +23,7 @@ class FakePrisma {
   private project(r: N, select: any) { if(!select) return r; const out: any = {}; for(const k of Object.keys(select)) { if(k==='actor') out.actor=null; else (out as any)[k]=(r as any)[k]; } return out; }
 }
 
-function make(){ const prisma=new FakePrisma(); const svc=new NotificationsService(prisma as any); return {prisma,svc}; }
+function make(){ const prisma=new FakePrisma(); const svc=new NotificationsService(prisma as any, { dispatch: async () => undefined } as any); return {prisma,svc}; }
 
 void test("recipient can list/read/delete own notification and non-recipient cannot", async () => {
   const { svc } = make();

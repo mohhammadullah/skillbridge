@@ -1,9 +1,10 @@
 import { createHash, createHmac, randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
-import { BadGatewayException, BadRequestException, Injectable, ServiceUnavailableException } from "@nestjs/common";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import { BadGatewayException, BadRequestException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { ConfigService } from "@nestjs/config";
+import { MAX_ATTACHMENT_BYTES, sniffAttachmentType } from "./attachment-sniff";
 import { MAX_IMAGE_BYTES, sniffImageType } from "./image-sniff";
 
 export type StoredImage = {
@@ -68,7 +69,7 @@ export class StorageService {
 
   private async saveLocal(key: string, buffer: Buffer): Promise<string> {
     const dir = this.localUploadDir();
-    await mkdir(dir, { recursive: true });
+    await mkdir(join(dir, dirname(key)), { recursive: true });
     await writeFile(join(dir, key), buffer);
     return `${this.localPublicBase()}/uploads/${key}`;
   }
@@ -145,5 +146,65 @@ export class StorageService {
       return { url, key, mimeType: sniffed.mimeType, sizeBytes: buffer.byteLength };
     }
     throw new ServiceUnavailableException("Image storage is not configured on this server");
+  }
+
+  /**
+   * Chat attachments (COMM-03). Content is stored under a server-generated
+   * `chat/<uuid>.<ext>` key; the returned key is kept server-side only and
+   * bytes are served back through the participant-checked API (never via a
+   * client-facing object URL).
+   */
+  public async saveAttachment(buffer: Buffer): Promise<{ key: string; mimeType: string; sizeBytes: number }> {
+    if (!buffer || buffer.length === 0) throw new BadRequestException("A file is required");
+    if (buffer.length > MAX_ATTACHMENT_BYTES) throw new BadRequestException("Attachment exceeds the 10 MB limit");
+    const sniffed = sniffAttachmentType(buffer);
+    if (!sniffed) throw new BadRequestException("Only JPEG, PNG, WebP or PDF attachments are allowed");
+
+    const provider = this.providerName();
+    const id = randomUUID();
+    if (provider === "local") {
+      const key = `chat/${id}.${sniffed.ext}`;
+      await this.saveLocal(key, buffer);
+      return { key, mimeType: sniffed.mimeType, sizeBytes: buffer.byteLength };
+    }
+    if (provider === "s3") {
+      const key = `chat/${id}.${sniffed.ext}`;
+      await this.saveS3(key, buffer, sniffed.mimeType);
+      return { key, mimeType: sniffed.mimeType, sizeBytes: buffer.byteLength };
+    }
+    throw new ServiceUnavailableException("Attachment storage is not configured on this server");
+  }
+
+  /** Read raw bytes for a stored key (server-side only; callers must authorize participants first). */
+  public async readObject(key: string): Promise<Buffer> {
+    const provider = this.providerName();
+    if (provider === "local") {
+      const dir = this.localUploadDir();
+      const target = resolve(join(dir, key));
+      if (!target.startsWith(dir)) throw new NotFoundException("File not found");
+      try {
+        return await readFile(target);
+      } catch {
+        throw new NotFoundException("File not found");
+      }
+    }
+    if (provider === "s3") {
+      const missing = this.missingS3Vars();
+      if (missing.length) throw new ServiceUnavailableException(`Attachment storage is not fully configured (missing: ${missing.join(", ")})`);
+      const bucket = (this.config.get<string>("S3_BUCKET") ?? "").trim();
+      const region = (this.config.get<string>("S3_REGION") ?? "us-east-1").trim() || "us-east-1";
+      const endpoint = ((this.config.get<string>("S3_ENDPOINT") ?? "").trim() || `https://${bucket}.s3.${region}.amazonaws.com`).replace(/\/+$/, "");
+      const url = buildS3ObjectUrl(endpoint, bucket, key);
+      let response: Response;
+      try {
+        response = await fetch(url);
+      } catch {
+        throw new BadGatewayException("Attachment storage read failed");
+      }
+      if (response.status === 404) throw new NotFoundException("File not found");
+      if (!response.ok) throw new BadGatewayException(`Attachment storage read failed (status ${response.status})`);
+      return Buffer.from(await response.arrayBuffer());
+    }
+    throw new ServiceUnavailableException("Attachment storage is not configured on this server");
   }
 }

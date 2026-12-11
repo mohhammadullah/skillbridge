@@ -1,4 +1,4 @@
-import { Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Query, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Put, Query, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import type { AuthenticatedUser } from "../auth/auth.interfaces";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
@@ -7,6 +7,8 @@ import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { ListNotificationsDto } from "./dto/list-notifications.dto";
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { UpdateNotificationPreferencesDto } from "./dto/update-preferences.dto";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { NotificationsService } from "./notifications.service";
 
@@ -25,6 +27,20 @@ export class NotificationsController {
   public async list(@CurrentUser() user: AuthenticatedUser, @Query() query: ListNotificationsDto) {
     const u = await this.authService.getAuthenticatedUser(user.id);
     return this.notificationsService.listForUser(u, query.cursor, query.limit ?? 20);
+  }
+
+  @Get("preferences")
+  @ApiOperation({ summary: "Get my notification (email) preferences" })
+  public async getPreferences(@CurrentUser() user: AuthenticatedUser) {
+    const u = await this.authService.getAuthenticatedUser(user.id);
+    return this.notificationsService.getPreferences(u);
+  }
+
+  @Put("preferences")
+  @ApiOperation({ summary: "Update my notification (email) preferences" })
+  public async updatePreferences(@CurrentUser() user: AuthenticatedUser, @Body() dto: UpdateNotificationPreferencesDto) {
+    const u = await this.authService.getAuthenticatedUser(user.id);
+    return this.notificationsService.upsertPreferences(u, dto);
   }
 
   @Get("unread-count")
