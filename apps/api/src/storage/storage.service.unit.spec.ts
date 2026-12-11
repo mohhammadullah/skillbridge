@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { BadRequestException, ServiceUnavailableException } from "@nestjs/common";
 import { MAX_IMAGE_BYTES, sniffImageType } from "./image-sniff";
-import { StorageService } from "./storage.service";
+import { buildS3ObjectUrl, StorageService } from "./storage.service";
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
@@ -53,6 +53,18 @@ test("saveImage with local provider writes the file and returns a public URL", a
   assert.equal(saved.sizeBytes, PNG.byteLength);
   assert.equal(existsSync(join(dir, saved.key)), true);
   assert.deepEqual(readdirSync(dir), [saved.key]);
+});
+
+test("buildS3ObjectUrl: virtual-hosted endpoint keeps bucket in host", () => {
+  const url = buildS3ObjectUrl("https://my-bucket.s3.eu-west-1.amazonaws.com", "my-bucket", "images/a b.png");
+  assert.equal(url.pathname, "/images/a%20b.png");
+});
+
+test("buildS3ObjectUrl: path-style endpoint inserts the bucket segment", () => {
+  const url = buildS3ObjectUrl("https://acct123.r2.cloudflarestorage.com", "my-bucket", "images/id.png");
+  assert.equal(url.pathname, "/my-bucket/images/id.png");
+  const trailing = buildS3ObjectUrl("https://minio.local:9000/", "my-bucket", "images/id.png");
+  assert.equal(trailing.pathname, "/my-bucket/images/id.png");
 });
 
 test("s3 provider reports missing configuration by variable name only", async () => {

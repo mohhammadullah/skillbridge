@@ -16,6 +16,22 @@ export type StoredImage = {
 const sha256Hex = (data: Buffer | string) => createHash("sha256").update(data).digest("hex");
 const hmac = (key: string | Buffer, data: string) => createHmac("sha256", key).update(data, "utf8").digest();
 
+function encodeKey(key: string): string {
+  return key.split("/").map(encodeURIComponent).join("/");
+}
+
+/**
+ * Object URL for the PUT request. Virtual-hosted endpoints
+ * (`<bucket>.s3.<region>.amazonaws.com`) already carry the bucket in the
+ * host; path-style endpoints (R2/MinIO/custom) need `/<bucket>/<key>`.
+ */
+export function buildS3ObjectUrl(endpoint: string, bucket: string, key: string): URL {
+  const base = endpoint.replace(/\/+$/, "");
+  const host = new URL(base).host;
+  const encoded = encodeKey(key);
+  return host.startsWith(`${bucket}.`) ? new URL(`${base}/${encoded}`) : new URL(`${base}/${encodeURIComponent(bucket)}/${encoded}`);
+}
+
 @Injectable()
 export class StorageService {
   public constructor(private readonly config: ConfigService) {}
@@ -70,8 +86,7 @@ export class StorageService {
     );
     const accessKey = (this.config.get<string>("S3_ACCESS_KEY_ID") ?? "").trim();
     const secretKey = (this.config.get<string>("S3_SECRET_ACCESS_KEY") ?? "").trim();
-    const encodedKey = key.split("/").map(encodeURIComponent).join("/");
-    const url = new URL(`${endpoint}/${encodedKey}`);
+    const url = buildS3ObjectUrl(endpoint, bucket, key);
     const now = new Date();
     const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
     const dateStamp = amzDate.slice(0, 8);
@@ -87,21 +102,27 @@ export class StorageService {
     const kSigning = hmac(kService, "aws4_request");
     const signature = createHmac("sha256", kSigning).update(stringToSign, "utf8").digest("hex");
     const authorization = `AWS4-HMAC-SHA256 Credential=${accessKey}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
-    const response = await fetch(url, {
-      method: "PUT",
-      headers: {
-        authorization,
-        "content-type": mimeType,
-        "x-amz-content-sha256": payloadHash,
-        "x-amz-date": amzDate,
-      },
-      body: new Uint8Array(buffer),
-    });
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: "PUT",
+        headers: {
+          authorization,
+          "content-type": mimeType,
+          "x-amz-content-sha256": payloadHash,
+          "x-amz-date": amzDate,
+        },
+        body: new Uint8Array(buffer),
+      });
+    } catch {
+      // Never leak network/client internals (endpoint, credentials) to callers.
+      throw new BadGatewayException("Image storage upload failed");
+    }
     if (!response.ok) {
       throw new BadGatewayException(`Image storage upload failed (status ${response.status})`);
     }
     const publicBase = (this.config.get<string>("S3_PUBLIC_BASE_URL") ?? "").trim().replace(/\/+$/, "");
-    return publicBase ? `${publicBase}/${key}` : url.toString();
+    return publicBase ? `${publicBase}/${encodeKey(key)}` : url.toString();
   }
 
   public async saveImage(buffer: Buffer): Promise<StoredImage> {
