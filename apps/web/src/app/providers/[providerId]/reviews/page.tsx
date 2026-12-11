@@ -9,7 +9,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 
-type Review = { id: string; rating: number; comment: string | null; createdAt: string; reviewer: { name: string | null } };
+import { VerifiedTransactionBadge, type ReviewSourceKind } from "@/components/reviews/verified-transaction-badge";
+
+type Review = { id: string; rating: number; comment: string | null; createdAt: string; sourceKind?: ReviewSourceKind | null; verifiedTransaction?: boolean | null; reviewer: { name: string | null } };
 type Response = { items: Review[]; summary: { averageRating: number | null; totalReviews: number } };
 type VerificationStatus = { verified: boolean };
 
@@ -52,7 +54,7 @@ export default function ProviderReviewsPage() {
         {loading ? <div className="space-y-3">{Array.from({length:3}).map((_,i)=><div key={i} className="animate-pulse rounded-2xl border bg-card p-5"><div className="h-4 w-1/3 rounded bg-muted"/><div className="mt-3 h-4 w-full rounded bg-muted"/></div>)}</div> : null}
         {!loading && !error ? <div className="space-y-3">
           {data?.items.map((r) => (
-            <Card key={r.id}><CardContent className="p-5"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold text-navy">{r.reviewer.name ?? "Customer"} · {r.rating}/5</p><p className="mt-1 text-xs text-muted-foreground">{new Date(r.createdAt).toLocaleString()}</p>{r.comment ? <p className="mt-3 text-sm leading-6 text-muted-foreground">{r.comment}</p> : null}</div><Button size="sm" variant="ghost" asChild><Link href={`/dashboard/customer/reports?targetType=REVIEW&targetId=${r.id}`}>Report</Link></Button></div></CardContent></Card>
+            <Card key={r.id}><CardContent className="p-5"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold text-navy">{r.reviewer.name ?? "Customer"} · {r.rating}/5 <VerifiedTransactionBadge sourceKind={r.sourceKind} verifiedTransaction={r.verifiedTransaction} /></p><p className="mt-1 text-xs text-muted-foreground">{new Date(r.createdAt).toLocaleString()}</p>{r.comment ? <p className="mt-3 text-sm leading-6 text-muted-foreground">{r.comment}</p> : null}</div><Button size="sm" variant="ghost" asChild><Link href={`/dashboard/customer/reports?targetType=REVIEW&targetId=${r.id}`}>Report</Link></Button></div></CardContent></Card>
           ))}
           {data && data.items.length === 0 ? <Card><CardContent className="py-14 text-center"><p className="text-lg font-semibold text-navy">No published reviews yet</p><p className="mt-2 text-sm text-muted-foreground">Reviews will appear here after completed work is reviewed.</p></CardContent></Card> : null}
         </div> : null}

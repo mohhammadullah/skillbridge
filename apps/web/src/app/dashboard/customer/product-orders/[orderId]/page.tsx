@@ -19,6 +19,7 @@ export default function ProductOrderDetail() {
   const [message, setMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadingPage, setLoadingPage] = useState(true);
+  const [reviewed, setReviewed] = useState(false);
 
   const load = async () => {
     setError(null); setLoadingPage(true);
@@ -27,6 +28,11 @@ export default function ProductOrderDetail() {
       const data = (await res.json().catch(()=>null)) as ProductOrder | { message?: string } | null;
       if (!res.ok) throw new Error((data as { message?: string } | null)?.message ?? "Failed to load order");
       setOrder(data as ProductOrder);
+      if ((data as ProductOrder).status === "DELIVERED") {
+        const revRes = await fetch("/api/reviews/me?limit=50", { cache: "no-store" }).catch(() => null);
+        const revData = revRes ? (await revRes.json().catch(() => null)) as { items?: Array<{ productOrderId?: string | null }> } | null : null;
+        setReviewed((revData?.items ?? []).some((r) => r.productOrderId === orderId));
+      }
     } catch (e) { setError(e instanceof Error ? e.message : "Failed to load order"); } finally { setLoadingPage(false); }
   };
 
@@ -65,6 +71,7 @@ export default function ProductOrderDetail() {
       {order ? <Card><CardHeader><div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><div><div className="flex flex-wrap items-center gap-2"><CardTitle className="text-xl">{order.orderNumber}</CardTitle><span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${tone(order.status)}`}>{order.status.replaceAll("_"," ")}</span></div><CardDescription className="mt-2">Product order details from your account.</CardDescription></div><p className="text-lg font-semibold text-navy">{money(order.totalCents, order.currency)}</p></div></CardHeader><CardContent className="space-y-4">
         {order.items?.length ? <div className="space-y-2 border-t border-border pt-4">{order.items.map((i) => <div key={i.id} className="flex items-center justify-between gap-4 rounded-lg bg-slate-50/70 px-3 py-2 text-sm"><span className="text-foreground">{i.productTitle} <span className="text-muted-foreground">× {i.quantity}</span></span><span className="font-medium text-navy">{money(i.lineTotalCents, order.currency)}</span></div>)}</div> : <p className="text-sm text-muted-foreground border-t border-border pt-4">No item details available.</p>}
         {order.status === "PENDING_PAYMENT" || order.status === "PAYMENT_PENDING" ? <div className="space-y-3 border-t border-border pt-4"><div className="flex flex-wrap gap-2">{order.status === "PENDING_PAYMENT" ? <Button onClick={() => void pay()} disabled={loading}>{loading ? "Redirecting..." : "Pay now"}</Button> : null}<Button variant="outline" onClick={() => void cancel()} disabled={loading}>Cancel order</Button></div><p className="text-xs leading-5 text-muted-foreground">You will be redirected to secure checkout. Payment is confirmed only after server-side verification.</p></div> : null}
+        {order.status === "DELIVERED" ? <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">{reviewed ? <span className="rounded-full bg-emerald-50 border border-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">Reviewed</span> : <Button variant="outline" asChild><Link href={`/dashboard/customer/reviews?productOrderId=${encodeURIComponent(order.id)}`}>Review this order</Link></Button>}<p className="text-xs text-muted-foreground">Reviews appear on the product page and the seller profile.</p></div> : null}
       </CardContent></Card> : null}
       <Link className="inline-flex text-sm font-medium text-electric-blue hover:underline" href="/dashboard/customer/product-orders">Back to product orders</Link>
     </div>

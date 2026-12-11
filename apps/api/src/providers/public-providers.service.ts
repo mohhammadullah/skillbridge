@@ -109,6 +109,9 @@ export class PublicProvidersService {
         take: 5,
         select: {
           id: true,
+          orderId: true,
+          bookingId: true,
+          productOrderId: true,
           rating: true,
           comment: true,
           createdAt: true,
@@ -130,7 +133,11 @@ export class PublicProvidersService {
       reviews: {
         averageRating: reviewAgg._avg.rating === null ? null : Math.round(reviewAgg._avg.rating * 10) / 10,
         count: reviewAgg._count._all,
-        recent: recentReviews,
+        recent: recentReviews.map((r) => ({
+          ...r,
+          sourceKind: r.orderId ? ("ORDER" as const) : r.bookingId ? ("BOOKING" as const) : ("PRODUCT_ORDER" as const),
+          verifiedTransaction: true,
+        })),
       },
     };
   }

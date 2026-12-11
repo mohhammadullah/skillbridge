@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
+import { VerifiedTransactionBadge } from "@/components/reviews/verified-transaction-badge";
 
 type Verification = {
   id: string;
@@ -66,7 +67,7 @@ type Profile = {
   appointmentServices: AppointmentServiceItem[];
   sellerProfile: { id: string; displayName: string; slug: string; description: string | null } | null;
   products: ProductItem[];
-  reviews: { averageRating: number | null; count: number; recent: Array<{ id: string; rating: number; comment: string | null; createdAt: string; reviewer: { id: string; name: string | null } }> };
+  reviews: { averageRating: number | null; count: number; recent: Array<{ id: string; rating: number; comment: string | null; createdAt: string; sourceKind?: "ORDER" | "BOOKING" | "PRODUCT_ORDER" | null; verifiedTransaction?: boolean | null; reviewer: { id: string; name: string | null } }> };
 };
 
 function money(minor: number, currency: string) {
@@ -261,7 +262,7 @@ export default function PublicProviderProfilePage() {
                   </div>
                   {data.reviews.recent.map((r) => (
                     <div key={r.id} className="rounded-xl border border-border p-4">
-                      <p className="text-sm font-medium text-navy">{r.reviewer.name ?? "Customer"} · {r.rating}/5</p>
+                      <p className="text-sm font-medium text-navy">{r.reviewer.name ?? "Customer"} · {r.rating}/5 <VerifiedTransactionBadge sourceKind={r.sourceKind} verifiedTransaction={r.verifiedTransaction} /></p>
                       <p className="text-xs text-muted-foreground">{new Date(r.createdAt).toLocaleString()}</p>
                       {r.comment ? <p className="mt-2 text-sm leading-6 text-muted-foreground">{r.comment}</p> : null}
                     </div>

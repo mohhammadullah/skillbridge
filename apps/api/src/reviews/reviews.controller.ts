@@ -43,6 +43,16 @@ export class ReviewsController {
     return this.reviewsService.listForProvider(providerId, page ? Number(page) : 1, limit ? Number(limit) : 20);
   }
 
+  @Get("product/:productId")
+  @ApiOperation({ summary: "List published reviews for product orders containing this product" })
+  public async listForProduct(
+    @Param("productId", new ParseUUIDPipe()) productId: string,
+    @Query("page") page?: string,
+    @Query("limit") limit?: string,
+  ) {
+    return this.reviewsService.listForProduct(productId, page ? Number(page) : 1, limit ? Number(limit) : 20);
+  }
+
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Get("me")

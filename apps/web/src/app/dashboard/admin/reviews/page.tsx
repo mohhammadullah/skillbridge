@@ -4,8 +4,9 @@ import { useEffect, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { VerifiedTransactionBadge, reviewSourceLabel, type ReviewSourceKind } from "@/components/reviews/verified-transaction-badge";
 
-type Review = { id: string; rating: number; comment: string | null; status: string; createdAt: string; reviewer: { name: string | null }; reviewee: { name: string | null }; order: { orderNumber: string } | null; bookingId: string | null };
+type Review = { id: string; rating: number; comment: string | null; status: string; createdAt: string; reviewer: { name: string | null }; reviewee: { name: string | null }; order: { orderNumber: string } | null; bookingId: string | null; productOrder: { orderNumber: string } | null; sourceKind?: ReviewSourceKind | null; verifiedTransaction?: boolean | null };
 
 function statusClass(status: string): string {
   if (status === "PUBLISHED") return "bg-emerald-50 text-emerald-700 border-emerald-100";
@@ -57,8 +58,9 @@ export default function AdminReviewsPage() {
                 <p className="font-semibold text-navy">{r.reviewer.name ?? "Reviewer"} → {r.reviewee.name ?? "Provider"}</p>
                 <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">{r.rating}/5</span>
                 <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${statusClass(r.status)}`}>{r.status}</span>
+                <VerifiedTransactionBadge sourceKind={r.sourceKind} verifiedTransaction={r.verifiedTransaction} />
               </div>
-              <p className="mt-1 text-xs text-muted-foreground">{r.order ? `Order ${r.order.orderNumber}` : "Service booking"} · {new Date(r.createdAt).toLocaleString()}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{reviewSourceLabel(r)} · {new Date(r.createdAt).toLocaleString()}</p>
               {r.comment ? <p className="mt-3 text-sm leading-6 text-muted-foreground whitespace-pre-line">{r.comment}</p> : <p className="mt-3 text-sm text-muted-foreground">No written comment.</p>}
             </div>
             <div className="flex shrink-0 gap-2">

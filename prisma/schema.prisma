@@ -887,6 +887,8 @@ model Review {
   order         Order?       @relation(fields: [orderId], references: [id], onDelete: Restrict)
   bookingId     String?
   booking       Booking?     @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  productOrderId String?
+  productOrder  ProductOrder? @relation(fields: [productOrderId], references: [id], onDelete: Restrict)
   reviewerId    String
   reviewer      User         @relation("ReviewsGiven", fields: [reviewerId], references: [id], onDelete: Restrict)
   revieweeId    String
@@ -901,9 +903,11 @@ model Review {
 
   @@unique([orderId, reviewerId])
   @@unique([bookingId, reviewerId])
+  @@unique([productOrderId, reviewerId])
   @@index([revieweeId, status, createdAt])
   @@index([reviewerId, createdAt])
   @@index([orderId])
+  @@index([productOrderId])
   @@map("reviews")
 }
 
@@ -1324,6 +1328,7 @@ model ProductOrder {
   payment Payment?
   ledgerEntries LedgerEntry[]
   sellerEarnings SellerEarning[]
+  reviews Review[]
 
   @@index([customerId, createdAt])
   @@index([sellerId, createdAt])
