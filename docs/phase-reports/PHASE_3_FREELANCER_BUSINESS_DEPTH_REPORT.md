@@ -177,3 +177,26 @@ Production Render API env now contains (names only): `STORAGE_PROVIDER=s3`, `S3_
 **Connectivity lifecycle executed with the production credentials** (temp script, synthetic key `acceptance-probe/prod-connectivity-<uuid>.png`, deleted after): signed PUT → `200`; anonymous public GET → `200` with byte-identical content; signed DELETE → `204`; post-delete public GET returned cached `200` for ~50s (edge propagation), then `400` (gone); bucket listing empty. No staging object/credential involved. Temp secret files/scripts removed locally.
 
 Net effect on the verdict: none blocking remains for merge. At release, merging this branch auto-deploys prod API+FE with storage already configured; no further env work is required (values take effect on that deploy). Production application code and database were not changed by this provisioning step.
+
+---
+
+## Production release (2026-12-11, approved)
+
+**Merge commit:** `b61a38270267811ca40ce6b9552466916cef275c` (parents: homepage release `92b7c8e` + Phase 3 tip `4f3e174`). Included Phase 3 commits, none squashed/omitted: `01289a4`, `816fe7a`, `70406f4`, `197bdd4`, `1faafb5`, `79092ad`, `ee7faf5`, `d09c167`, `4f3e174` (the `79092ad`/`ee7faf5` pair is the temporary staging-only admin-reset script, added and removed — net zero code). Pre-merge checks: `origin/main` unchanged at `92b7c8e`, merge-tree preview clean (0 conflicts), zero Prisma/schema files in the release diff (**no migration**), secret scan of the diff clean (`.env.example` contains empty placeholders only).
+
+**Deployments:** Vercel production deployment `dpl_EWFRo4VnFNKVn1UFDBoPzwpBUf9x` → **Ready**; Render production API deploy `dep-dcdp3b3bc2fs73bdtf3g` → **Deploy succeeded** (3m33s). Production URLs: https://skillbridge-eight-umber.vercel.app · https://skillbridge-p06d.onrender.com (`/health` ok, `/api/health/ready` 200 database up).
+
+**Storage smoke (production, through the real API):** saved prod env activated on deploy (`STORAGE_PROVIDER=s3`, separate free production bucket/key); uploaded a synthetic 68-byte PNG via `POST /api/uploads/images` with the synthetic demo-freelancer token → `201` with prod Supabase public URL; anonymous GET → `200`, bytes identical; object deleted (dashboard) → GET `404 NoSuchKey`. Only the tagged synthetic object was created/deleted; no existing images touched, no staging credentials used.
+
+**Phase 3 browser verification on production:**
+- Homepage redesign intact (plain hero, link list, sentence-case headings; screenshot + DOM markers); mobile 390px zero overflow.
+- Public provider profile renders for the demo freelancer (approved service listed, BDT pricing) with **no email/sensitive fields** in page or payload.
+- Provider availability page renders the new overrides + blocked-periods sections (demo account has no provider profile yet, so slots/edit-save flows were not exercised on prod — proven on staging + integration).
+- Appointment-services page loads with the new edit copy; demo account has no provider profile on prod, so no prod service was created/edited (edit flow proven on staging).
+- Seller home: demo account has no seller profile on prod (setup form shown); analytics widgets verified on staging incl. a settled Stripe-test purchase with real/test separation.
+- Local businesses: prod list shows the pre-existing verified audit fixture; it has no hours configured, so the hours section correctly does not render (rendering with data proven on staging). Inquiry loop proven on staging; not exercised against the prod fixture.
+- Cross-role: freelancer → admin local-businesses = Access denied; logged-out admin URL → login redirect.
+
+**Financial safety:** `provider-status` = `{"provider":"stripe","configured":true,"testMode":true,"platformFeeBps":200}` before and after release. No payments, refunds, payouts, or chargebacks were run; no financial policy changes. **Database safety:** no migration in the release, no schema change; production DB writes during verification were limited to normal auth sessions for the synthetic demo account — no user records modified, no data deleted.
+
+**Remaining limitations:** prod uploads use the free Supabase bucket (1 GB free tier; project may pause after inactivity — monitor/upgrade decision is operational, storage fails closed if unavailable rather than falling back); prod-specific service-edit/seller-widget/inquiry click-throughs listed above remain staging-evidenced only because the prod demo account lacks provider/seller profiles (creating them on prod was deliberately avoided).
