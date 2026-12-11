@@ -1,0 +1,246 @@
+{
+  "version": 1,
+  "targets": [
+    "apps/web/src/app/page.tsx",
+    "apps/web/src/components/site-header.tsx",
+    "apps/web/src/components/site-footer.tsx",
+    "apps/web/src/components/marketplace/service-card.tsx",
+    "apps/web/src/app/globals.css"
+  ],
+  "items": [
+    {
+      "kind": "file",
+      "value": "apps/web/src/app/page.tsx",
+      "file": "apps/web/src/app/page.tsx",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "/services",
+      "line": 107,
+      "file": "apps/web/src/app/page.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/dashboard",
+      "line": 111,
+      "file": "apps/web/src/app/page.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/register",
+      "line": 113,
+      "file": "apps/web/src/app/page.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/services",
+      "line": 119,
+      "file": "apps/web/src/app/page.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/products",
+      "line": 120,
+      "file": "apps/web/src/app/page.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/appointments",
+      "line": 121,
+      "file": "apps/web/src/app/page.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/local",
+      "line": 122,
+      "file": "apps/web/src/app/page.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/services",
+      "line": 185,
+      "file": "apps/web/src/app/page.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/services",
+      "line": 201,
+      "file": "apps/web/src/app/page.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/services",
+      "line": 219,
+      "file": "apps/web/src/app/page.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/projects",
+      "line": 229,
+      "file": "apps/web/src/app/page.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/local",
+      "line": 230,
+      "file": "apps/web/src/app/page.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/dashboard",
+      "line": 249,
+      "file": "apps/web/src/app/page.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/register",
+      "line": 249,
+      "file": "apps/web/src/app/page.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/services",
+      "line": 250,
+      "file": "apps/web/src/app/page.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/dashboard",
+      "line": 297,
+      "file": "apps/web/src/app/page.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/register",
+      "line": 297,
+      "file": "apps/web/src/app/page.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/services",
+      "line": 298,
+      "file": "apps/web/src/app/page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSubmit onSearch",
+      "line": 95,
+      "file": "apps/web/src/app/page.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setQ",
+      "line": 101,
+      "file": "apps/web/src/app/page.tsx"
+    },
+    {
+      "kind": "id",
+      "value": "home-search",
+      "line": 101,
+      "file": "apps/web/src/app/page.tsx"
+    },
+    {
+      "kind": "id",
+      "value": "categories",
+      "line": 178,
+      "file": "apps/web/src/app/page.tsx"
+    },
+    {
+      "kind": "id",
+      "value": "how-it-works",
+      "line": 268,
+      "file": "apps/web/src/app/page.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "apps/web/src/components/site-header.tsx",
+      "file": "apps/web/src/components/site-header.tsx",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "/",
+      "line": 28,
+      "file": "apps/web/src/components/site-header.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/dashboard",
+      "line": 47,
+      "file": "apps/web/src/components/site-header.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/login",
+      "line": 50,
+      "file": "apps/web/src/components/site-header.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/register",
+      "line": 51,
+      "file": "apps/web/src/components/site-header.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/dashboard",
+      "line": 74,
+      "file": "apps/web/src/components/site-header.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/login",
+      "line": 77,
+      "file": "apps/web/src/components/site-header.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/register",
+      "line": 78,
+      "file": "apps/web/src/components/site-header.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setOpen",
+      "line": 55,
+      "file": "apps/web/src/components/site-header.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setOpen",
+      "line": 65,
+      "file": "apps/web/src/components/site-header.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "apps/web/src/components/site-footer.tsx",
+      "file": "apps/web/src/components/site-footer.tsx",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "/terms",
+      "line": 48,
+      "file": "apps/web/src/components/site-footer.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/privacy",
+      "line": 49,
+      "file": "apps/web/src/components/site-footer.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "apps/web/src/components/marketplace/service-card.tsx",
+      "file": "apps/web/src/components/marketplace/service-card.tsx",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "apps/web/src/app/globals.css",
+      "file": "apps/web/src/app/globals.css",
+      "line": 1
+    }
+  ]
+}
