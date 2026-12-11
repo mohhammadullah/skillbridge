@@ -102,3 +102,48 @@ Accounts created on staging for this phase: `phase3-freelancer@skillbridge.test`
 8. Render staging Auto-Deploy was restored to On Commit; tracked branch remains `main` (Phase 3 code reached staging via specific-commit deploy + 6sal CLI prod deploy). For the production release, merge this branch FF to `main` per the usual staged procedure; the post-merge Vercel/Render prod deployments will pick `main` up normally. Staging API should then be re-pointed/redeployed to `main` tip if continued staging use is desired.
 
 **Stopped before production deployment, per instructions.**
+
+---
+
+## Final acceptance gate (2026-12-11, no merge / no production deployment)
+
+Re-audit of the branch as it stands (`feat/phase3-freelancer-business-depth`, origin HEAD `70406f4` + local acceptance commit `197bdd4` not pushed). Homepage release has since merged to `main` independently (`92b7c8e`); this branch was **not** merged or deployed to production by this gate.
+
+### Task 1 — S3 storage readiness: NOT production-tested (blocker)
+
+Code review of `apps/api/src/storage/storage.service.ts` found the SigV4 core correct (canonical request, sorted signed headers, payload hash, credential scope/key derivation all standard), and two concrete defects, both fixed in local commit `197bdd4` with unit tests (7/7 storage specs pass):
+
+1. **Path-style endpoints dropped the bucket**: with a custom `S3_ENDPOINT` (R2/MinIO-style host), the PUT URL was `endpoint/key` with no bucket segment → guaranteed failure against real path-style buckets. Fixed via exported `buildS3ObjectUrl` (virtual-hosted hosts keep bucket-in-host; others get `/<bucket>/<key>`), unit-tested both ways.
+2. **Network errors leaked raw fetch failures**: wrapped → opaque `BadGatewayException("Image storage upload failed")`; HTTP error responses still surface status only.
+
+Verified properties: credentials server-side only (no FE exposure; missing-var errors name variables, never values); magic-byte sniffing + 5 MB cap enforced before provider dispatch; keys are server-generated `<prefix><uuid>.<sniffed-ext>` (no client filename influence); no DB record is written by the upload endpoint (failed uploads leave nothing behind — the caller only stores the returned URL on success); **no silent local fallback** — unset/unknown provider or incomplete S3 config fails closed with 503; local provider documented as ephemeral on Render in `apps/api/.env.example` (staging-only).
+
+**Not exercised against any real bucket.** No staging/production bucket exists (staging Render env inspected: only `STORAGE_PROVIDER=local`, `UPLOAD_DIR`, `STORAGE_PUBLIC_BASE_URL`; zero `S3_*` vars; production likewise has no storage vars). A local MinIO lifecycle test was attempted but the Docker daemon was unavailable in this environment (CLI present, daemon down, startup timed out). Required production configuration (names only, values to be provisioned by the operator): `STORAGE_PROVIDER=s3`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, and as applicable `S3_ENDPOINT`, `S3_REGION`, `S3_KEY_PREFIX`, `S3_PUBLIC_BASE_URL` (must include the bucket for path-style providers; bucket/CDN must allow public read since stored URLs are public by design).
+
+### Task 2 — FREE-04 admin browser verification: NOT completed (blocker)
+
+No authorized staging admin session or credentials were available in this environment (browser probe: unauthenticated → login redirect; the bootstrap script refuses to create another admin because one already exists on staging). Steps **not** browser-verified, therefore not claimed: admin opens pending queue → approves synthetic business → public visibility → public hours/overrides render in browser → inquiry transitions in browser → SPAM terminal in browser. What *was* browser-verified this round: a logged-in freelancer opening `/dashboard/admin/local-businesses` receives **Access denied** (unauthorized-role denial), and logged-out admin URLs redirect to login. The full approve→public-hours→inquiry→SPAM-terminal loop remains proven by the integration suite (real HTTP + DB, admin token created in scratch schema) — see Task 3. Smallest unblock: provide the existing staging admin login (or an approved admin session), then click through the seven steps against the tagged `Phase3 Test Bakery` record (currently `PENDING_REVIEW` on staging, hours + override already set).
+
+### Task 3 — Regression & security (all re-executed this gate)
+
+- API typecheck ✓ · web typecheck ✓ · API lint: only pre-existing `auth.controller.ts` error (untouched file) · web lint: only pre-existing `site-header.test.tsx` error · API build ✓ · web build ✓.
+- Unit: **168/168** (incl. 2 new S3 URL-builder tests). Integration: **28/28 suites** on scratch schemas — includes Phase 1 `auth-refresh-race`, Phase 2 `phase2-workflows`, and Phase 3 `phase3-workflows` (upload authorization 401/403 + content rejection, public-profile safe-selects, analytics real/test separation with reversal math 24500−500=24000, FREE-04 id-scoped hours + permission 403s + SPAM-terminal 409).
+- Live staging spot-checks this gate: public profile for the synthetic freelancer resolved with **0 sensitive-field matches** (no email/passwordHash/adminNote/contactEmail in payload); provider availability page at **390px**: zero horizontal overflow, overrides/blocked sections rendered (screenshot), freelancer denied from admin businesses page.
+- No financial-policy or production-configuration changes made by this gate (read-only curl probes only; prod `provider-status` unchanged: stripe, testMode, 200 bps).
+
+### Task 4 — Git & deployment safety
+
+- Branch `feat/phase3-freelancer-business-depth`; origin HEAD `70406f4`; local HEAD `197bdd4` (acceptance fix, **not pushed** per gate restrictions) + this report commit (local).
+- Phase 3 commits: `01289a4`, `816fe7a`, `70406f4`, `197bdd4` (local). Merge-base with current `main` (`92b7c8e`, homepage release) is `60ca457`.
+- **Not a clean fast-forward anymore**: `main` advanced with the homepage release. Read-only `git merge-tree` preview of `main` × HEAD: **clean, zero conflicts** (zero overlapping files with the homepage branch) — a normal merge commit will be required.
+- Merging to `main` **will automatically trigger production deployments** (Render prod Auto-Deploy = On Commit; Vercel main project deploys Production on `main` pushes — both observed live during the homepage release). Staging Render likewise On Commit on tracked branch `main`.
+- Required for production (and only these): the S3 env vars listed in Task 1. No database migration. No other env/config changes.
+
+### Verdict: BLOCKED — STORAGE
+
+Blockers, in order:
+1. **Storage (BLOCKED — STORAGE):** no S3-compatible bucket is configured on staging or production, and the S3 provider has not passed an upload→retrieval→deletion lifecycle test against a real bucket. Smallest safe next action: provision a staging bucket, set the eight env names above on the **staging** API only, run the lifecycle check with a synthetic PNG, then set production values at deploy time.
+2. **Admin workflow (also blocking):** FREE-04 admin browser loop unverified for lack of staging admin access (integration-proven). Smallest safe next action: supply the existing staging admin login, approve `Phase3 Test Bakery`, and click through public hours + inquiry transitions + SPAM-terminal check.
+3. Non-blocking notes: merge will need a merge commit (clean preview); local commits `197bdd4` + this report need pushing when you approve; pre-existing lint errors on untouched files remain.
+
+Everything else in the gate passed with executed evidence. Stopping here — no merge, no production deployment, no pushes beyond what preceded this gate.
