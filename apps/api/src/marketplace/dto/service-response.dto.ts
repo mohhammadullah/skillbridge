@@ -15,6 +15,18 @@ export class ServiceImageResponseDto {
   public sortOrder!: number;
 }
 
+export class ServiceAreaResponseDto {
+  @ApiProperty() public id!: string;
+  @ApiPropertyOptional({ type: String, nullable: true }) public city!: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) public district!: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) public division!: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) public country!: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) public label!: string | null;
+  @ApiPropertyOptional({ type: Number, nullable: true }) public latitude!: number | null;
+  @ApiPropertyOptional({ type: Number, nullable: true }) public longitude!: number | null;
+  @ApiPropertyOptional({ type: Number, nullable: true }) public radiusKm!: number | null;
+}
+
 export class ServiceCategoryCountDto {
   @ApiProperty()
   public services!: number;
@@ -105,6 +117,9 @@ export class ServiceResponseDto {
 
   @ApiProperty({ type: () => [ServiceImageResponseDto] })
   public images!: ServiceImageResponseDto[];
+
+  @ApiProperty({ type: () => [ServiceAreaResponseDto] })
+  public areas!: ServiceAreaResponseDto[];
 }
 
 export class PaginationMetaDto {

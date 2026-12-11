@@ -21,6 +21,17 @@ export interface ServiceWithRelationsShape {
   category: { id: string; name: string; slug: string; description: string | null };
   owner: { id: string; name: string | null; role: UserRole };
   images: { id: string; url: string; altText: string | null; sortOrder: number }[];
+  areas?: {
+    id: string;
+    city: string | null;
+    district: string | null;
+    division: string | null;
+    country: string | null;
+    label: string | null;
+    latitude: number | null;
+    longitude: number | null;
+    radiusKm: number | null;
+  }[];
 }
 
 export function toServiceResponseDto(service: ServiceWithRelationsShape): ServiceResponseDto {
@@ -48,6 +59,17 @@ export function toServiceResponseDto(service: ServiceWithRelationsShape): Servic
       url: img.url,
       altText: img.altText,
       sortOrder: img.sortOrder,
+    })),
+    areas: (service.areas ?? []).map((a) => ({
+      id: a.id,
+      city: a.city,
+      district: a.district,
+      division: a.division,
+      country: a.country,
+      label: a.label,
+      latitude: a.latitude,
+      longitude: a.longitude,
+      radiusKm: a.radiusKm,
     })),
   };
 }
