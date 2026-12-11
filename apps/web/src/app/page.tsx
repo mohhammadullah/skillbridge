@@ -135,11 +135,9 @@ export default function HomePage(): React.JSX.Element {
       <section id="categories" className="container-page py-14 sm:py-18">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="max-w-2xl">
-            <p className="section-kicker">Categories</p>
             <h2 className="section-title">Explore by what you need</h2>
-            <p className="section-desc">Browse real marketplace categories and jump straight into relevant services.</p>
+            <p className="section-desc">Every category is a real group of listings. Pick one to see its services.</p>
           </div>
-          <Link href="/services" className="text-sm font-medium text-electric-blue hover:text-primary">View all services</Link>
         </div>
 
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -171,9 +169,8 @@ export default function HomePage(): React.JSX.Element {
         <div className="container-page py-14 sm:py-18">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div className="max-w-2xl">
-              <p className="section-kicker">Featured services</p>
               <h2 className="section-title">Real services from the marketplace</h2>
-              <p className="section-desc">Discover recently listed services from real providers. Explore details, pricing, and delivery before you take action.</p>
+              <p className="section-desc">Newest listings first, with starting price and delivery time on every card.</p>
             </div>
             <Button variant="outline" asChild className="w-fit"><Link href="/services">View all services</Link></Button>
           </div>
@@ -213,7 +210,6 @@ export default function HomePage(): React.JSX.Element {
       <section className="container-page py-14 sm:py-18">
         <div className="grid gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:items-start">
           <div>
-            <p className="section-kicker">Why SkillBridge</p>
             <h2 className="section-title">What you can do here</h2>
             <p className="section-desc">One account covers buying, selling, booking, and hiring. Each role gets its own dashboard for the work it does.</p>
             <div className="mt-6 flex flex-wrap gap-3">
@@ -236,9 +232,8 @@ export default function HomePage(): React.JSX.Element {
       <section id="how-it-works" className="border-y border-border bg-white">
         <div className="container-page py-14 sm:py-18">
           <div className="max-w-2xl">
-            <p className="section-kicker">How it works</p>
-            <h2 className="section-title">Simple, transparent, and practical</h2>
-            <p className="section-desc">A clear path from discovery to delivery.</p>
+            <h2 className="section-title">From search to done</h2>
+            <p className="section-desc">Three steps, all inside your SkillBridge account.</p>
           </div>
           <div className="mt-8 grid gap-4 md:grid-cols-3">
             {steps.map((s) => (
