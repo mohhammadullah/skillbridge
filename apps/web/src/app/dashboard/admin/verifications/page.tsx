@@ -8,6 +8,14 @@ import { Input } from "@/components/ui/input";
 
 type Row = { id: string; type: string; status: string; fullName: string; businessName: string | null; bio: string; experienceSummary: string; skills: string[]; serviceCategories: string[]; portfolioUrl: string | null; profileUrl: string | null; adminNote: string | null; rejectionReason: string | null; createdAt: string; applicant: { name: string | null; email: string; role: string } };
 
+const ALLOWED_TRANSITIONS: Record<string, string[]> = {
+  PENDING: ["UNDER_REVIEW", "NEEDS_INFORMATION", "APPROVED", "REJECTED"],
+  UNDER_REVIEW: ["NEEDS_INFORMATION", "APPROVED", "REJECTED"],
+  NEEDS_INFORMATION: ["UNDER_REVIEW", "APPROVED", "REJECTED"],
+  APPROVED: [],
+  REJECTED: [],
+};
+
 function statusClass(status: string): string {
   if (status === "APPROVED") return "bg-emerald-50 text-emerald-700 border-emerald-100";
   if (status === "REJECTED") return "bg-red-50 text-red-700 border-red-100";
@@ -87,10 +95,10 @@ export default function AdminVerificationsPage() {
             <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Reason (required for reject/needs info)</label><Input placeholder="Reason" value={reasons[a.id] ?? ""} onChange={(e) => setReasons((p) => ({ ...p, [a.id]: e.target.value }))} /></div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" disabled={busyKey===a.id+"UNDER_REVIEW"} onClick={() => void act(a.id, "UNDER_REVIEW")}>Under review</Button>
-            <Button size="sm" variant="outline" disabled={busyKey===a.id+"NEEDS_INFORMATION"} onClick={() => void act(a.id, "NEEDS_INFORMATION")}>Request info</Button>
-            <Button size="sm" disabled={busyKey===a.id+"APPROVED"} onClick={() => void act(a.id, "APPROVED")}>Approve</Button>
-            <Button size="sm" variant="outline" disabled={busyKey===a.id+"REJECTED"} onClick={() => void act(a.id, "REJECTED")}>Reject</Button>
+            <Button size="sm" variant="outline" disabled={busyKey===a.id+"UNDER_REVIEW" || !(ALLOWED_TRANSITIONS[a.status] ?? []).includes("UNDER_REVIEW")} onClick={() => void act(a.id, "UNDER_REVIEW")}>Under review</Button>
+            <Button size="sm" variant="outline" disabled={busyKey===a.id+"NEEDS_INFORMATION" || !(ALLOWED_TRANSITIONS[a.status] ?? []).includes("NEEDS_INFORMATION")} onClick={() => void act(a.id, "NEEDS_INFORMATION")}>Request info</Button>
+            <Button size="sm" disabled={busyKey===a.id+"APPROVED" || !(ALLOWED_TRANSITIONS[a.status] ?? []).includes("APPROVED")} onClick={() => void act(a.id, "APPROVED")}>Approve</Button>
+            <Button size="sm" variant="outline" disabled={busyKey===a.id+"REJECTED" || !(ALLOWED_TRANSITIONS[a.status] ?? []).includes("REJECTED")} onClick={() => void act(a.id, "REJECTED")}>Reject</Button>
           </div>
         </CardContent></Card>
       ))}{items.length===0 ? <Card><CardContent className="py-14 text-center"><p className="font-semibold text-navy">No applications found</p><p className="mt-2 text-sm text-muted-foreground">Verification applications will appear here.</p></CardContent></Card> : null}</div> : null}
