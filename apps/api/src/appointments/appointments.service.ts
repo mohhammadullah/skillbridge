@@ -3,8 +3,9 @@ import { AppointmentBookingStatus, AppointmentMode, AppointmentServiceStatus, No
 import type { User } from "@skillbridge/prisma";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { PrismaService } from "../prisma/prisma.service";
+import { evaluateCoverage, validateAreasInput, type AreaLike } from "../location/service-area.util";
 
-const serviceInclude = { providerProfile: { select: { id: true, userId: true, displayName: true, slug: true, timezone: true, bookingNoticeMins: true, maxAdvanceDays: true, bufferMin: true, acceptsOnline: true, acceptsInPerson: true, locationLabel: true, meetingInstructions: true, isActive: true } } } satisfies Prisma.AppointmentServiceInclude;
+const serviceInclude = { providerProfile: { select: { id: true, userId: true, displayName: true, slug: true, timezone: true, bookingNoticeMins: true, maxAdvanceDays: true, bufferMin: true, acceptsOnline: true, acceptsInPerson: true, locationLabel: true, meetingInstructions: true, isActive: true } }, areas: { orderBy: { createdAt: "asc" as const } } } satisfies Prisma.AppointmentServiceInclude;
 const bookingInclude = { service: { select: { id: true, title: true, durationMin: true, mode: true } }, providerProfile: { select: { id: true, displayName: true, timezone: true, userId: true } }, customer: { select: { id: true, name: true } }, providerUser: { select: { id: true, name: true } } } satisfies Prisma.AppointmentBookingInclude;
 
 function assertTimezone(tz: string) {
@@ -60,18 +61,30 @@ export class AppointmentsService {
     return this.prisma.appointmentProviderProfile.update({ where: { id: p.id }, data: { ...(dto.displayName ? { displayName: dto.displayName.trim() } : {}), ...(dto.description !== undefined ? { description: dto.description?.trim() || null } : {}), ...(dto.contactEmail !== undefined ? { contactEmail: dto.contactEmail?.trim() || null } : {}), ...(dto.phone !== undefined ? { phone: dto.phone?.trim() || null } : {}), ...(dto.timezone ? { timezone: dto.timezone } : {}), ...(dto.bookingNoticeMins !== undefined ? { bookingNoticeMins: dto.bookingNoticeMins } : {}), ...(dto.maxAdvanceDays !== undefined ? { maxAdvanceDays: dto.maxAdvanceDays } : {}), ...(dto.defaultDurationMin !== undefined ? { defaultDurationMin: dto.defaultDurationMin } : {}), ...(dto.bufferMin !== undefined ? { bufferMin: dto.bufferMin } : {}), ...(dto.cancellationPolicy !== undefined ? { cancellationPolicy: dto.cancellationPolicy?.trim() || null } : {}), ...(dto.acceptsOnline !== undefined ? { acceptsOnline: dto.acceptsOnline } : {}), ...(dto.acceptsInPerson !== undefined ? { acceptsInPerson: dto.acceptsInPerson } : {}), ...(dto.locationLabel !== undefined ? { locationLabel: dto.locationLabel?.trim() || null } : {}), ...(dto.meetingInstructions !== undefined ? { meetingInstructions: dto.meetingInstructions?.trim() || null } : {}) } });
   }
 
-  public async createService(user: Pick<User, "id">, dto: { title:string; description:string; category?:string; durationMin:number; priceMinor:number; currency?:string; imageUrl?:string; mode?: AppointmentMode; locationLabel?:string; preparationNotes?:string }) {
+  public async createService(user: Pick<User, "id">, dto: { title:string; description:string; category?:string; durationMin:number; priceMinor:number; currency?:string; imageUrl?:string; mode?: AppointmentMode; locationLabel?:string; preparationNotes?:string; areas?: AreaLike[] }) {
     const profile = await this.getMyProvider(user);
     if (!profile.isActive) throw new ForbiddenException("Provider profile is inactive");
+    const areasError = validateAreasInput(dto.areas);
+    if (areasError) throw new BadRequestException(areasError);
     const slug = await this.uniqueServiceSlug(dto.title);
-    return this.prisma.appointmentService.create({ data: { providerUserId: user.id, providerProfileId: profile.id, title: dto.title.trim(), slug, description: dto.description.trim(), category: dto.category?.trim() || null, durationMin: dto.durationMin, priceMinor: dto.priceMinor, currency: (dto.currency ?? "BDT").toUpperCase(), imageUrl: dto.imageUrl?.trim() || null, mode: dto.mode ?? AppointmentMode.ONLINE, locationLabel: dto.locationLabel?.trim() || null, preparationNotes: dto.preparationNotes?.trim() || null, status: AppointmentServiceStatus.DRAFT }, include: serviceInclude });
+    return this.prisma.appointmentService.create({ data: { providerUserId: user.id, providerProfileId: profile.id, title: dto.title.trim(), slug, description: dto.description.trim(), category: dto.category?.trim() || null, durationMin: dto.durationMin, priceMinor: dto.priceMinor, currency: (dto.currency ?? "BDT").toUpperCase(), imageUrl: dto.imageUrl?.trim() || null, mode: dto.mode ?? AppointmentMode.ONLINE, locationLabel: dto.locationLabel?.trim() || null, preparationNotes: dto.preparationNotes?.trim() || null, status: AppointmentServiceStatus.DRAFT, areas: dto.areas?.length ? { create: dto.areas.map((a) => ({ city: a.city?.trim() || null, district: a.district?.trim() || null, division: a.division?.trim() || null, country: a.country?.trim() || null, label: a.label?.trim() || null, latitude: a.latitude ?? null, longitude: a.longitude ?? null, radiusKm: a.radiusKm ?? null })) } : undefined }, include: serviceInclude });
   }
 
-  public async updateService(user: Pick<User, "id">, id: string, dto: Partial<{ title:string; description:string; category?:string; durationMin:number; priceMinor:number; currency:string; imageUrl?:string; mode: AppointmentMode; locationLabel?:string; preparationNotes?:string }>) {
+  public async updateService(user: Pick<User, "id">, id: string, dto: Partial<{ title:string; description:string; category?:string; durationMin:number; priceMinor:number; currency:string; imageUrl?:string; mode: AppointmentMode; locationLabel?:string; preparationNotes?:string; areas?: AreaLike[] }>) {
     const profile = await this.getMyProvider(user);
     const svc = await this.prisma.appointmentService.findUnique({ where: { id } });
     if (!svc || svc.providerProfileId !== profile.id) throw new NotFoundException("Appointment service not found");
-    return this.prisma.appointmentService.update({ where: { id }, data: { ...(dto.title ? { title: dto.title.trim() } : {}), ...(dto.description ? { description: dto.description.trim() } : {}), ...(dto.category !== undefined ? { category: dto.category?.trim() || null } : {}), ...(dto.durationMin !== undefined ? { durationMin: dto.durationMin } : {}), ...(dto.priceMinor !== undefined ? { priceMinor: dto.priceMinor } : {}), ...(dto.currency ? { currency: dto.currency.toUpperCase() } : {}), ...(dto.imageUrl !== undefined ? { imageUrl: dto.imageUrl?.trim() || null } : {}), ...(dto.mode ? { mode: dto.mode } : {}), ...(dto.locationLabel !== undefined ? { locationLabel: dto.locationLabel?.trim() || null } : {}), ...(dto.preparationNotes !== undefined ? { preparationNotes: dto.preparationNotes?.trim() || null } : {}) }, include: serviceInclude });
+    const areasError = validateAreasInput(dto.areas);
+    if (areasError) throw new BadRequestException(areasError);
+    return this.prisma.$transaction(async (tx) => {
+      if (dto.areas !== undefined) {
+        await tx.serviceArea.deleteMany({ where: { appointmentServiceId: id } });
+        if (dto.areas.length) {
+          await tx.serviceArea.createMany({ data: dto.areas.map((a) => ({ appointmentServiceId: id, city: a.city?.trim() || null, district: a.district?.trim() || null, division: a.division?.trim() || null, country: a.country?.trim() || null, label: a.label?.trim() || null, latitude: a.latitude ?? null, longitude: a.longitude ?? null, radiusKm: a.radiusKm ?? null })) });
+        }
+      }
+      return tx.appointmentService.update({ where: { id }, data: { ...(dto.title ? { title: dto.title.trim() } : {}), ...(dto.description ? { description: dto.description.trim() } : {}), ...(dto.category !== undefined ? { category: dto.category?.trim() || null } : {}), ...(dto.durationMin !== undefined ? { durationMin: dto.durationMin } : {}), ...(dto.priceMinor !== undefined ? { priceMinor: dto.priceMinor } : {}), ...(dto.currency ? { currency: dto.currency.toUpperCase() } : {}), ...(dto.imageUrl !== undefined ? { imageUrl: dto.imageUrl?.trim() || null } : {}), ...(dto.mode ? { mode: dto.mode } : {}), ...(dto.locationLabel !== undefined ? { locationLabel: dto.locationLabel?.trim() || null } : {}), ...(dto.preparationNotes !== undefined ? { preparationNotes: dto.preparationNotes?.trim() || null } : {}) }, include: serviceInclude });
+    });
   }
 
   public async setServiceStatus(user: Pick<User, "id">, id: string, status: AppointmentServiceStatus) {
@@ -86,9 +99,13 @@ export class AppointmentsService {
     return this.prisma.appointmentService.findMany({ where: { providerProfileId: profile.id }, include: serviceInclude, orderBy: { createdAt: "desc" } });
   }
 
-  public async listPublic(q: { q?: string; category?: string; page?: number; limit?: number }) {
+  public async listPublic(q: { q?: string; category?: string; mode?: AppointmentMode; city?: string; district?: string; page?: number; limit?: number }) {
     const page = Math.max(1, q.page ?? 1); const limit = Math.min(50, Math.max(1, q.limit ?? 20));
-    const where: Prisma.AppointmentServiceWhereInput = { status: AppointmentServiceStatus.ACTIVE, providerProfile: { isActive: true }, ...(q.q ? { OR: [{ title: { contains: q.q, mode: "insensitive" } }, { description: { contains: q.q, mode: "insensitive" } }] } : {}), ...(q.category ? { category: { equals: q.category, mode: "insensitive" } } : {}) };
+    const where: Prisma.AppointmentServiceWhereInput = { status: AppointmentServiceStatus.ACTIVE, providerProfile: { isActive: true }, ...(q.q ? { OR: [{ title: { contains: q.q, mode: "insensitive" } }, { description: { contains: q.q, mode: "insensitive" } }] } : {}), ...(q.category ? { category: { equals: q.category, mode: "insensitive" } } : {}), ...(q.mode ? { mode: q.mode } : {}) };
+    const andGroups: Prisma.AppointmentServiceWhereInput[] = [];
+    if (q.city) andGroups.push({ OR: [{ locationLabel: { contains: q.city, mode: "insensitive" } }, { areas: { some: { city: { contains: q.city, mode: "insensitive" } } } }, { providerProfile: { locationLabel: { contains: q.city, mode: "insensitive" } } }] });
+    if (q.district) andGroups.push({ areas: { some: { district: { equals: q.district, mode: "insensitive" } } } });
+    if (andGroups.length) where.AND = andGroups;
     const [items, total] = await Promise.all([this.prisma.appointmentService.findMany({ where, include: serviceInclude, orderBy: { createdAt: "desc" }, skip: (page - 1) * limit, take: limit }), this.prisma.appointmentService.count({ where })]);
     return { items, total, page, limit };
   }
@@ -214,7 +231,7 @@ export class AppointmentsService {
     return { serviceId, date: dateStr, timezone: tz, slots: uniqueSlots };
   }
 
-  public async book(user: Pick<User, "id">, dto: { serviceId:string; startAt:string; mode?: AppointmentMode; customerNotes?:string; idempotencyKey?:string }) {
+  public async book(user: Pick<User, "id">, dto: { serviceId:string; startAt:string; mode?: AppointmentMode; customerNotes?:string; customerCity?:string; customerDistrict?:string; customerLatitude?:number; customerLongitude?:number; idempotencyKey?:string }) {
     const startAt = new Date(dto.startAt);
     if (Number.isNaN(startAt.getTime())) throw new BadRequestException("Invalid startAt");
     if (startAt.getTime() < Date.now()) throw new BadRequestException("Cannot book in the past");
@@ -226,6 +243,17 @@ export class AppointmentsService {
     if (svc.mode !== AppointmentMode.BOTH && mode !== svc.mode) throw new BadRequestException("Selected mode is not offered");
     if (mode === AppointmentMode.ONLINE && !svc.providerProfile.acceptsOnline) throw new BadRequestException("Online appointments not available");
     if (mode === AppointmentMode.IN_PERSON && !svc.providerProfile.acceptsInPerson) throw new BadRequestException("In-person appointments not available");
+    // LOC-01: in-person bookings must land inside the provider's coverage areas.
+    if (mode === AppointmentMode.IN_PERSON) {
+      if ((dto.customerLatitude != null) !== (dto.customerLongitude != null)) throw new BadRequestException("customerLatitude and customerLongitude must be provided together");
+      const verdict = evaluateCoverage({
+        areas: svc.areas ?? [],
+        legacyCity: svc.locationLabel ?? svc.providerProfile.locationLabel,
+        customer: { city: dto.customerCity, district: dto.customerDistrict, latitude: dto.customerLatitude, longitude: dto.customerLongitude },
+      });
+      if (verdict === "needs-location") throw new BadRequestException("Customer location (city or district) is required for in-person appointments");
+      if (verdict === "outside") throw new BadRequestException("Outside the service area for this in-person appointment");
+    }
 
     const endAt = new Date(startAt.getTime() + svc.durationMin * 60000);
     // availability revalidation
@@ -249,7 +277,10 @@ export class AppointmentsService {
             locationSnapshot: mode === AppointmentMode.IN_PERSON ? (svc.locationLabel ?? svc.providerProfile.locationLabel) : null,
             meetingInstructionsSnapshot: mode === AppointmentMode.ONLINE ? (svc.preparationNotes ?? svc.providerProfile.meetingInstructions) : svc.preparationNotes,
             priceMinorSnapshot: svc.priceMinor, currencySnapshot: svc.currency, durationMinSnapshot: svc.durationMin,
-            customerNotes: dto.customerNotes?.trim() || null, status: AppointmentBookingStatus.PENDING,
+            customerNotes: dto.customerNotes?.trim() || null,
+            customerCity: dto.customerCity?.trim() || null,
+            customerDistrict: dto.customerDistrict?.trim() || null,
+            status: AppointmentBookingStatus.PENDING,
           }, include: bookingInclude,
         });
         await tx.notification.create({ data: { recipientId: svc.providerUserId, actorId: user.id, type: NotificationType.APPOINTMENT_BOOKED, title: "New appointment request", body: `New appointment request for ${svc.title}.`, resourceType: "APPOINTMENT_BOOKING", resourceId: created.id } });

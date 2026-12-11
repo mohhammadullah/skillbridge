@@ -16,11 +16,13 @@ import type { CreateServiceDto } from "./dto/create-service.dto";
 import type { ListServicesQueryDto } from "./dto/list-services-query.dto";
 import { ServiceSort } from "./dto/list-services-query.dto";
 import type { UpdateServiceDto } from "./dto/update-service.dto";
+import { validateAreasInput, hasAnyAreaInput } from "../location/service-area.util";
 
 const serviceInclude = {
   category: true,
   owner: { select: { id: true, name: true, role: true } },
   images: { orderBy: [{ sortOrder: "asc" as const }, { createdAt: "asc" as const }] },
+  areas: { orderBy: [{ createdAt: "asc" as const }] },
 } satisfies Prisma.ServiceInclude;
 
 type ServiceWithRelations = Prisma.ServiceGetPayload<{ include: typeof serviceInclude }>;
@@ -91,8 +93,39 @@ export class MarketplaceService {
   }
 
   public async listPublicServices(query: ListServicesQueryDto): Promise<PaginatedResult<ServiceWithRelations>> {
-    const where = this.buildPublicWhere(query);
+    const where = await this.buildPublicWhereWithGeo(query);
     return this.listWhere(where, query);
+  }
+
+  private async buildPublicWhereWithGeo(query: ListServicesQueryDto): Promise<Prisma.ServiceWhereInput> {
+    const where = this.buildPublicWhere(query);
+    const hasLat = query.lat !== undefined && query.lat !== null;
+    const hasLng = query.lng !== undefined && query.lng !== null;
+    if (hasLat !== hasLng) throw new BadRequestException("lat and lng must be provided together");
+    if (hasLat && hasLng) {
+      const radiusKm = Math.min(100, Math.max(1, query.radiusKm ?? 25));
+      const ids = await this.resolveAreaRadiusIds(query.lat as number, query.lng as number, radiusKm);
+      where.id = { in: ids.length ? ids : ["__none__"] };
+    }
+    return where;
+  }
+
+  private async resolveAreaRadiusIds(lat: number, lng: number, radiusKm: number): Promise<string[]> {
+    const latDelta = radiusKm / 111;
+    const lngDelta = radiusKm / (111 * Math.max(Math.cos((lat * Math.PI) / 180), 0.2));
+    const rows = await this.prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+      SELECT DISTINCT s.id FROM "services" s
+      JOIN "service_areas" a ON a."serviceId" = s.id
+      WHERE s."status" = 'APPROVED' AND s."isActive" = true
+        AND a."latitude" IS NOT NULL AND a."longitude" IS NOT NULL
+        AND a."latitude" BETWEEN ${lat - latDelta} AND ${lat + latDelta}
+        AND a."longitude" BETWEEN ${lng - lngDelta} AND ${lng + lngDelta}
+        AND (6371 * acos(least(1, greatest(-1,
+          sin(radians(${lat})) * sin(radians(a."latitude"))
+          + cos(radians(${lat})) * cos(radians(a."latitude")) * cos(radians(${lng} - a."longitude"))
+        )))) <= ${radiusKm}
+    `);
+    return rows.map((r) => r.id);
   }
 
   public async listPublicServicesByCategorySlug(categorySlug: string, query: ListServicesQueryDto): Promise<PaginatedResult<ServiceWithRelations> & { category: { id: string; name: string; slug: string; description: string | null } }> {
@@ -100,7 +133,8 @@ export class MarketplaceService {
     if (!category) {
       throw new NotFoundException("Category not found");
     }
-    const where = { ...this.buildPublicWhere(query), categoryId: category.id };
+    const geoWhere = await this.buildPublicWhereWithGeo(query);
+    const where = { ...geoWhere, categoryId: category.id };
     const result = await this.listWhere(where, query);
     return { ...result, category };
   }
@@ -127,7 +161,9 @@ export class MarketplaceService {
     }
 
     await this.ensureCategoryExists(dto.categoryId);
-    this.validatePhysicalLocation(dto.type, dto.deliveryMode, dto.locationCity, dto.locationCountry, dto.locationNotes);
+    const areasError = validateAreasInput(dto.areas);
+    if (areasError) throw new BadRequestException(areasError);
+    this.validatePhysicalLocation(dto.type, dto.deliveryMode, dto.locationCity, dto.locationCountry, dto.locationNotes, hasAnyAreaInput(dto.areas));
 
     const slug = await this.generateUniqueSlug(dto.title);
 
@@ -158,6 +194,20 @@ export class MarketplaceService {
                 })),
               }
             : undefined,
+          areas: dto.areas?.length
+            ? {
+                create: dto.areas.map((a) => ({
+                  city: this.nullable(a.city),
+                  district: this.nullable(a.district),
+                  division: this.nullable(a.division),
+                  country: this.nullable(a.country),
+                  label: this.nullable(a.label),
+                  latitude: a.latitude ?? null,
+                  longitude: a.longitude ?? null,
+                  radiusKm: a.radiusKm ?? null,
+                })),
+              }
+            : undefined,
         },
         include: serviceInclude,
       });
@@ -178,7 +228,10 @@ export class MarketplaceService {
     const nextCity = dto.locationCity !== undefined ? dto.locationCity : existing.locationCity;
     const nextCountry = dto.locationCountry !== undefined ? dto.locationCountry : existing.locationCountry;
     const nextNotes = dto.locationNotes !== undefined ? dto.locationNotes : existing.locationNotes;
-    this.validatePhysicalLocation(nextType, nextDeliveryMode, nextCity, nextCountry, nextNotes);
+    const areasError = validateAreasInput(dto.areas);
+    if (areasError) throw new BadRequestException(areasError);
+    const nextAreas = dto.areas !== undefined ? dto.areas : existing.areas;
+    this.validatePhysicalLocation(nextType, nextDeliveryMode, nextCity, nextCountry, nextNotes, hasAnyAreaInput(nextAreas));
 
     const nextTitle = dto.title?.trim();
     const slug = nextTitle && nextTitle !== existing.title ? await this.generateUniqueSlug(nextTitle, existing.id) : undefined;
@@ -187,6 +240,9 @@ export class MarketplaceService {
       return await this.prisma.$transaction(async (tx) => {
         if (dto.images) {
           await tx.serviceImage.deleteMany({ where: { serviceId: existing.id } });
+        }
+        if (dto.areas !== undefined) {
+          await tx.serviceArea.deleteMany({ where: { serviceId: existing.id } });
         }
 
         return tx.service.update({
@@ -211,6 +267,22 @@ export class MarketplaceService {
                       url: img.url.trim(),
                       altText: this.nullable(img.altText),
                       sortOrder: img.sortOrder ?? index,
+                    })),
+                  },
+                }
+              : {}),
+            ...(dto.areas !== undefined && dto.areas.length
+              ? {
+                  areas: {
+                    create: dto.areas.map((a) => ({
+                      city: this.nullable(a.city),
+                      district: this.nullable(a.district),
+                      division: this.nullable(a.division),
+                      country: this.nullable(a.country),
+                      label: this.nullable(a.label),
+                      latitude: a.latitude ?? null,
+                      longitude: a.longitude ?? null,
+                      radiusKm: a.radiusKm ?? null,
                     })),
                   },
                 }
@@ -334,7 +406,23 @@ export class MarketplaceService {
       where.deliveryMode = query.deliveryMode;
     }
     if (query.city) {
-      where.locationCity = { contains: query.city, mode: "insensitive" };
+      const cityCondition: Prisma.ServiceWhereInput = {
+        OR: [
+          { locationCity: { contains: query.city, mode: "insensitive" } },
+          { areas: { some: { city: { contains: query.city, mode: "insensitive" } } } },
+        ],
+      };
+      if (where.OR) {
+        where.AND = [...((where.AND as Prisma.ServiceWhereInput[]) ?? []), cityCondition];
+      } else {
+        Object.assign(where, cityCondition);
+      }
+    }
+    if (query.district) {
+      const districtCondition: Prisma.ServiceWhereInput = {
+        areas: { some: { district: { equals: query.district, mode: "insensitive" } } },
+      };
+      where.AND = [...((where.AND as Prisma.ServiceWhereInput[]) ?? []), districtCondition];
     }
     if (query.minPrice !== undefined || query.maxPrice !== undefined) {
       const price: Prisma.IntFilter = {};
@@ -396,8 +484,9 @@ export class MarketplaceService {
     city: string | null | undefined,
     country: string | null | undefined,
     notes: string | null | undefined,
+    hasAreas = false,
   ): void {
-    const hasLocation = Boolean(this.nullable(city) || this.nullable(country) || this.nullable(notes));
+    const hasLocation = Boolean(this.nullable(city) || this.nullable(country) || this.nullable(notes) || hasAreas);
 
     if (type === "PHYSICAL" && !hasLocation) {
       throw new BadRequestException("Physical services must include location information");

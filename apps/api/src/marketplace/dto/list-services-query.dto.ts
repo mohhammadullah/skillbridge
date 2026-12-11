@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform, Type } from "class-transformer";
-import { IsEnum, IsInt, IsOptional, IsString, Max, MaxLength, Min } from "class-validator";
+import { IsEnum, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from "class-validator";
 import { DeliveryMode, ServiceType } from "@skillbridge/prisma";
 
 export enum ServiceSort {
@@ -40,6 +40,37 @@ export class ListServicesQueryDto {
   @MaxLength(120)
   @Transform(({ value }: { value: unknown }) => (typeof value === "string" ? value.trim() : value))
   public city?: string;
+
+  @ApiPropertyOptional({ example: "Mirpur" })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  @Transform(({ value }: { value: unknown }) => (typeof value === "string" ? value.trim() : value))
+  public district?: string;
+
+  @ApiPropertyOptional({ example: 23.8103, description: "Search center latitude (pair with lng)" })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  public lat?: number;
+
+  @ApiPropertyOptional({ example: 90.4125, description: "Search center longitude (pair with lat)" })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  public lng?: number;
+
+  @ApiPropertyOptional({ example: 25, description: "Search radius in km (requires lat+lng, clamped 1-100)" })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  @Max(100)
+  public radiusKm?: number;
 
   @ApiPropertyOptional({ example: 0 })
   @IsOptional()

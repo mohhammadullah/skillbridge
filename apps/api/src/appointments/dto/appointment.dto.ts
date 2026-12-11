@@ -1,6 +1,8 @@
 import { Type } from "class-transformer";
-import { IsBoolean, IsDateString, IsEmail, IsEnum, IsInt, IsOptional, IsString, IsUUID, IsUrl, Max, MaxLength, Min, MinLength, Matches } from "class-validator";
+import { IsArray, ArrayMaxSize, IsBoolean, IsDateString, IsEmail, IsEnum, IsInt, IsNumber, IsOptional, IsString, IsUUID, IsUrl, Max, MaxLength, Min, MinLength, Matches, ValidateNested } from "class-validator";
 import { AppointmentMode } from "@skillbridge/prisma";
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { ServiceAreaInputDto } from "../../marketplace/dto/service-area.dto";
 
 export class RegisterAppointmentProviderDto {
   @IsString() @MinLength(2) @MaxLength(120) public displayName!: string;
@@ -30,6 +32,7 @@ export class CreateAppointmentServiceDto {
   @IsOptional() @IsEnum(AppointmentMode) public mode?: AppointmentMode;
   @IsOptional() @IsString() @MaxLength(300) public locationLabel?: string;
   @IsOptional() @IsString() @MaxLength(2000) public preparationNotes?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(20) @ValidateNested({ each: true }) @Type(() => ServiceAreaInputDto) public areas?: ServiceAreaInputDto[];
 }
 
 export class UpdateAppointmentServiceDto {
@@ -43,6 +46,7 @@ export class UpdateAppointmentServiceDto {
   @IsOptional() @IsEnum(AppointmentMode) public mode?: AppointmentMode;
   @IsOptional() @IsString() @MaxLength(300) public locationLabel?: string;
   @IsOptional() @IsString() @MaxLength(2000) public preparationNotes?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(20) @ValidateNested({ each: true }) @Type(() => ServiceAreaInputDto) public areas?: ServiceAreaInputDto[];
 }
 
 export class UpsertAvailabilityRuleDto {
@@ -71,6 +75,10 @@ export class BookAppointmentDto {
   @IsDateString() public startAt!: string;
   @IsOptional() @IsEnum(AppointmentMode) public mode?: AppointmentMode;
   @IsOptional() @IsString() @MaxLength(2000) public customerNotes?: string;
+  @IsOptional() @IsString() @MaxLength(120) public customerCity?: string;
+  @IsOptional() @IsString() @MaxLength(120) public customerDistrict?: string;
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(-90) @Max(90) public customerLatitude?: number;
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(-180) @Max(180) public customerLongitude?: number;
   @IsOptional() @IsString() @MaxLength(120) public idempotencyKey?: string;
 }
 

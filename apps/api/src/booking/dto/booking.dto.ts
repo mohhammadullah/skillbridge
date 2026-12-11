@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Type } from "class-transformer";
-import { IsEnum, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from "class-validator";
+import { IsEnum, IsInt, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from "class-validator";
 import { BookingStatus } from "@skillbridge/prisma";
 
 export class CreateBookingDto {
@@ -29,6 +29,34 @@ export class CreateBookingDto {
   @IsString()
   @MaxLength(2000)
   public customerNotes?: string;
+
+  @ApiPropertyOptional({ example: "Dhaka", description: "Customer city (required for on-site services with coverage areas)" })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  public customerCity?: string;
+
+  @ApiPropertyOptional({ example: "Mirpur" })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  public customerDistrict?: string;
+
+  @ApiPropertyOptional({ example: 23.8103, description: "Customer latitude for radius matching (matched only, not stored)" })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  public customerLatitude?: number;
+
+  @ApiPropertyOptional({ example: 90.4125 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  public customerLongitude?: number;
 }
 
 export class ListBookingsQueryDto {

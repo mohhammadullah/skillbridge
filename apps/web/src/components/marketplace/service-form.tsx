@@ -2,10 +2,10 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useRef, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useFieldArray, useForm } from "react-hook-form";
 import { ApiClientError } from "@/lib/api/client";
 import { listCategories } from "@/lib/marketplace/client";
-import { parseImageUrls, serviceFormSchema, type ServiceFormValues } from "@/lib/marketplace/schemas";
+import { parseImageUrls, parseServiceAreas, serviceFormSchema, type ServiceFormValues } from "@/lib/marketplace/schemas";
 import type { Service, ServiceCategory, ServicePayload } from "@/lib/marketplace/types";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,7 @@ export function ServiceForm({ initial, submitLabel, onSubmit }: Props): React.JS
     register,
     handleSubmit,
     watch,
+    control,
     setValue,
     getValues,
     formState: { errors, isSubmitting },
@@ -47,8 +48,20 @@ export function ServiceForm({ initial, submitLabel, onSubmit }: Props): React.JS
       locationCountry: initial?.locationCountry ?? "",
       locationNotes: initial?.locationNotes ?? "",
       imageUrls: initial?.images.map((i) => i.url).join("\n") ?? "",
+      areas: initial?.areas?.map((a) => ({
+        city: a.city ?? "",
+        district: a.district ?? "",
+        division: a.division ?? "",
+        country: a.country ?? "",
+        label: a.label ?? "",
+        latitude: a.latitude != null ? String(a.latitude) : "",
+        longitude: a.longitude != null ? String(a.longitude) : "",
+        radiusKm: a.radiusKm != null ? String(a.radiusKm) : "",
+      })) ?? [],
     },
   });
+
+  const { fields: areaFields, append: appendArea, remove: removeArea } = useFieldArray({ control, name: "areas" });
 
   const type = watch("type");
   const deliveryMode = watch("deliveryMode");
@@ -98,6 +111,7 @@ export function ServiceForm({ initial, submitLabel, onSubmit }: Props): React.JS
         locationCountry: values.locationCountry?.trim() || undefined,
         locationNotes: values.locationNotes?.trim() || undefined,
         images,
+        areas: parseServiceAreas(values.areas),
       });
     } catch (e: unknown) {
       setRootError(e instanceof ApiClientError ? e.message : "Something went wrong. Please try again.");
@@ -187,6 +201,32 @@ export function ServiceForm({ initial, submitLabel, onSubmit }: Props): React.JS
         <div className="space-y-2 sm:col-span-2">
           <Label htmlFor="locationNotes">Location notes</Label>
           <Input id="locationNotes" placeholder="Service area, on-site availability, etc." {...register("locationNotes")} />
+        </div>
+        <div className="space-y-3 sm:col-span-2">
+          <div>
+            <p className="text-navy text-sm font-semibold">Service coverage areas</p>
+            <p className="text-muted-foreground mt-1 text-xs">Structured areas used for location search and on-site booking checks. Add a city/district, or coordinates with an optional radius (km). Leave empty to rely on the city above.</p>
+          </div>
+          {areaFields.map((field, index) => (
+            <div key={field.id} className="space-y-3 rounded-xl border border-border bg-slate-50 p-4">
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-medium text-navy">Area {index + 1}</p>
+                <Button type="button" variant="outline" size="sm" onClick={() => removeArea(index)}>Remove area</Button>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-2"><Label htmlFor={`area-${index}-city`}>City</Label><Input id={`area-${index}-city`} placeholder="e.g. Dhaka" {...register(`areas.${index}.city`)} />{errors.areas?.[index]?.city ? <p className="text-sm text-red-600">{errors.areas[index]?.city?.message}</p> : null}</div>
+                <div className="space-y-2"><Label htmlFor={`area-${index}-district`}>District</Label><Input id={`area-${index}-district`} placeholder="e.g. Mirpur" {...register(`areas.${index}.district`)} />{errors.areas?.[index]?.district ? <p className="text-sm text-red-600">{errors.areas[index]?.district?.message}</p> : null}</div>
+                <div className="space-y-2"><Label htmlFor={`area-${index}-division`}>Division</Label><Input id={`area-${index}-division`} placeholder="e.g. Dhaka Division" {...register(`areas.${index}.division`)} /></div>
+                <div className="space-y-2"><Label htmlFor={`area-${index}-country`}>Country</Label><Input id={`area-${index}-country`} placeholder="e.g. Bangladesh" {...register(`areas.${index}.country`)} /></div>
+                <div className="space-y-2 sm:col-span-2"><Label htmlFor={`area-${index}-label`}>Label</Label><Input id={`area-${index}-label`} placeholder="e.g. Dhaka metro area" {...register(`areas.${index}.label`)} />{errors.areas?.[index]?.label ? <p className="text-sm text-red-600">{errors.areas[index]?.label?.message}</p> : null}</div>
+                <div className="space-y-2"><Label htmlFor={`area-${index}-lat`}>Latitude (optional)</Label><Input id={`area-${index}-lat`} inputMode="decimal" placeholder="e.g. 23.8103" {...register(`areas.${index}.latitude`)} />{errors.areas?.[index]?.latitude ? <p className="text-sm text-red-600">{errors.areas[index]?.latitude?.message}</p> : null}</div>
+                <div className="space-y-2"><Label htmlFor={`area-${index}-lng`}>Longitude (optional)</Label><Input id={`area-${index}-lng`} inputMode="decimal" placeholder="e.g. 90.4125" {...register(`areas.${index}.longitude`)} />{errors.areas?.[index]?.longitude ? <p className="text-sm text-red-600">{errors.areas[index]?.longitude?.message}</p> : null}</div>
+                <div className="space-y-2"><Label htmlFor={`area-${index}-radius`}>Radius km (optional)</Label><Input id={`area-${index}-radius`} inputMode="decimal" placeholder="e.g. 25" {...register(`areas.${index}.radiusKm`)} />{errors.areas?.[index]?.radiusKm ? <p className="text-sm text-red-600">{errors.areas[index]?.radiusKm?.message}</p> : null}</div>
+              </div>
+            </div>
+          ))}
+          {errors.areas?.message ? <p className="text-sm text-red-600">{errors.areas.message}</p> : null}
+          <Button type="button" variant="outline" disabled={areaFields.length >= 20} onClick={() => appendArea({ city: "", district: "", division: "", country: "", label: "", latitude: "", longitude: "", radiusKm: "" })}>Add service area</Button>
         </div>
       </CardContent></Card>
 

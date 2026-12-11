@@ -16,6 +16,8 @@ import {
 } from "class-validator";
 import { DeliveryMode, ServiceType } from "@skillbridge/prisma";
 import { ServiceImageInputDto } from "./service-image.dto";
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { ServiceAreaInputDto } from "./service-area.dto";
 
 export class CreateServiceDto {
   @ApiProperty({ example: "Professional WordPress website for small businesses" })
@@ -94,4 +96,12 @@ export class CreateServiceDto {
   @ValidateNested({ each: true })
   @Type(() => ServiceImageInputDto)
   public images?: ServiceImageInputDto[];
+
+  @ApiPropertyOptional({ type: [ServiceAreaInputDto], description: "Structured coverage areas for on-site/physical services. Replaces legacy location text when matching bookings." })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => ServiceAreaInputDto)
+  public areas?: ServiceAreaInputDto[];
 }

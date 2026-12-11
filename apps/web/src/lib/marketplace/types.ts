@@ -29,6 +29,29 @@ export interface ServiceImage {
   sortOrder: number;
 }
 
+export interface ServiceArea {
+  id?: string;
+  city: string | null;
+  district: string | null;
+  division: string | null;
+  country: string | null;
+  label: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  radiusKm: number | null;
+}
+
+export interface ServiceAreaInput {
+  city?: string;
+  district?: string;
+  division?: string;
+  country?: string;
+  label?: string;
+  latitude?: number;
+  longitude?: number;
+  radiusKm?: number;
+}
+
 export interface Service {
   id: string;
   title: string;
@@ -49,6 +72,7 @@ export interface Service {
   category: ServiceCategory;
   owner: ServiceOwner;
   images: ServiceImage[];
+  areas?: ServiceArea[];
 }
 
 export interface PaginationMeta {
@@ -82,4 +106,5 @@ export interface ServicePayload {
   locationCountry?: string;
   locationNotes?: string;
   images?: ServiceImageInput[];
+  areas?: ServiceAreaInput[];
 }

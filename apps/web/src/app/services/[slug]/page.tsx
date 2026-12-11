@@ -99,8 +99,23 @@ export default function ServiceDetailPage(): React.JSX.Element {
             <div className="grid gap-4 sm:grid-cols-3">
               <Card><CardContent className="p-5"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Price</p><p className="mt-2 text-lg font-semibold text-navy">{formatPrice(service.priceCents, service.currency)}</p></CardContent></Card>
               <Card><CardContent className="p-5"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Delivery</p><p className="mt-2 text-lg font-semibold text-navy">{service.deliveryTimeDays} day{service.deliveryTimeDays === 1 ? "" : "s"}</p></CardContent></Card>
-              <Card><CardContent className="p-5"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Location</p><p className="mt-2 text-lg font-semibold text-navy">{service.locationCity ?? "Remote / flexible"}</p></CardContent></Card>
+              <Card><CardContent className="p-5"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Location</p><p className="mt-2 text-lg font-semibold text-navy">{service.locationCity ?? "Remote / flexible"}</p>{service.locationCountry ? <p className="mt-1 text-sm text-muted-foreground">{service.locationCountry}</p> : null}</CardContent></Card>
             </div>
+
+            {service.areas && service.areas.length > 0 ? (
+              <Card><CardContent className="p-6 sm:p-7">
+                <h2 className="text-lg font-semibold text-navy">Service coverage</h2>
+                <p className="mt-1 text-sm text-muted-foreground">On-site bookings must be inside one of these areas.</p>
+                <ul className="mt-3 space-y-2">
+                  {service.areas.map((a, i) => (
+                    <li key={a.id ?? i} className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                      <span className="font-medium text-navy">{[a.label, a.city, a.district, a.division, a.country].filter(Boolean).join(" · ") || "Service area"}</span>
+                      {a.latitude != null && a.longitude != null ? <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-electric-blue">{a.radiusKm ? `${a.radiusKm} km radius` : "Coordinates on file"}</span> : null}
+                    </li>
+                  ))}
+                </ul>
+              </CardContent></Card>
+            ) : null}
           </div>
 
           <div className="space-y-4">
@@ -125,7 +140,7 @@ export default function ServiceDetailPage(): React.JSX.Element {
               </CardContent>
             </Card>
 
-            <BookingPanel serviceId={service.id} />
+            <BookingPanel serviceId={service.id} deliveryMode={service.deliveryMode} hasCoverageAreas={Boolean(service.areas && service.areas.length > 0)} legacyCity={service.locationCity} />
           </div>
         </div>
       </div>

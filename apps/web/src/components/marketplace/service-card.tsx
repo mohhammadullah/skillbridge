@@ -63,7 +63,7 @@ export function ServiceCard({ service }: { service: Service }): React.JSX.Elemen
           </div>
           <div className="text-right text-xs text-muted-foreground">
             <p>{service.deliveryTimeDays} day{service.deliveryTimeDays === 1 ? "" : "s"} delivery</p>
-            <p>{service.locationCity ? service.locationCity : "Remote / flexible"}</p>
+            <p>{service.locationCity ? service.locationCity : service.areas?.[0]?.city ? service.areas[0].city : "Remote / flexible"}</p>
           </div>
         </div>
       </CardContent>

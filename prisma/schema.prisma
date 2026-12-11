@@ -154,6 +154,7 @@ model Service {
 
   images   ServiceImage[]
   bookings Booking[]
+  areas    ServiceArea[]
 
   @@index([categoryId])
   @@index([ownerId])
@@ -258,6 +259,8 @@ model Booking {
   timezone        String
   status          BookingStatus @default(REQUESTED)
   customerNotes   String?
+  customerCity    String?
+  customerDistrict String?
   freelancerNotes String?
   /// Price snapshot captured at booking creation (payable amount basis for completed-booking payments).
   priceCentsSnapshot Int?
@@ -1460,6 +1463,7 @@ model AppointmentService {
   updatedAt         DateTime                 @updatedAt
 
   bookings AppointmentBooking[]
+  areas    ServiceArea[]
 
   @@index([providerProfileId, status])
   @@index([status, category, createdAt])
@@ -1533,6 +1537,8 @@ model AppointmentBooking {
   customerNotes     String?
   providerNotes     String?
   status            AppointmentBookingStatus @default(PENDING)
+  customerCity      String?
+  customerDistrict  String?
   cancelReason      String?
   cancelledAt       DateTime? @db.Timestamptz(3)
   cancelledByUserId String?
@@ -1556,6 +1562,31 @@ model AppointmentBooking {
   @@map("appointment_bookings")
 }
 
+
+model ServiceArea {
+  id                   String              @id @default(uuid())
+  serviceId            String?
+  service              Service?            @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  appointmentServiceId String?
+  appointmentService   AppointmentService? @relation(fields: [appointmentServiceId], references: [id], onDelete: Cascade)
+  city                 String?
+  district             String?
+  division             String?
+  country              String?
+  label                String?
+  latitude             Float?
+  longitude            Float?
+  radiusKm             Float?
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+
+  @@index([serviceId])
+  @@index([appointmentServiceId])
+  @@index([city])
+  @@index([district])
+  @@index([latitude, longitude])
+  @@map("service_areas")
+}
 
 enum LocalBusinessStatus {
   DRAFT

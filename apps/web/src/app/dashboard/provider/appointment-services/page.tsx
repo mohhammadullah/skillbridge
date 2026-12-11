@@ -22,7 +22,52 @@ type S = {
   mode: string;
   locationLabel: string | null;
   preparationNotes: string | null;
+  areas?: Array<{ id?: string; city: string | null; district: string | null; division: string | null; country: string | null; label: string | null; latitude: number | null; longitude: number | null; radiusKm: number | null }>;
 };
+
+type AreaRow = { city: string; district: string; division: string; country: string; label: string; latitude: string; longitude: string; radiusKm: string };
+const emptyAreaRow: AreaRow = { city: "", district: "", division: "", country: "", label: "", latitude: "", longitude: "", radiusKm: "" };
+
+function parseAreas(rows: AreaRow[]) {
+  const out: Array<Record<string, string | number>> = [];
+  for (const a of rows) {
+    const row: Record<string, string | number> = {};
+    if (a.city.trim()) row.city = a.city.trim();
+    if (a.district.trim()) row.district = a.district.trim();
+    if (a.division.trim()) row.division = a.division.trim();
+    if (a.country.trim()) row.country = a.country.trim();
+    if (a.label.trim()) row.label = a.label.trim();
+    if (a.latitude.trim()) row.latitude = Number(a.latitude);
+    if (a.longitude.trim()) row.longitude = Number(a.longitude);
+    if (a.radiusKm.trim()) row.radiusKm = Number(a.radiusKm);
+    if (Object.keys(row).length > 0) out.push(row);
+  }
+  return out;
+}
+
+function validateAreas(rows: AreaRow[]): string | null {
+  if (rows.length > 20) return "At most 20 service areas are allowed.";
+  for (const a of rows) {
+    const hasText = Boolean(a.city.trim() || a.district.trim() || a.label.trim());
+    const hasLat = Boolean(a.latitude.trim());
+    const hasLng = Boolean(a.longitude.trim());
+    const hasRadius = Boolean(a.radiusKm.trim());
+    if (!hasText && !hasLat && !hasLng && !hasRadius && !a.division.trim() && !a.country.trim()) continue;
+    if (hasLat !== hasLng) return "Each area's latitude and longitude must be provided together.";
+    if (hasLat && hasLng) {
+      const la = Number(a.latitude); const lo = Number(a.longitude);
+      if (!Number.isFinite(la) || la < -90 || la > 90) return "Latitude must be between -90 and 90.";
+      if (!Number.isFinite(lo) || lo < -180 || lo > 180) return "Longitude must be between -180 and 180.";
+    }
+    if (hasRadius) {
+      if (!hasLat || !hasLng) return "Radius requires latitude and longitude.";
+      const r = Number(a.radiusKm);
+      if (!Number.isFinite(r) || r <= 0 || r > 500) return "Radius must be between 0.1 and 500 km.";
+    }
+    if (!hasText && !hasLat && !hasLng) return "Each area needs a city, district, label, or coordinates.";
+  }
+  return null;
+}
 
 type ServiceForm = {
   title: string;
@@ -35,9 +80,10 @@ type ServiceForm = {
   mode: string;
   locationLabel: string;
   preparationNotes: string;
+  areas: AreaRow[];
 };
 
-const emptyForm: ServiceForm = { title: "", description: "", category: "", durationMin: "30", priceMinor: "0", currency: "BDT", imageUrl: "", mode: "ONLINE", locationLabel: "", preparationNotes: "" };
+const emptyForm: ServiceForm = { title: "", description: "", category: "", durationMin: "30", priceMinor: "0", currency: "BDT", imageUrl: "", mode: "ONLINE", locationLabel: "", preparationNotes: "", areas: [] };
 const textareaClass = "flex w-full rounded-lg border border-border bg-white px-3 py-2 text-sm text-foreground shadow-none transition-colors placeholder:text-muted-foreground hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50";
 const selectClass = "flex h-10 w-full rounded-lg border border-border bg-white px-3 py-2 text-sm text-foreground hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50";
 
@@ -57,6 +103,7 @@ function toForm(s: S): ServiceForm {
     mode: s.mode,
     locationLabel: s.locationLabel ?? "",
     preparationNotes: s.preparationNotes ?? "",
+    areas: (s.areas ?? []).map((a) => ({ city: a.city ?? "", district: a.district ?? "", division: a.division ?? "", country: a.country ?? "", label: a.label ?? "", latitude: a.latitude != null ? String(a.latitude) : "", longitude: a.longitude != null ? String(a.longitude) : "", radiusKm: a.radiusKm != null ? String(a.radiusKm) : "" })),
   };
 }
 
@@ -72,6 +119,7 @@ function toPayload(f: ServiceForm) {
     mode: f.mode,
     locationLabel: f.locationLabel.trim() || undefined,
     preparationNotes: f.preparationNotes.trim() || undefined,
+    areas: parseAreas(f.areas),
   };
 }
 
@@ -97,6 +145,34 @@ function ServiceFields({ form, setForm, prefix }: { form: ServiceForm; setForm: 
       <div className="space-y-2"><Label htmlFor={`${prefix}-price`}>Price (minor units)</Label><Input id={`${prefix}-price`} inputMode="numeric" value={form.priceMinor} onChange={(e) => set({ priceMinor: e.target.value })} /></div>
       <div className="space-y-2"><Label htmlFor={`${prefix}-currency`}>Currency</Label><Input id={`${prefix}-currency`} value={form.currency} onChange={(e) => set({ currency: e.target.value })} /></div>
       <div className="space-y-2"><Label htmlFor={`${prefix}-location`}>Location label</Label><Input id={`${prefix}-location`} value={form.locationLabel} onChange={(e) => set({ locationLabel: e.target.value })} placeholder="e.g. Dhaka studio" /></div>
+      <div className="space-y-3 sm:col-span-2">
+        <div>
+          <p className="text-sm font-semibold text-navy">Service coverage areas</p>
+          <p className="mt-1 text-xs text-muted-foreground">For in-person appointments, customers must be inside one of these areas. Add a city/district, or coordinates with an optional radius (km).</p>
+        </div>
+        {form.areas.map((a, i) => {
+          const patch = (p: Partial<AreaRow>) => set({ areas: form.areas.map((r, j) => (j === i ? { ...r, ...p } : r)) });
+          return (
+            <div key={i} className="space-y-3 rounded-xl border border-border bg-slate-50 p-4">
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-medium text-navy">Area {i + 1}</p>
+                <Button type="button" size="sm" variant="outline" onClick={() => set({ areas: form.areas.filter((_, j) => j !== i) })}>Remove area</Button>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-2"><Label htmlFor={`${prefix}-area-${i}-city`}>City</Label><Input id={`${prefix}-area-${i}-city`} placeholder="e.g. Dhaka" value={a.city} onChange={(e) => patch({ city: e.target.value })} /></div>
+                <div className="space-y-2"><Label htmlFor={`${prefix}-area-${i}-district`}>District</Label><Input id={`${prefix}-area-${i}-district`} placeholder="e.g. Mirpur" value={a.district} onChange={(e) => patch({ district: e.target.value })} /></div>
+                <div className="space-y-2"><Label htmlFor={`${prefix}-area-${i}-division`}>Division</Label><Input id={`${prefix}-area-${i}-division`} placeholder="e.g. Dhaka Division" value={a.division} onChange={(e) => patch({ division: e.target.value })} /></div>
+                <div className="space-y-2"><Label htmlFor={`${prefix}-area-${i}-country`}>Country</Label><Input id={`${prefix}-area-${i}-country`} placeholder="e.g. Bangladesh" value={a.country} onChange={(e) => patch({ country: e.target.value })} /></div>
+                <div className="space-y-2 sm:col-span-2"><Label htmlFor={`${prefix}-area-${i}-label`}>Label</Label><Input id={`${prefix}-area-${i}-label`} placeholder="e.g. Dhaka metro area" value={a.label} onChange={(e) => patch({ label: e.target.value })} /></div>
+                <div className="space-y-2"><Label htmlFor={`${prefix}-area-${i}-lat`}>Latitude (optional)</Label><Input id={`${prefix}-area-${i}-lat`} inputMode="decimal" placeholder="e.g. 23.8103" value={a.latitude} onChange={(e) => patch({ latitude: e.target.value })} /></div>
+                <div className="space-y-2"><Label htmlFor={`${prefix}-area-${i}-lng`}>Longitude (optional)</Label><Input id={`${prefix}-area-${i}-lng`} inputMode="decimal" placeholder="e.g. 90.4125" value={a.longitude} onChange={(e) => patch({ longitude: e.target.value })} /></div>
+                <div className="space-y-2"><Label htmlFor={`${prefix}-area-${i}-radius`}>Radius km (optional)</Label><Input id={`${prefix}-area-${i}-radius`} inputMode="decimal" placeholder="e.g. 25" value={a.radiusKm} onChange={(e) => patch({ radiusKm: e.target.value })} /></div>
+              </div>
+            </div>
+          );
+        })}
+        <Button type="button" variant="outline" disabled={form.areas.length >= 20} onClick={() => set({ areas: [...form.areas, { ...emptyAreaRow }] })}>Add service area</Button>
+      </div>
       <div className="space-y-2 sm:col-span-2"><ImageUploadField id={`${prefix}-image`} label="Service image" value={form.imageUrl} onChange={(url) => set({ imageUrl: url })} /></div>
       <div className="space-y-2 sm:col-span-2">
         <Label htmlFor={`${prefix}-prep`}>Preparation notes</Label>
@@ -162,6 +238,8 @@ export default function ProviderAppointmentServices() {
   const create = async () => {
     setErr(null);
     setMsg(null);
+    const areaError = validateAreas(f.areas);
+    if (areaError) { setErr(areaError); return; }
     try {
       const r = await fetch("/api/appointment-services/create", {
         method: "POST",
@@ -181,6 +259,8 @@ export default function ProviderAppointmentServices() {
   const saveEdit = async (id: string) => {
     setErr(null);
     setMsg(null);
+    const areaError = validateAreas(editForm.areas);
+    if (areaError) { setErr(areaError); return; }
     setSavingEdit(true);
     try {
       const r = await fetch(`/api/appointment-services/${id}`, {

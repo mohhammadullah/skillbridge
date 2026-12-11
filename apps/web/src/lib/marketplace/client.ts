@@ -7,6 +7,10 @@ export interface ServiceQuery {
   type?: string;
   deliveryMode?: string;
   city?: string;
+  district?: string;
+  lat?: string;
+  lng?: string;
+  radiusKm?: string;
   minPrice?: string;
   maxPrice?: string;
   sort?: string;

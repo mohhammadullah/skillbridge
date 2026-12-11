@@ -43,6 +43,12 @@ function ServicesPageContent(): React.JSX.Element {
   const [type, setType] = useState(() => readParam(searchParams, "type"));
   const [deliveryMode, setDeliveryMode] = useState(() => readParam(searchParams, "deliveryMode"));
   const [city, setCity] = useState(() => readParam(searchParams, "city"));
+  const [district, setDistrict] = useState(() => readParam(searchParams, "district"));
+  const [lat, setLat] = useState(() => readParam(searchParams, "lat"));
+  const [lng, setLng] = useState(() => readParam(searchParams, "lng"));
+  const [radiusKm, setRadiusKm] = useState(() => readParam(searchParams, "radiusKm") || "25");
+  const [geoError, setGeoError] = useState<string | null>(null);
+  const [geoBusy, setGeoBusy] = useState(false);
   const [minPrice, setMinPrice] = useState(() => readParam(searchParams, "minPrice"));
   const [maxPrice, setMaxPrice] = useState(() => readParam(searchParams, "maxPrice"));
   const [sort, setSort] = useState(() => readParam(searchParams, "sort") || "newest");
@@ -53,6 +59,7 @@ function ServicesPageContent(): React.JSX.Element {
 
   const dq = useDebouncedValue(q, 350);
   const dCity = useDebouncedValue(city, 350);
+  const dDistrict = useDebouncedValue(district, 350);
   const dMin = useDebouncedValue(minPrice, 350);
   const dMax = useDebouncedValue(maxPrice, 350);
 
@@ -67,6 +74,10 @@ function ServicesPageContent(): React.JSX.Element {
     setType(readParam(sp, "type"));
     setDeliveryMode(readParam(sp, "deliveryMode"));
     setCity(readParam(sp, "city"));
+    setDistrict(readParam(sp, "district"));
+    setLat(readParam(sp, "lat"));
+    setLng(readParam(sp, "lng"));
+    setRadiusKm(readParam(sp, "radiusKm") || "25");
     setMinPrice(readParam(sp, "minPrice"));
     setMaxPrice(readParam(sp, "maxPrice"));
     setSort(readParam(sp, "sort") || "newest");
@@ -80,7 +91,7 @@ function ServicesPageContent(): React.JSX.Element {
   }, []);
 
   // Reset page when filters change (but not when page itself is the only change)
-  const filterKey = useMemo(() => JSON.stringify([dq, category, type, deliveryMode, dCity, dMin, dMax, sort]), [dq, category, type, deliveryMode, dCity, dMin, dMax, sort]);
+  const filterKey = useMemo(() => JSON.stringify([dq, category, type, deliveryMode, dCity, dDistrict, lat, lng, radiusKm, dMin, dMax, sort]), [dq, category, type, deliveryMode, dCity, dDistrict, lat, lng, radiusKm, dMin, dMax, sort]);
   const prevFilterKeyRef = useRef(filterKey);
   useEffect(() => {
     if (prevFilterKeyRef.current !== filterKey) {
@@ -97,6 +108,10 @@ function ServicesPageContent(): React.JSX.Element {
     if (type) sp.set("type", type);
     if (deliveryMode) sp.set("deliveryMode", deliveryMode);
     if (dCity.trim()) sp.set("city", dCity.trim());
+    if (dDistrict.trim()) sp.set("district", dDistrict.trim());
+    if (lat) sp.set("lat", lat);
+    if (lng) sp.set("lng", lng);
+    if (lat && lng && radiusKm !== "25") sp.set("radiusKm", radiusKm);
     if (dMin.trim()) sp.set("minPrice", dMin.trim());
     if (dMax.trim()) sp.set("maxPrice", dMax.trim());
     if (sort && sort !== "newest") sp.set("sort", sort);
@@ -105,21 +120,32 @@ function ServicesPageContent(): React.JSX.Element {
     if (next === lastAppliedUrlRef.current) return;
     lastAppliedUrlRef.current = next;
     router.replace(next ? `${pathname}?${next}` : pathname, { scroll: false });
-  }, [dq, category, type, deliveryMode, dCity, dMin, dMax, sort, page, pathname, router]);
+  }, [dq, category, type, deliveryMode, dCity, dDistrict, lat, lng, radiusKm, dMin, dMax, sort, page, pathname, router]);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError(null);
-    void listServices({ q: dq, category, type, deliveryMode, city: dCity, minPrice: dMin, maxPrice: dMax, sort, page: String(page), limit: "12" })
+    void listServices({ q: dq, category, type, deliveryMode, city: dCity, district: dDistrict, lat: lat || undefined, lng: lng || undefined, radiusKm: lat && lng ? radiusKm : undefined, minPrice: dMin, maxPrice: dMax, sort, page: String(page), limit: "12" })
       .then((res) => { if (!cancelled) setData(res); })
       .catch((e: unknown) => { if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load services"); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [dq, category, type, deliveryMode, dCity, dMin, dMax, sort, page]);
+  }, [dq, category, type, deliveryMode, dCity, dDistrict, lat, lng, radiusKm, dMin, dMax, sort, page]);
 
   const totalPages = data?.meta.totalPages ?? 1;
-  const activeFilters = useMemo(() => [dq, category, type, deliveryMode, dCity, dMin, dMax].filter(Boolean).length, [dq, category, type, deliveryMode, dCity, dMin, dMax]);
+  const activeFilters = useMemo(() => [dq, category, type, deliveryMode, dCity, dDistrict, lat && lng ? "near" : "", dMin, dMax].filter(Boolean).length, [dq, category, type, deliveryMode, dCity, dDistrict, lat, lng, dMin, dMax]);
+
+  const useMyLocation = () => {
+    setGeoError(null);
+    if (!("geolocation" in navigator)) { setGeoError("Location is not available in this browser."); return; }
+    setGeoBusy(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { setLat(pos.coords.latitude.toFixed(5)); setLng(pos.coords.longitude.toFixed(5)); setGeoBusy(false); },
+      () => { setGeoError("Could not get your location. Check browser permission and try again, or search by city/district."); setGeoBusy(false); },
+      { enableHighAccuracy: false, timeout: 10000 },
+    );
+  };
 
   return (
     <main className="min-h-screen bg-background">
@@ -175,6 +201,24 @@ function ServicesPageContent(): React.JSX.Element {
                   <Label htmlFor="city">Location (city)</Label>
                   <Input id="city" placeholder="e.g. Dhaka" value={city} onChange={(e) => setCity(e.target.value)} />
                 </div>
+                <div className="space-y-2">
+                  <Label htmlFor="district">District</Label>
+                  <Input id="district" placeholder="e.g. Mirpur" value={district} onChange={(e) => setDistrict(e.target.value)} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="radiusKm">Near me (radius)</Label>
+                  <div className="flex gap-2">
+                    <select id="radiusKm" className="flex h-10 w-full rounded-lg border border-border bg-white px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" value={radiusKm} onChange={(e) => setRadiusKm(e.target.value)}>
+                      <option value="10">Within 10 km</option>
+                      <option value="25">Within 25 km</option>
+                      <option value="50">Within 50 km</option>
+                      <option value="100">Within 100 km</option>
+                    </select>
+                  </div>
+                  <Button type="button" variant="outline" className="w-full" disabled={geoBusy} onClick={useMyLocation}>{geoBusy ? "Locating…" : lat && lng ? "Update my location" : "Use my location"}</Button>
+                  {lat && lng ? <p className="text-xs text-muted-foreground">Searching within {radiusKm} km of your location. Coordinates are used for matching only and are not stored. <button type="button" className="underline" onClick={() => { setLat(""); setLng(""); }}>Clear</button></p> : null}
+                  {geoError ? <Alert variant="destructive">{geoError}</Alert> : null}
+                </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-2">
                     <Label htmlFor="minPrice">Min price</Label>
@@ -193,7 +237,7 @@ function ServicesPageContent(): React.JSX.Element {
                     <option value="price_desc">Price: high to low</option>
                   </select>
                 </div>
-                <Button variant="outline" className="w-full" onClick={() => { setQ(""); setCategory(""); setType(""); setDeliveryMode(""); setCity(""); setMinPrice(""); setMaxPrice(""); setSort("newest"); setPage(1); }}>
+                <Button variant="outline" className="w-full" onClick={() => { setQ(""); setCategory(""); setType(""); setDeliveryMode(""); setCity(""); setDistrict(""); setLat(""); setLng(""); setRadiusKm("25"); setMinPrice(""); setMaxPrice(""); setSort("newest"); setPage(1); }}>
                   Clear filters{activeFilters > 0 ? ` (${activeFilters})` : ""}
                 </Button>
               </CardContent>

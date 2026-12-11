@@ -23,7 +23,7 @@ function todayIsoDate(): string {
   return `${y}-${m}-${day}`;
 }
 
-export function BookingPanel({ serviceId }: { serviceId: string }) {
+export function BookingPanel({ serviceId, deliveryMode, hasCoverageAreas = false, legacyCity }: { serviceId: string; deliveryMode?: string; hasCoverageAreas?: boolean; legacyCity?: string | null }) {
   const { user } = useAuth();
   const [date, setDate] = useState("");
   const [slots, setSlots] = useState<Slot[]>([]);
@@ -35,6 +35,23 @@ export function BookingPanel({ serviceId }: { serviceId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [hasLoaded, setHasLoaded] = useState(false);
+  const [customerCity, setCustomerCity] = useState("");
+  const [customerDistrict, setCustomerDistrict] = useState("");
+  const [customerCoords, setCustomerCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [geoBusy, setGeoBusy] = useState(false);
+  const isOnsite = deliveryMode === "ONSITE";
+  const needsCustomerLocation = isOnsite && (hasCoverageAreas || Boolean(legacyCity?.trim()));
+
+  const useMyLocation = () => {
+    setError(null);
+    if (!("geolocation" in navigator)) { setError("Location is not available in this browser. Enter your city or district instead."); return; }
+    setGeoBusy(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { setCustomerCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }); setGeoBusy(false); },
+      () => { setError("Could not get your location. Enter your city or district instead."); setGeoBusy(false); },
+      { enableHighAccuracy: false, timeout: 10000 },
+    );
+  };
 
   const minDate = useMemo(() => todayIsoDate(), []);
 
@@ -59,14 +76,19 @@ export function BookingPanel({ serviceId }: { serviceId: string }) {
 
   const submit = async () => {
     if (!selected || !date) return;
+    const hasCustomerLocation = Boolean(customerCity.trim() || customerDistrict.trim() || customerCoords);
+    if (needsCustomerLocation && !hasCustomerLocation) {
+      setError("For this on-site service, add your city or district (or use your location) so we can check coverage.");
+      return;
+    }
     setSubmitting(true); setError(null); setSuccess(null);
     try {
       const startTime = timeInTimezone(selected, timezone);
-      const res = await fetch("/api/booking/bookings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ serviceId, date, startTime, timezone, customerNotes: notes || undefined }) });
+      const res = await fetch("/api/booking/bookings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ serviceId, date, startTime, timezone, customerNotes: notes || undefined, customerCity: customerCity.trim() || undefined, customerDistrict: customerDistrict.trim() || undefined, customerLatitude: customerCoords?.latitude, customerLongitude: customerCoords?.longitude }) });
       const data = (await res.json().catch(() => null)) as { message?: string } | null;
       if (!res.ok) throw new Error(data?.message ?? "Booking request could not be submitted");
       setSuccess("Booking request submitted. The provider will review it.");
-      setSelected(""); setNotes(""); setSlots([]); setHasLoaded(false);
+      setSelected(""); setNotes(""); setSlots([]); setHasLoaded(false); setCustomerCoords(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Booking request could not be submitted");
     } finally {
@@ -149,6 +171,29 @@ export function BookingPanel({ serviceId }: { serviceId: string }) {
           <div className="rounded-xl border border-dashed border-border bg-slate-50 p-4">
             <p className="text-sm font-medium text-navy">No available slots for this date</p>
             <p className="mt-1 text-sm leading-6 text-muted-foreground">The provider may not have availability set for this day, or all slots may already be booked. Try another date.</p>
+          </div>
+        ) : null}
+
+        {isOnsite ? (
+          <div className="space-y-3 rounded-xl border border-border bg-slate-50 p-4">
+            <div>
+              <p className="text-sm font-medium text-navy">Your location</p>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">{needsCustomerLocation ? "This on-site service is only available in its coverage areas. Add your city or district so we can check before sending the request." : "Add your city or district if you know it — it helps the provider confirm on-site coverage."} Coordinates, if used, are matched only and not stored.</p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="customer-city">City</Label>
+                <Input id="customer-city" placeholder="e.g. Dhaka" value={customerCity} onChange={(e) => setCustomerCity(e.target.value)} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="customer-district">District</Label>
+                <Input id="customer-district" placeholder="e.g. Mirpur" value={customerDistrict} onChange={(e) => setCustomerDistrict(e.target.value)} />
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" variant="outline" size="sm" disabled={geoBusy} onClick={useMyLocation}>{geoBusy ? "Locating…" : "Use my location"}</Button>
+              {customerCoords ? <span className="text-xs text-muted-foreground">Location set for coverage check. <button type="button" className="underline" onClick={() => setCustomerCoords(null)}>Clear</button></span> : null}
+            </div>
           </div>
         ) : null}
 

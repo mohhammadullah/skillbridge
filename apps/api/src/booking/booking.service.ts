@@ -5,6 +5,7 @@ import type { User } from "@skillbridge/prisma";
 import { PrismaService } from "../prisma/prisma.service";
 import type { CreateAvailabilityExceptionDto, UpsertAvailabilityDto } from "./dto/availability.dto";
 import type { CreateBookingDto, ListBookingsQueryDto } from "./dto/booking.dto";
+import { evaluateCoverage } from "../location/service-area.util";
 
 const bookingInclude = {
   service: { select: { id: true, title: true, slug: true, ownerId: true, type: true, deliveryMode: true } },
@@ -155,9 +156,21 @@ export class BookingService {
 
   public async createBooking(user: Pick<User, "id" | "role">, dto: CreateBookingDto): Promise<BookingWithRelations> {
     if (user.role !== UserRole.CUSTOMER) throw new ForbiddenException("Only customers can create bookings");
-    const service = await this.prisma.service.findUnique({ where: { id: dto.serviceId }, include: { owner: true } });
+    const service = await this.prisma.service.findUnique({ where: { id: dto.serviceId }, include: { owner: true, areas: true } });
     if (!service || service.status !== ServiceStatus.APPROVED || !service.isActive) throw new NotFoundException("Service not found");
     if (service.ownerId === user.id) throw new BadRequestException("You cannot book your own service");
+
+    // LOC-01: on-site services require a customer location inside coverage.
+    if (service.deliveryMode === "ONSITE") {
+      if ((dto.customerLatitude != null) !== (dto.customerLongitude != null)) throw new BadRequestException("customerLatitude and customerLongitude must be provided together");
+      const verdict = evaluateCoverage({
+        areas: service.areas,
+        legacyCity: service.locationCity,
+        customer: { city: dto.customerCity, district: dto.customerDistrict, latitude: dto.customerLatitude, longitude: dto.customerLongitude },
+      });
+      if (verdict === "needs-location") throw new BadRequestException("Customer location (city or district) is required for on-site services");
+      if (verdict === "outside") throw new BadRequestException("Outside the service area for this on-site service");
+    }
 
     const availability = await this.prisma.freelancerAvailability.findUnique({ where: { freelancerId: service.ownerId }, include: { weeklyRules: true } });
     if (!availability) throw new BadRequestException("Freelancer has not configured availability");
@@ -208,6 +221,8 @@ export class BookingService {
             status: BookingStatus.REQUESTED,
             priceCentsSnapshot: service.priceCents,
             currencySnapshot: service.currency,
+            customerCity: this.nullable(dto.customerCity),
+            customerDistrict: this.nullable(dto.customerDistrict),
             customerNotes: this.nullable(dto.customerNotes),
           },
           include: bookingInclude,

@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { AppointmentServiceStatus, UserRole } from "@skillbridge/prisma";
+import { AppointmentMode, AppointmentServiceStatus, UserRole } from "@skillbridge/prisma";
 import type { AuthenticatedUser } from "../auth/auth.interfaces";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { AuthService } from "../auth/auth.service";
@@ -41,7 +41,7 @@ export class AppointmentsController {
   public async myServices(@CurrentUser() user: AuthenticatedUser) { const u = await this.auth.getAuthenticatedUser(user.id); return this.appointments.listMyServices(u); }
 
   @Public() @Get("appointment-services")
-  public listServices(@Query("q") q?: string, @Query("category") category?: string, @Query("page") page?: string, @Query("limit") limit?: string) { return this.appointments.listPublic({ q, category, page: page ? Number(page) : undefined, limit: limit ? Number(limit) : undefined }); }
+  public listServices(@Query("q") q?: string, @Query("category") category?: string, @Query("mode") mode?: string, @Query("city") city?: string, @Query("district") district?: string, @Query("page") page?: string, @Query("limit") limit?: string) { const safeMode = mode && Object.values(AppointmentMode).includes(mode as AppointmentMode) ? (mode as AppointmentMode) : undefined; return this.appointments.listPublic({ q, category, mode: safeMode, city, district, page: page ? Number(page) : undefined, limit: limit ? Number(limit) : undefined }); }
 
   @Public() @Get("appointment-services/:id")
   public getService(@Param("id", new ParseUUIDPipe()) id: string) { return this.appointments.getPublic(id); }
