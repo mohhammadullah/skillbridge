@@ -102,7 +102,7 @@ export default function ServiceDetailPage(): React.JSX.Element {
               <Card><CardContent className="p-5"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Location</p><p className="mt-2 text-lg font-semibold text-navy">{service.locationCity ?? "Remote / flexible"}</p>{service.locationCountry ? <p className="mt-1 text-sm text-muted-foreground">{service.locationCountry}</p> : null}</CardContent></Card>
             </div>
 
-            {service.areas && service.areas.length > 0 ? (
+            {service.areas && service.areas.length > 0 && service.deliveryMode !== "REMOTE" ? (
               <Card><CardContent className="p-6 sm:p-7">
                 <h2 className="text-lg font-semibold text-navy">Service coverage</h2>
                 <p className="mt-1 text-sm text-muted-foreground">On-site bookings must be inside one of these areas.</p>
