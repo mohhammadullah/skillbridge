@@ -24,12 +24,12 @@ function modeLabel(mode: string): string {
 export function ServiceCard({ service }: { service: Service }): React.JSX.Element {
   const image = service.images[0];
   return (
-    <Card className="group overflow-hidden transition-all hover:-translate-y-0.5 hover:shadow-md">
+    <Card className="group overflow-hidden transition-[box-shadow,border-color] hover:shadow-md">
       <div className="bg-slate-100 relative aspect-[16/10] overflow-hidden">
         {image ? (
-          <img src={image.url} alt={image.altText ?? service.title} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" loading="lazy" />
+          <img src={image.url} alt={image.altText ?? service.title} className="h-full w-full object-cover" loading="lazy" />
         ) : (
-          <div className="flex h-full items-center justify-center bg-gradient-to-br from-slate-100 to-blue-50 text-sm text-muted-foreground">
+          <div className="flex h-full items-center justify-center bg-slate-100 text-sm text-muted-foreground">
             Service preview
           </div>
         )}
@@ -43,7 +43,7 @@ export function ServiceCard({ service }: { service: Service }): React.JSX.Elemen
         </div>
       </div>
       <CardHeader className="space-y-2 p-5 pb-2">
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-electric-blue">{service.category.name}</p>
+        <p className="text-xs font-semibold text-electric-blue">{service.category.name}</p>
         <CardTitle className="text-lg leading-snug">
           <Link href={`/services/${service.slug}`} className="transition-colors hover:text-electric-blue">
             {service.title}
