@@ -1,7 +1,6 @@
 import { Type } from "class-transformer";
 import { IsArray, ArrayMaxSize, IsBoolean, IsDateString, IsEmail, IsEnum, IsInt, IsNumber, IsOptional, IsString, IsUUID, IsUrl, Max, MaxLength, Min, MinLength, Matches, ValidateNested } from "class-validator";
 import { AppointmentMode } from "@skillbridge/prisma";
-// eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { ServiceAreaInputDto } from "../../marketplace/dto/service-area.dto";
 
 export class RegisterAppointmentProviderDto {

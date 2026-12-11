@@ -16,7 +16,6 @@ import {
 } from "class-validator";
 import { DeliveryMode, ServiceType } from "@skillbridge/prisma";
 import { ServiceImageInputDto } from "./service-image.dto";
-// eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { ServiceAreaInputDto } from "./service-area.dto";
 
 export class CreateServiceDto {

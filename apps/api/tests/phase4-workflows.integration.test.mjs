@@ -1,5 +1,5 @@
 /* eslint-env node */
-/* global process, console */
+/* global process, console, Buffer, fetch */
 import { strict as assert } from "node:assert";
 import test from "node:test";
 import fs from "node:fs";

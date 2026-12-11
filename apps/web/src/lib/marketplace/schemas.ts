@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ServiceAreaInput } from "./types";
 
 export const serviceFormSchema = z.object({
   title: z.string().trim().min(5, "Title must be at least 5 characters").max(120, "Title is too long"),
@@ -79,11 +80,11 @@ export type ServiceFormValues = z.infer<typeof serviceFormSchema>;
 
 export type ServiceAreaFormValues = NonNullable<ServiceFormValues["areas"]>[number];
 
-export function parseServiceAreas(rows: ServiceFormValues["areas"]): import("./types").ServiceAreaInput[] {
+export function parseServiceAreas(rows: ServiceFormValues["areas"]): ServiceAreaInput[] {
   if (!rows) return [];
-  const out: import("./types").ServiceAreaInput[] = [];
+  const out: ServiceAreaInput[] = [];
   for (const a of rows) {
-    const row: import("./types").ServiceAreaInput = {};
+    const row: ServiceAreaInput = {};
     if (a.city?.trim()) row.city = a.city.trim();
     if (a.district?.trim()) row.district = a.district.trim();
     if (a.division?.trim()) row.division = a.division.trim();
