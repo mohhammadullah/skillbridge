@@ -26,6 +26,7 @@ import { PrismaModule } from "./prisma/prisma.module";
 import { StorageModule } from "./storage/storage.module";
 import { ProvidersModule } from "./providers/providers.module";
 import { FavoritesModule } from "./favorites/favorites.module";
+import { MailModule } from "./mail/mail.module";
 
 @Module({
   imports: [
@@ -59,6 +60,7 @@ import { FavoritesModule } from "./favorites/favorites.module";
     StorageModule,
     ProvidersModule,
     FavoritesModule,
+    MailModule,
   ],
   controllers: [LivenessController, ReadinessController],
 })

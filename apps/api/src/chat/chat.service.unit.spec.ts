@@ -81,7 +81,7 @@ class FakePrisma {
 function make() {
   const prisma = new FakePrisma();
   const notifications = { createMany: async (items: any[]) => { prisma.notifications.push(...items); }, create: async (i: any) => { prisma.notifications.push(i); return i; } };
-  const svc = new ChatService(prisma as any, notifications as any);
+  const svc = new ChatService(prisma as any, notifications as any, { saveAttachment: async () => { throw new Error("not used in unit spec"); } } as any);
   return { prisma, svc };
 }
 

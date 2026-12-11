@@ -1,0 +1,137 @@
+name: CI
+
+# SEC-01/FIN-01 gates (Phase 5): every PR to main runs typecheck, lint,
+# unit tests (incl. the SEC-01 route-inventory guard spec), and the full
+# integration suite against an ephemeral Postgres service. The separate
+# finance-regression job runs the payments/finance pack required by FIN-01.
+# No secrets are required: integration suites create isolated schemas in the
+# ephemeral database and clean them up. Never add production credentials here.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/skillbridge?schema=public
+
+jobs:
+  verify:
+    name: verify (typecheck, lint, unit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Generate Prisma client
+        run: pnpm --filter @skillbridge/prisma exec prisma generate
+      - name: Typecheck
+        run: |
+          pnpm --filter @skillbridge/api typecheck
+          pnpm --filter @skillbridge/web typecheck
+      - name: Lint source trees
+        run: |
+          pnpm --filter @skillbridge/api exec eslint src
+          pnpm --filter @skillbridge/web exec eslint src
+      - name: API unit tests
+        run: |
+          cd apps/api
+          node -r ts-node/register/transpile-only --test $(find src -name '*.unit.spec.ts' | sort)
+      - name: Web unit tests
+        run: pnpm --filter @skillbridge/web test
+
+  integration:
+    name: integration (full suite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: skillbridge
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Generate Prisma client and build API
+        run: |
+          pnpm --filter @skillbridge/prisma exec prisma generate
+          pnpm --filter @skillbridge/api build
+      - name: Run full integration suite
+        working-directory: apps/api
+        run: node tests/run-integration.mjs
+
+  finance-regression:
+    name: finance-regression (FIN-01 gate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: skillbridge
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Generate Prisma client and build API
+        run: |
+          pnpm --filter @skillbridge/prisma exec prisma generate
+          pnpm --filter @skillbridge/api build
+      - name: Run finance regression pack
+        working-directory: apps/api
+        run: |
+          for suite in \
+            payment.integration.test.mjs \
+            payment-appointment.integration.test.mjs \
+            payment-product-order.integration.test.mjs \
+            payment-webhook-hardening.integration.test.mjs \
+            payment-callback-ipn.integration.test.mjs \
+            payout.integration.test.mjs \
+            reconciliation.integration.test.mjs \
+            refund-earning.integration.test.mjs \
+            finance-summary.integration.test.mjs \
+            chargeback.integration.test.mjs \
+            dispute.integration.test.mjs; do
+            echo "=== $suite ==="
+            node "tests/$suite" || exit 1
+          done

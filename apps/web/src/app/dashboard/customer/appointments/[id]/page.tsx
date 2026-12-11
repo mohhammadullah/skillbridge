@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { RequireAuth } from "@/components/auth/require-auth";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,7 @@ type Slot = { startAt: string; endAt: string; label: string };
 
 export default function CustomerAppointmentDetailPage() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
   const [appt, setAppt] = useState<Appointment | null>(null);
   const [meId, setMeId] = useState<string | null>(null);
   const [paid, setPaid] = useState(false);
@@ -181,6 +182,7 @@ export default function CustomerAppointmentDetailPage() {
                 {pendingOtherReschedule ? <Button size="sm" disabled={busyId === "accept-reschedule"} onClick={() => void acceptReschedule()}>{busyId === "accept-reschedule" ? "Accepting..." : "Accept reschedule"}</Button> : null}
                 {canReschedule ? <Button variant="outline" size="sm" onClick={() => setShowReschedule((v) => !v)}>Reschedule</Button> : null}
                 {(appt.status === "PENDING" || appt.status === "CONFIRMED" || appt.status === "RESCHEDULE_REQUESTED") ? <Button variant="outline" size="sm" disabled={busyId === "cancel"} onClick={() => void cancel()}>{busyId === "cancel" ? "Cancelling..." : "Cancel appointment"}</Button> : null}
+                <Button variant="outline" size="sm" disabled={busyId === "message"} onClick={() => void (async () => { setBusyId("message"); setError(null); try { const r = await fetch(`/api/conversations/appointment/${params.id}`, { method: "POST" }); const d = await r.json().catch(() => null) as { id?: string; message?: string } | null; if (!r.ok) throw new Error(d?.message ?? "Failed to open conversation"); if (!d?.id) throw new Error("Failed to open conversation"); router.push(`/dashboard/messages/${d.id}`); } catch (e) { setError(e instanceof Error ? e.message : "Failed to open conversation"); } finally { setBusyId(null); } })()}>{busyId === "message" ? "Opening..." : "Message provider"}</Button>
                 <Button variant="outline" size="sm" asChild><Link href="/dashboard/customer/appointments">Back to appointments</Link></Button>
               </div>
               {showReschedule && canReschedule ? (

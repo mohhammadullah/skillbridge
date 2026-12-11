@@ -18,6 +18,22 @@ type Notification = {
   createdAt: string;
 };
 
+const PREF_TYPES: string[] = [
+  "NEW_MESSAGE",
+  "BOOKING_ACCEPTED", "BOOKING_REJECTED", "BOOKING_CANCELLED", "BOOKING_COMPLETED",
+  "CONTRACT_SENT", "CONTRACT_ACCEPTED", "CONTRACT_REJECTED", "CONTRACT_CANCELLED", "CONTRACT_ACTIVATED",
+  "ORDER_STARTED", "WORK_SUBMITTED", "REVISION_REQUESTED", "ORDER_COMPLETED", "ORDER_CANCELLED",
+  "REVIEW_PUBLISHED",
+  "REPORT_RESOLVED", "REPORT_DISMISSED", "DISPUTE_OPENED", "DISPUTE_STATUS_CHANGED",
+  "VERIFICATION_SUBMITTED", "VERIFICATION_UNDER_REVIEW", "VERIFICATION_NEEDS_INFORMATION", "VERIFICATION_APPROVED", "VERIFICATION_REJECTED",
+  "PRODUCT_ORDER_PLACED", "PRODUCT_ORDER_STATUS_CHANGED",
+  "APPOINTMENT_BOOKED", "APPOINTMENT_CONFIRMED", "APPOINTMENT_REJECTED", "APPOINTMENT_CANCELLED", "APPOINTMENT_RESCHEDULE_REQUESTED", "APPOINTMENT_RESCHEDULE_ACCEPTED", "APPOINTMENT_COMPLETED", "APPOINTMENT_NO_SHOW",
+  "LOCAL_BUSINESS_INQUIRY_CREATED", "LOCAL_BUSINESS_APPROVED", "LOCAL_BUSINESS_REJECTED", "LOCAL_BUSINESS_SUSPENDED",
+];
+function prefLabel(t: string): string {
+  return t.toLowerCase().replaceAll("_", " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 function resourceHref(n: Notification, role?: string): string | null {
   const prefix = role === "FREELANCER" ? "/dashboard/freelancer" : "/dashboard/customer";
   if (n.resourceType === "ORDER") return `${prefix}/orders/${n.resourceId}`;
@@ -31,6 +47,10 @@ export default function NotificationsPage() {
   const [items, setItems] = useState<Notification[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [emailEnabled, setEmailEnabled] = useState(true);
+  const [disabledTypes, setDisabledTypes] = useState<string[]>([]);
+  const [prefsSaving, setPrefsSaving] = useState(false);
+  const [prefsMsg, setPrefsMsg] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -41,6 +61,14 @@ export default function NotificationsPage() {
       if (!res.ok) throw new Error((data as { message?: string } | null)?.message ?? "Failed to load notifications");
       const items = (data as { items?: Notification[] } | null)?.items;
       setItems(Array.isArray(items) ? items : []);
+      try {
+        const pr = await fetch("/api/notifications/preferences", { cache: "no-store" });
+        const pd = (await pr.json().catch(() => null)) as { emailEnabled?: boolean; disabledEmailTypes?: string[] } | null;
+        if (pr.ok && pd) {
+          setEmailEnabled(pd.emailEnabled ?? true);
+          setDisabledTypes(Array.isArray(pd.disabledEmailTypes) ? pd.disabledEmailTypes : []);
+        }
+      } catch { /* preferences are best-effort */ }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load notifications");
     } finally {
@@ -63,6 +91,29 @@ export default function NotificationsPage() {
     setItems((prev) => prev.filter((n) => n.id !== id));
   };
 
+  const savePrefs = async () => {
+    setPrefsSaving(true);
+    setPrefsMsg(null);
+    setError(null);
+    try {
+      const r = await fetch("/api/notifications/preferences", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ emailEnabled, disabledEmailTypes: disabledTypes }) });
+      const d = await r.json().catch(() => null);
+      if (!r.ok) throw new Error((d as { message?: string } | null)?.message ?? "Failed to save email preferences");
+      const saved = d as { emailEnabled?: boolean; disabledEmailTypes?: string[] };
+      setEmailEnabled(saved.emailEnabled ?? emailEnabled);
+      setDisabledTypes(Array.isArray(saved.disabledEmailTypes) ? saved.disabledEmailTypes : disabledTypes);
+      setPrefsMsg("Email preferences saved. In-app notifications are unaffected.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to save email preferences");
+    } finally {
+      setPrefsSaving(false);
+    }
+  };
+
+  const toggleType = (t: string, enabled: boolean) => {
+    setDisabledTypes((prev) => (enabled ? prev.filter((x) => x !== t) : prev.includes(t) ? prev : [...prev, t]));
+  };
+
   const unread = items.filter((n) => !n.readAt).length;
 
   return (
@@ -79,6 +130,31 @@ export default function NotificationsPage() {
         </div>
       </div>
       {error ? <Alert variant="destructive">{error}</Alert> : null}
+      {prefsMsg ? <Alert variant="success">{prefsMsg}</Alert> : null}
+      <Card>
+        <CardContent className="space-y-4 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="font-semibold text-navy">Email notifications</p>
+              <p className="mt-1 text-sm text-muted-foreground">Email copies of selected updates. In-app notifications always appear here regardless of these settings.</p>
+            </div>
+            <label className="flex items-center gap-2 text-sm font-medium text-navy">
+              <input type="checkbox" checked={emailEnabled} onChange={(e) => setEmailEnabled(e.target.checked)} className="h-4 w-4" />
+              Email me
+            </label>
+          </div>
+          <fieldset disabled={!emailEnabled} className="grid gap-x-4 gap-y-2 sm:grid-cols-2 lg:grid-cols-3 disabled:opacity-50">
+            <legend className="sr-only">Email notification types</legend>
+            {PREF_TYPES.map((t) => (
+              <label key={t} className="flex items-center gap-2 text-sm text-foreground">
+                <input type="checkbox" checked={!disabledTypes.includes(t)} onChange={(e) => toggleType(t, e.target.checked)} className="h-4 w-4 shrink-0" />
+                {prefLabel(t)}
+              </label>
+            ))}
+          </fieldset>
+          <Button size="sm" onClick={() => void savePrefs()} disabled={prefsSaving}>{prefsSaving ? "Saving..." : "Save email preferences"}</Button>
+        </CardContent>
+      </Card>
       {loading ? <div className="space-y-3">{Array.from({length:4}).map((_,i)=><div key={i} className="h-24 animate-pulse rounded-2xl border bg-card" />)}</div> : null}
       {!loading && items.length === 0 ? <Card><CardContent className="py-14 text-center"><p className="font-semibold text-navy">No notifications yet</p><p className="mt-2 text-sm text-muted-foreground">You’ll see updates here when there’s activity on your account.</p></CardContent></Card> : null}
       {!loading && items.length > 0 ? <div className="space-y-3">

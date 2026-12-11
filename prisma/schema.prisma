@@ -86,6 +86,8 @@ model User {
   reconciliationRunsTriggered ReconciliationRun[]     @relation("ReconciliationRunsTriggered")
   reconciliationFindingsReviewed ReconciliationFinding[] @relation("ReconciliationFindingsReviewed")
   favorites                 Favorite[]
+  emailDeliveries           EmailDelivery[]
+  notificationPreference    NotificationPreference?
   reviewsGiven              Review[]                          @relation("ReviewsGiven")
   reviewsReceived          Review[]  @relation("ReviewsReceived")
   reportsMade              Report[]  @relation("ReportsMade")
@@ -395,11 +397,13 @@ model OrderActivity {
 enum ConversationType {
   ORDER
   BOOKING
+  APPOINTMENT
 }
 
 enum MessageType {
   TEXT
   SYSTEM
+  ATTACHMENT
 }
 
 enum NotificationType {
@@ -445,12 +449,14 @@ enum NotificationType {
 }
 
 model Conversation {
-  id            String           @id @default(uuid())
-  type          ConversationType
-  orderId       String?          @unique
-  order         Order?           @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  bookingId     String?          @unique
-  booking       Booking?         @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  id                   String              @id @default(uuid())
+  type                 ConversationType
+  orderId              String?             @unique
+  order                Order?              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  bookingId            String?             @unique
+  booking              Booking?            @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  appointmentBookingId String?             @unique
+  appointmentBooking   AppointmentBooking? @relation(fields: [appointmentBookingId], references: [id], onDelete: Cascade)
   createdAt     DateTime         @default(now())
   updatedAt     DateTime         @updatedAt
   lastMessageAt DateTime?
@@ -480,20 +486,66 @@ model ConversationParticipant {
 }
 
 model Message {
-  id             String       @id @default(uuid())
+  id             String              @id @default(uuid())
   conversationId String
-  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  conversation   Conversation        @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   senderId       String
-  sender         User         @relation("SentMessages", fields: [senderId], references: [id], onDelete: Restrict)
-  content        String
-  messageType    MessageType  @default(TEXT)
-  createdAt      DateTime     @default(now())
+  sender         User                @relation("SentMessages", fields: [senderId], references: [id], onDelete: Restrict)
+  content        String?
+  messageType    MessageType         @default(TEXT)
+  attachments    MessageAttachment[]
+  createdAt      DateTime            @default(now())
   editedAt       DateTime?
   deletedAt      DateTime?
 
   @@index([conversationId, createdAt])
   @@index([senderId, createdAt])
   @@map("messages")
+}
+
+model MessageAttachment {
+  id         String   @id @default(uuid())
+  messageId  String
+  message    Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  storageKey String
+  fileName   String
+  mimeType   String
+  sizeBytes  Int
+  createdAt  DateTime @default(now())
+
+  @@index([messageId])
+  @@map("message_attachments")
+}
+
+model EmailDelivery {
+  id                String   @id @default(uuid())
+  notificationId    String?  @unique
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recipientEmail    String
+  subject           String
+  notificationType  String
+  provider          String
+  status            String
+  providerMessageId String?
+  errorSummary      String?
+  createdAt         DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([provider, status])
+  @@map("email_deliveries")
+}
+
+model NotificationPreference {
+  id                 String   @id @default(uuid())
+  userId             String   @unique
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  emailEnabled       Boolean  @default(true)
+  disabledEmailTypes String[] @default([])
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@map("notification_preferences")
 }
 
 model Notification {
@@ -1554,6 +1606,7 @@ model AppointmentBooking {
   payment Payment?
   ledgerEntries LedgerEntry[]
   providerEarnings AppointmentProviderEarning[]
+  conversation Conversation?
 
   @@index([customerId, startAt])
   @@index([providerUserId, startAt])

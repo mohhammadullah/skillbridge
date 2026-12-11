@@ -36,6 +36,8 @@ import { RefreshTokenDto } from "./dto/refresh-token.dto";
 // Runtime import required: NestJS uses emitDecoratorMetadata for constructor DI.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { RegisterDto } from "./dto/register.dto";
+// Runtime import required: NestJS uses emitDecoratorMetadata for constructor DI.
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { UpdateProfileDto } from "./dto/update-profile.dto";
 // Runtime import required: NestJS uses emitDecoratorMetadata for constructor DI.
  
