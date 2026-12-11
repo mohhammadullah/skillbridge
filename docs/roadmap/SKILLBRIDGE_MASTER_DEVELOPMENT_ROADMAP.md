@@ -171,27 +171,27 @@ Solution — FE: dashboard widgets (pending fulfillment count, low-stock list, r
 
 ### Phase 4 — Reviews, Trust, Verification & Location
 
-**REV-01 · P1 · Missing** — Product reviews (source + UI).
+**REV-01 · P1 · Implemented on staging (prod pending approval)** — Product reviews (source + UI). Implemented in `fe38dbb`: order-level `productOrderId` source (exactly-one-of-three CHECK, migration `20261211120000`), DELIVERED+participant eligibility, duplicate 409, product-page list via order items labelled by order number, seller aggregate inclusion. Integration-proven; browser buy→deliver→review loop not clicked (no delivered synthetic order on staging — see Phase 4 report).
 Evidence: `apps/api/src/reviews` has no product-order source; Review model = order/booking.
 Problem: delivered products cannot be rated; marketplace trust loop incomplete for commerce.
 Solution — DB: add `productOrderId` to Review + extend exactly-one-source CHECK (additive migration, mirroring booking source work). BE: create/list eligibility (DELIVERED product order, participant-only, duplicate prevention). FE: "Review" on delivered product orders + product-detail review list + seller aggregate. Deps: none (pattern proven by F-5 booking reviews). Risk: fake-review abuse — DELIVERED + ownership gates. Test: browser buy→deliver→review→appears; duplicate blocked; non-buyer blocked. Acceptance: review lifecycle mirrors booking reviews. **Size: M.**
 
-**REV-02 · P1 · Partially implemented** — Verified indicators + review quality.
+**REV-02 · P1 · Implemented on staging (prod pending approval)** — Verified indicators + review quality. Implemented in `fe38dbb`: every review payload carries `sourceKind` (ORDER/BOOKING/PRODUCT_ORDER) + `verifiedTransaction` (eligibility-gated completed/delivered source — not a payment claim); badge + source-kind labels in provider/product review UI. Integration-proven (kinds + aggregate).
 Evidence: reviews list PUBLISHED/HIDDEN only; no "Verified booking/order" badge differentiation in public provider reviews (check current rendering in FREE-06 work).
 Problem: buyers can't tell verified transaction reviews from unverified claims at a glance.
 Solution — FE: verified-transaction badge from source linkage (booking/order completed+paid). BE: include source kind in review DTOs. DB: none. Deps: REV-01 (unified sources). Risk: low. Test: verified vs legacy reviews render correctly. Acceptance: badge shown iff source transaction completed. **Size: S.**
 
-**VER-01 · P2 · Partially implemented** — Verification workflow completion.
+**VER-01 · P2 · Implemented on staging (prod pending approval)** — Verification workflow completion. Implemented in `78251fd`: applicant stepper + per-type status, NEEDS_INFORMATION prefill/resubmit (same row → PENDING, note cleared), locked pending/approved states, admin transition-aware buttons; backend note-required/resubmit rules pre-existed. Browser-proven submit→PENDING stepper on staging; admin NEEDS_INFORMATION→resubmit→approve loop integration-proven (staging admin browser login unavailable).
 Evidence: submit + admin queue verified; approval effects (badge) exist per code.
 Problem: applicants can't see review outcome details (NEEDS_INFORMATION loop untested in browser).
 Solution — FE: status timeline + resubmit-with-note on provider verification page. BE: review action note required for NEEDS_INFORMATION (verify). DB: none. Deps: FREE-06 badge rendering. Risk: low. Test: admin NEEDS_INFORMATION → applicant resubmits → APPROVED → badge. Acceptance: full loop in browser. **Size: M.**
 
-**LOC-01 · P2 · Partially implemented** — Location coverage & service areas.
+**LOC-01 · P2 · Implemented on staging (prod pending approval)** — Location coverage & service areas. Implemented in `bd6cd23` (+`13a36b0` mapper exposure, `dd540b3` card gating): `ServiceArea` model (marketplace + appointment services), migration `20261211140000` backfills areas from legacy `locationCity` (idempotent, staging-verified), city/district/radius search, booking coverage validation (structured → required+match; legacy text → contains-match; none → fail-open) for ONSITE marketplace + IN_PERSON appointment bookings with customer-location snapshots, service/appointment area editors, district + near-me search filters, booking location inputs. Integration-proven allow/block matrix; browser-proven editor create + filters + 390px.
 Evidence: services carry city/country + delivery mode; local businesses carry district/area; no structured service-area model or radius matching (schema scan: no ServiceArea; location fields are text).
 Problem: "near me" discovery is text-filter only; on-site services can't declare coverage.
 Solution — DB: `ServiceArea` (serviceId, city/district, radiusKm?) or structured fields on Service; BE: area-aware search/filter + coverage validation at booking for on-site; FE: area editor on service form + filters. Deps: FREE-05 (same form work), Phase 6 search. Risk: data migration for existing text locations (backfill best-effort). Test: booking outside area blocked with message; inside succeeds. Acceptance: area filter narrows results correctly. **Size: L.**
 
-**LOC-02 · P2 · Missing** — Favorites / saved items.
+**LOC-02 · P2 · Implemented on staging (prod pending approval)** — Favorites / saved items. Implemented in `e4325c3`: polymorphic `Favorite` (migration `20261211130000`), toggle/list/remove with visibility-gated targets + self-favorite rejection, shared heart button (cards + details, all five types), grouped Saved Items page + dashboard nav. Integration-proven (all types, isolation, unpublish filtering); browser-proven save→list→remove + logged-out redirect on staging.
 Evidence: no favorite/saved model or UI (grep-verified absence).
 Problem: repeat buyers can't bookmark services/freelancers/products.
 Solution — DB: `Favorite` (userId, targetType, targetId, unique). BE: toggle/list endpoints + ownership. FE: heart/bookmark on cards/details + Saved page. Deps: none. Risk: low. Test: browser save/unsave from two roles; IDOR negative. Acceptance: saved list persists across sessions. **Size: M.**

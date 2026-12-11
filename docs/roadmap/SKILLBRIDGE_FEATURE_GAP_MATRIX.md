@@ -13,7 +13,7 @@ Status vocabulary: **Verified** (browser-tested on main) · **Implemented** (wor
 | 4 | Freelancer proposal detail | **Implemented (prod deployed 2026-12-10)** | Real detail page (`GET proposals/:id` party-checked added); withdraw retained; staging-verified | FREE-01 |
 | 5 | Booking-start chat | **Implemented (prod deployed 2026-12-10)** | BFF `POST /api/conversations/booking/[bookingId]` + Message buttons on both booking lists and detail; staging-verified end-to-end message | COMM-01 |
 | 6 | Product-order cancel (customer) | **Implemented (prod deployed 2026-12-10)** | Cancel button on customer product-order detail (unpaid states), confirm dialog, stock-restore messaging; staging-verified | CUST-01 |
-| 7 | Product reviews | **Missing** | No product-order source in reviews service/DTOs; no UI | REV-01 |
+| 7 | Product reviews | **Implemented on staging (prod pending approval)** | `fe38dbb`: `productOrderId` source + exactly-one-of-three CHECK; DELIVERED-gated create, product list by order, seller aggregate | REV-01 |
 | 8 | Profile editing | **Implemented (prod deployed 2026-12-10)** | `PATCH /api/auth/me` (name only, trimmed 1–100) + editable profile form; email/role changes deliberately deferred; staging-verified change+revert | CUST-02 |
 
 ## 2. Customer features
@@ -32,20 +32,20 @@ Status vocabulary: **Verified** (browser-tested on main) · **Implemented** (wor
 | Product cart qty update/remove | Fixed | Was FAIL, controls added in `46ce760` |
 | Product checkout/pay/track | Verified | — |
 | Product-order cancel | Implemented (prod deployed) | CUST-01: detail-page cancel for unpaid orders; staging + prod verified |
-| Product reviews | Missing (Gap 7) | REV-01 |
+| Product reviews | Implemented on staging (Gap 7) | REV-01 (`fe38dbb`); browser loop integration-proven, not clicked (no delivered synthetic order) |
 | Appointments book/cancel/pay | Verified | — |
 | Appointment reschedule | Implemented (prod deployed) | APPT-01: customer request panel + provider accept; full loop staging + prod verified |
 | Projects publish/manage proposals | Verified | — |
 | Contracts view/accept | Verified | — |
 | Messaging (order conversations) | Verified | COMM-02 grouping next |
 | Notifications in-app | Verified | Email channel missing (COMM-04) |
-| Reviews (order/booking) | Verified | REV-02 verified-badge polish |
+| Reviews (order/booking/product) | Verified; badges Implemented on staging | REV-02 (`fe38dbb`): `sourceKind` + verified-transaction badge on all three sources |
 | Reports | Verified | — |
 | Disputes | Verified | Transition-aware UI polish (ADM-04) |
 | Refund requests | Verified | Manual completion intentionally unexecuted in audit |
 | Payment history | Verified | TEST badges present post-fix |
 | Invoices | Missing | ADM-03 |
-| Favorites/saved | Missing | LOC-02 |
+| Favorites/saved | Implemented on staging | LOC-02 (`e4325c3`): toggle/list/remove, visibility-gated, Saved Items page + nav; browser-proven save/list/remove |
 | Saved searches/alerts | Missing | DSC-01 |
 
 ## 3. Freelancer features
@@ -63,13 +63,13 @@ Status vocabulary: **Verified** (browser-tested on main) · **Implemented** (wor
 | Appointment provider services | Implemented on staging | FREE-02 (`01289a4`): full edit form incl. image upload; snapshot pricing protects existing bookings |
 | Provider availability weekly | Implemented on staging | FREE-03: overrides + blocked-periods UI (same-date replace, timezone-aware); reschedule-accept revalidates |
 | Appointments confirm/complete | Verified | Reject/no-show CODE-VERIFIED |
-| Verification submit | Verified | Badge display = FREE-06/VER-01 |
+| Verification submit | Verified; workflow Implemented on staging | VER-01 (`78251fd`): stepper, NEEDS_INFORMATION resubmit prefill, locked states; badge display = FREE-06 |
 | Proposals list/submit/withdraw | Verified (submit/list); withdraw CODE-VERIFIED | Detail page added FREE-01 (staging + prod verified) |
 | Contracts (manual draft/send) | Verified | — |
 | Orders start/submit | Verified | — |
 | Earnings/payouts | Verified | Guardrails tested; analytics widgets added SELL-03 (staging: real/test split browser-verified with test purchase) |
 | Public portfolio/profile page | Implemented on staging | FREE-06 (`01289a4`): `/providers/[id]` safe aggregate + portfolio gallery from approved service images; badge only on APPROVED verification |
-| Location/service-area editor | Missing | LOC-01 |
+| Location/service-area editor | Implemented on staging | LOC-01 (`bd6cd23`): `ServiceArea` + backfill, area editors on service/appointment forms, district/radius search, booking coverage checks |
 
 ## 4. Admin features
 
@@ -89,7 +89,7 @@ Status vocabulary: **Verified** (browser-tested on main) · **Implemented** (wor
 | Risk-hold release | Missing | SSLCommerz risk path has no resolution flow (FIN-02) |
 | Reports moderation | Verified | — |
 | Review moderation | Verified | — |
-| Verifications queue | Verified (inspect) | Approve loop = VER-01 |
+| Verifications queue | Verified (inspect); NEEDS_INFORMATION loop Implemented on staging | VER-01 resubmit loop integration-proven; admin browser click-through blocked (no staging admin credentials) |
 | Local businesses moderation | Verified | Hours editor + inquiry inbox added FREE-04 (`01289a4`, staging); public hours render integration-verified (no ACTIVE business on staging) |
 | Reconciliation | Verified | 0 findings; testMode summary present |
 | Audit logs | Verified | Attribution spot-verified |
