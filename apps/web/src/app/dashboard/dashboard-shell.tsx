@@ -44,7 +44,7 @@ const NAV_ITEMS: ReadonlyArray<NavItem> = [
   { href: "/dashboard/client/projects", label: "My Projects", roles: CA, group: "activity", icon: "briefcase" },
   { href: "/dashboard/customer/contracts", label: "Contracts", roles: CA, group: "activity", icon: "fileCheck" },
   { href: "/dashboard/customer/cart", label: "Cart", roles: CA, group: "activity", icon: "cart" },
-{ href: "/dashboard/customer/favorites", label: "Saved Items", roles: ALL, group: "activity", icon: "heart" },
+{ href: "/dashboard/favorites", label: "Saved Items", roles: ALL, group: "activity", icon: "heart" },
   { href: "/dashboard/customer/payments", label: "Payments & Refunds", roles: CA, group: "finance", icon: "wallet" },
   { href: "/dashboard/customer/reviews", label: "Reviews", roles: CA, group: "support", icon: "star" },
   { href: "/dashboard/customer/reports", label: "Reports", roles: CA, group: "support", icon: "flag" },

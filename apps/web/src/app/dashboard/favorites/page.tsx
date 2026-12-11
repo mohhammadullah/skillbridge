@@ -58,7 +58,7 @@ const SECTIONS: Array<{ type: FavoriteTargetType; title: string }> = [
   { type: "LOCAL_BUSINESS", title: "Local businesses" },
 ];
 
-export default function CustomerFavoritesPage() {
+export default function SavedItemsPage() {
   const [items, setItems] = useState<FavItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -98,7 +98,7 @@ export default function CustomerFavoritesPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Customer</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Shortlist</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Saved items</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Services, products, appointment services, providers, and local businesses you saved. Items the owner unpublished disappear from this list.</p>
       </div>
