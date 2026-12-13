@@ -282,6 +282,7 @@ Solution — BE: admin release/reject actions with audit + ledger correctness (r
 **LAUNCH-01 · P1 · Missing (process)** — Full regression repeat + release gates.
 Problem: fixes land incrementally; only a full repeat proves no regressions.
 Solution: rerun the complete workflow audit checklist (this roadmap's PASS list) on staging then prod; unit/integration suites; responsive sweep; reconciliation run; provider-status + separation probes. Release gates (all must pass): G1 auth/session (AUTH-01 acceptance), G2 finance regression (FIN-01 + separation probes), G3 browser E2E checklist green, G4 performance/SEO/a11y spot gates (DSC-02/03), G5 ops readiness (SEC-02 alerts wired, SEC-03 restore drill recorded). Live-payment enablement is a **separate gate** (FIN-01 checklist) requiring explicit owner approval — never bundled into a feature release.
+**Status (2026-12-13): executed — READY WITH LIMITATIONS.** G1/G2/G4 PASS (integration 34/34 incl. finance pack; prod SEO/separation probes), G3 PARTIAL (staging browser customer+public executed; freelancer/admin/Stripe-browser carried from prior phases), G5 PARTIAL (SEC-02 still operator-held, no DSN anywhere). Fixes on `feat/phase9-launch-readiness`: API auth throttling (failed-login + register limits), security headers (API+web), customer dashboard/disputes axe fixes — all regression-tested (unit 229, web 11, integration 34/34). Evidence: `docs/phase-reports/PHASE_9_LAUNCH_READINESS_REPORT.md`. Not merged/deployed by this work.
 **Size: M per cycle.**
 
 ## Testing strategy (all phases)
