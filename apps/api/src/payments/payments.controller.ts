@@ -166,6 +166,26 @@ export class PaymentsController {
 
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
+  @Get("admin/analytics")
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: "Admin financial analytics (daily real/test series, payout aging, stuck processing)" })
+  public async adminAnalytics(@CurrentUser() user: AuthenticatedUser, @Query("days") days?: string) {
+    const u = await this.authService.getAuthenticatedUser(user.id);
+    return this.paymentsService.getAdminAnalytics(u, days ? Number(days) : 30);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Get(":id/invoice")
+  @Roles(UserRole.CUSTOMER, UserRole.FREELANCER, UserRole.ADMIN)
+  @ApiOperation({ summary: "Invoice data for a captured payment (parties or admin; test payments flagged)" })
+  public async getInvoice(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string) {
+    const u = await this.authService.getAuthenticatedUser(user.id);
+    return this.paymentsService.getInvoice(u, id);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Get(":id")
   @ApiOperation({ summary: "Get payment detail" })
   public async getById(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string) {

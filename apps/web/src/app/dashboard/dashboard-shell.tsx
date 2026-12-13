@@ -93,6 +93,7 @@ const NAV_ITEMS: ReadonlyArray<NavItem> = [
   { href: "/dashboard/admin/payments", label: "Payments & Finance", roles: ["ADMIN"], group: "finance", icon: "wallet" },
   { href: "/dashboard/admin/reconciliation", label: "Reconciliation", roles: ["ADMIN"], group: "finance", icon: "scale" },
   // Administration
+  { href: "/dashboard/admin/users", label: "Users", roles: ["ADMIN"], group: "administration", icon: "user" },
   { href: "/dashboard/admin/audit-logs", label: "Audit Logs", roles: ["ADMIN"], group: "administration", icon: "file" },
 ];
 

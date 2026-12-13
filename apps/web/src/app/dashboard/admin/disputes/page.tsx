@@ -8,6 +8,26 @@ import { Input } from "@/components/ui/input";
 
 type Dispute = { id: string; status: string; reason: string; description: string; resolutionNote: string | null; createdAt: string; order: { orderNumber: string } };
 
+// Mirrors DisputesService.adminUpdateStatus transition table (ADM-04):
+// only backend-allowed actions are offered per state.
+const TRANSITIONS: Record<string, string[]> = {
+  OPEN: ["UNDER_REVIEW", "AWAITING_CUSTOMER", "AWAITING_PROVIDER", "RESOLVED", "REJECTED"],
+  UNDER_REVIEW: ["AWAITING_CUSTOMER", "AWAITING_PROVIDER", "RESOLVED", "REJECTED"],
+  AWAITING_CUSTOMER: ["UNDER_REVIEW", "AWAITING_PROVIDER", "RESOLVED", "REJECTED"],
+  AWAITING_PROVIDER: ["UNDER_REVIEW", "AWAITING_CUSTOMER", "RESOLVED", "REJECTED"],
+  RESOLVED: ["CLOSED"],
+  REJECTED: ["CLOSED"],
+  CLOSED: [],
+};
+const ACTION_LABELS: Record<string, string> = {
+  UNDER_REVIEW: "Under review",
+  AWAITING_CUSTOMER: "Await customer",
+  AWAITING_PROVIDER: "Await provider",
+  RESOLVED: "Resolve",
+  REJECTED: "Reject",
+  CLOSED: "Close",
+};
+
 function statusClass(status: string): string {
   if (status === "RESOLVED") return "bg-emerald-50 text-emerald-700 border-emerald-100";
   if (status === "REJECTED" || status === "CLOSED") return "bg-slate-100 text-slate-600 border-slate-200";
@@ -65,15 +85,26 @@ export default function AdminDisputesPage() {
           {d.resolutionNote ? <p className="text-sm text-foreground"><span className="font-medium text-navy">Resolution note:</span> {d.resolutionNote}</p> : null}
           <div className="space-y-2 border-t border-border pt-4">
             <label className="text-xs font-medium text-muted-foreground">Resolution/admin note</label>
-            <Input placeholder="Add note (optional unless your process requires it)" value={notes[d.id] ?? ""} onChange={(e) => setNotes((p) => ({ ...p, [d.id]: e.target.value }))} />
+            <Input placeholder="Resolution note (required to resolve or reject)" value={notes[d.id] ?? ""} onChange={(e) => setNotes((p) => ({ ...p, [d.id]: e.target.value }))} />
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" disabled={busyKey===d.id+"UNDER_REVIEW"} onClick={() => void act(d.id, "UNDER_REVIEW")}>Under review</Button>
-            <Button size="sm" variant="outline" disabled={busyKey===d.id+"AWAITING_CUSTOMER"} onClick={() => void act(d.id, "AWAITING_CUSTOMER")}>Await customer</Button>
-            <Button size="sm" variant="outline" disabled={busyKey===d.id+"AWAITING_PROVIDER"} onClick={() => void act(d.id, "AWAITING_PROVIDER")}>Await provider</Button>
-            <Button size="sm" disabled={busyKey===d.id+"RESOLVED"} onClick={() => void act(d.id, "RESOLVED")}>Resolve</Button>
-            <Button size="sm" variant="outline" disabled={busyKey===d.id+"REJECTED"} onClick={() => void act(d.id, "REJECTED")}>Reject</Button>
-            <Button size="sm" variant="outline" disabled={busyKey===d.id+"CLOSED"} onClick={() => void act(d.id, "CLOSED")}>Close</Button>
+            {(TRANSITIONS[d.status] ?? []).map((status) => {
+              const needsNote = status === "RESOLVED" || status === "REJECTED";
+              const noteMissing = needsNote && !(notes[d.id]?.trim());
+              return (
+                <Button
+                  key={status}
+                  size="sm"
+                  variant={status === "RESOLVED" ? undefined : "outline"}
+                  disabled={busyKey === d.id + status || noteMissing}
+                  title={noteMissing ? "A resolution note is required for this action" : undefined}
+                  onClick={() => void act(d.id, status)}
+                >
+                  {busyKey === d.id + status ? "Working..." : ACTION_LABELS[status] ?? status}
+                </Button>
+              );
+            })}
+            {(TRANSITIONS[d.status] ?? []).length === 0 ? <p className="text-xs text-muted-foreground">No further actions — this dispute is closed.</p> : null}
           </div>
         </CardContent></Card>
       ))}{items.length===0 ? <Card><CardContent className="py-14 text-center"><p className="font-semibold text-navy">No disputes found</p><p className="mt-2 text-sm text-muted-foreground">Disputes will appear here when they are created.</p></CardContent></Card> : null}</div> : null}
