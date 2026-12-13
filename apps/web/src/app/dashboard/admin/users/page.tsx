@@ -55,7 +55,7 @@ export default function AdminUsersPage() {
   useEffect(() => { void load(); }, [load]);
 
   const setStatus = async (target: AdminUser, status: string) => {
-    const verb = status === "SUSPENDED" ? "suspend" : "reactivate";
+    const verb = status === "SUSPENDED" ? "suspended" : "reactivated";
     if (!window.confirm(`${status === "SUSPENDED" ? "Suspend" : "Reactivate"} ${target.email}? ${status === "SUSPENDED" ? "They will be signed out everywhere immediately." : "They will be able to sign in again."}`)) return;
     setBusyId(target.id);
     setError(null);
@@ -65,7 +65,7 @@ export default function AdminUsersPage() {
       const d = await res.json().catch(() => null);
       if (!res.ok) throw new Error((d as { message?: string } | null)?.message ?? "Failed to update user status");
       setItems((prev) => prev.map((u) => (u.id === target.id ? { ...u, status } : u)));
-      setNotice(`User ${verb}d: ${target.email}`);
+      setNotice(`User ${verb}: ${target.email}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to update user status");
     } finally {
