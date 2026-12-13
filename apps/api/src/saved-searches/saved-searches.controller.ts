@@ -5,6 +5,7 @@ import type { AuthenticatedUser } from "../auth/auth.interfaces";
 import { AuthService } from "../auth/auth.service";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { CreateSavedSearchDto, UpdateSavedSearchDto } from "./dto/saved-search.dto";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { SavedSearchesService } from "./saved-searches.service";
