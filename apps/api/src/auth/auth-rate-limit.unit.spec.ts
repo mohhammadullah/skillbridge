@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import test from "node:test";
 import { HttpException } from "@nestjs/common";
-import { AuthAttemptLimiter, readAuthRateLimitConfig } from "./auth-rate-limit";
+import { AuthAttemptLimiter, normalizeClientIp, readAuthRateLimitConfig } from "./auth-rate-limit";
 
 function limiter(overrides: Partial<{ loginMaxFailures: number; registerIpLimit: number }> = {}): AuthAttemptLimiter {
   return new AuthAttemptLimiter({
@@ -50,6 +50,15 @@ void test("register attempts throttle per ip", () => {
     (err: unknown) => err instanceof HttpException && err.getStatus() === 429,
   );
   lim.assertRegisterAllowed("5.6.7.9", now + 2);
+});
+
+void test("normalizeClientIp collapses mapped/dual-stack forms to one throttle key", () => {
+  assert.equal(normalizeClientIp("::ffff:203.0.113.7"), "203.0.113.7");
+  assert.equal(normalizeClientIp("203.0.113.7"), "203.0.113.7");
+  assert.equal(normalizeClientIp("2001:db8:1:2:3:4:5:6"), "2001:0db8:0001:0002::/64");
+  assert.equal(normalizeClientIp("2001:db8:1:2:ffff:eeee"), "2001:0db8:0001:0002::/64");
+  assert.equal(normalizeClientIp("2001:DB8::1"), "2001:0db8:0000:0000::/64");
+  assert.equal(normalizeClientIp("unknown"), "unknown");
 });
 
 void test("readAuthRateLimitConfig defaults are safe and invalid env falls back", () => {

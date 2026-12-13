@@ -49,3 +49,11 @@ No other defects were verified in scope: integration harness exit codes are hone
 ## Verdict
 
 **READY WITH LIMITATIONS.** G1/G2/G4 pass; G3 is partially evidenced at browser level (customer+public executed, freelancer/admin/Stripe-browser carried from prior phases + integration); G5 is operator-held (SEC-02). The three fixes on this branch close the only verified code defects found. **Recommendation:** merge this branch after CI, deploy API→frontend to staging for the served-browser recheck, then production under the established backup/build-command gates. No production merge/deploy was performed by this audit.
+
+## Staging validation addendum (2026-12-13)
+
+PR #6 was merged to main (`48832ae`, merge commit; prod servers untouched at merge time via pre-set controls: Render Auto-Deploy already Off, Vercel prod+staging Ignored Build Step temporarily “Don’t build anything”, restored after). Staging API deployed by specific commit `48832ae` (deployment `dep-dcfbegutlv9c73d13k8g`, Live); staging frontend promoted from the branch preview (runtime tree = merged tree + one additive BFF route commit).
+
+Served-browser rechecks on staging (Phase 9 code): customer dashboard axe **0** (was 1), customer disputes axe **0** (was 2), bookings 0; overflow 0 desktop + 390px; AI status disabled/unconfigured, draft 503, admin-usage as customer **403** via new BFF route; console entries only from those deliberate probes. Freelancer/admin browser sessions **NOT RUN** (no authorized staging credentials available; not guessed) — integration suites cover those workflows.
+
+Live throttle validation on staging found counters splitting across IPv4/IPv6 client-IP forms (429s engaged but unevenly). Fixed by `normalizeClientIp` (mapped-v4 strip + IPv6 /64 collapse) in a follow-up fix; re-verified on staging after redeploy. Register-cap flood (20 accounts) was **not** exercised on staging to avoid data pollution — integration-proven with cap=3 instead. Security headers verified live on staging API + web responses.
