@@ -61,3 +61,16 @@ Added the pre-release isolated drill plan to `docs/ops/BACKUP_RESTORE_RUNBOOK.md
 Deliberate: `AI_ENABLED` defaults false, no provider key exists in any environment, the mock provider is production-blocked, and the phase gate requires owner-approved, feature-by-feature staging enablement with a real (test) key and golden-set pass first. With the flag off, drafting/support return 503 and recommendations/search serve the pre-existing deterministic behavior — zero production behavior change.
 
 **Next recommended phase: Phase 9 — Final Regression & Launch Readiness** (per master roadmap), with AI enablement as a separate owner-approved gate thereafter.
+
+## Staging validation addendum (2026-12-13, staging only)
+
+PR #5 re-reviewed against production `5d477e5` (38 files incl. docs), then deployed **to staging only** by specific commits — PR #5 was not merged and production was not touched:
+
+- **API:** Render `skillbridge-staging` Manual Deploy of exact commit `3a87d4525866ff66fc10b9ce71b789f493492e1f` (deployment `dep-dcf99hmtlv9c73cqlilg`, Live). Staging build command includes `prisma migrate deploy`, so migration `20261213140000_phase8_ai_foundation` applied on staging (successful `&&`-chained build + live service). Isolation re-verified: staging env has 30 keys with no `AI_*`/`OPENAI_*`/`SENTRY_*` entries; staging DB distinct from production (3 vs 23 public services).
+- **Frontend:** Vercel `skillbridge-6sal` preview for `3a87d45` promoted to Production (production rebuild, Ready) — staging domain only.
+- **Disabled-mode verification (authenticated synthetic customer, browser):** `GET /api/ai/status` → `enabled:false, configured:false`, all four features false; draft/support → **503** “AI features are disabled”; recommendations → **200 deterministic** fallback with real candidate items; NL search → **200 deterministic**; AI search box absent from `/services` (flag off in build); admin usage unauthenticated → 401 on the API (no BFF route by design; authenticated 403 proven in integration). No provider calls or credits: disabled paths never construct a provider and no key exists on staging.
+- **No regressions:** services list (3 items preserved), bookings/payments/messages pages render for the customer; console clean on page reloads (earlier 503/404 entries were from the disabled-AI probe fetches themselves).
+- **Rollback (documented):** API = Manual Deploy of `5d477e5` (ledger migration additive/inert); frontend = promote previous production deployment / Instant Rollback in Vercel.
+- Operator enablement procedure (key creation, backend-only staging env, budgets, Sentry, golden sets, real-provider contract tests): `docs/ops/AI_OPERATOR_READINESS.md`.
+
+**Recommendation: GO for a future production-merge decision on PR #5** (staging-validated, disabled-by-default, additive migration, CI green) — with AI enablement itself remaining a separate owner-approved, per-feature gate after key/budget/golden-set steps. No production merge or deployment was performed in this validation.
