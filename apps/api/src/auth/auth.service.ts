@@ -30,6 +30,7 @@ import type {
 import type { LoginDto } from "./dto/login.dto";
 import type { RegisterDto } from "./dto/register.dto";
 import { PublicRegistrationRole } from "./dto/register.dto";
+import { authAttemptLimiter } from "./auth-rate-limit";
 
 /** Previous-token grace window after rotation. Concurrent requests/tabs that
  *  still hold the just-rotated token may exchange it once for a fresh pair
@@ -59,7 +60,9 @@ export class AuthService {
     private readonly configService: ConfigService,
   ) {}
 
-  public async register(dto: RegisterDto): Promise<{ user: User; tokens: AuthTokens }> {
+  public async register(dto: RegisterDto, ip = "unknown"): Promise<{ user: User; tokens: AuthTokens }> {
+    authAttemptLimiter.assertRegisterAllowed(ip);
+    authAttemptLimiter.recordRegisterAttempt(ip);
     const email = this.normalizeEmail(dto.email);
     const passwordHash = await this.hashPassword(dto.password);
     const role = this.resolveRegistrationRole(dto.role);
@@ -85,8 +88,9 @@ export class AuthService {
     return { user, tokens };
   }
 
-  public async login(dto: LoginDto): Promise<{ user: User; tokens: AuthTokens }> {
+  public async login(dto: LoginDto, ip = "unknown"): Promise<{ user: User; tokens: AuthTokens }> {
     const email = this.normalizeEmail(dto.email);
+    authAttemptLimiter.assertLoginAllowed(ip, email);
     const user = await this.prisma.user.findUnique({ where: { email } });
 
     // Always perform a password comparison path to reduce user-enumeration timing
@@ -97,8 +101,10 @@ export class AuthService {
     const passwordValid = await this.verifyPassword(passwordHash, dto.password);
 
     if (!user || !passwordValid) {
+      authAttemptLimiter.recordLoginFailure(ip, email);
       throw new UnauthorizedException("Invalid email or password");
     }
+    authAttemptLimiter.clearLoginFailures(ip, email);
 
     // ADM-01: suspended accounts cannot obtain new sessions (checked only
     // after password verification so suspension state is not enumerable).

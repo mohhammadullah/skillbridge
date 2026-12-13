@@ -6,8 +6,17 @@ import {
   HttpStatus,
   Patch,
   Post,
+  Req,
   UseGuards,
 } from "@nestjs/common";
+import type { Request } from "express";
+
+/** Client IP for auth throttling: first X-Forwarded-For hop (platform proxy) else socket IP. */
+function clientIp(req: Request): string {
+  const forwarded = req.headers["x-forwarded-for"];
+  const first = Array.isArray(forwarded) ? forwarded[0] : forwarded?.split(",")[0]?.trim();
+  return first || req.ip || "unknown";
+}
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -57,8 +66,8 @@ export class AuthController {
   @ApiCreatedResponse({ type: AuthResponseDto })
   @ApiBadRequestResponse({ description: "Invalid request body" })
   @ApiConflictResponse({ description: "An account with this email already exists" })
-  public async register(@Body() dto: RegisterDto): Promise<AuthResponseDto> {
-    const result = await this.authService.register(dto);
+  public async register(@Body() dto: RegisterDto, @Req() req: Request): Promise<AuthResponseDto> {
+    const result = await this.authService.register(dto, clientIp(req));
     return {
       user: this.authService.toUserResponse(result.user),
       tokens: result.tokens,
@@ -72,8 +81,8 @@ export class AuthController {
   @ApiOkResponse({ type: AuthResponseDto })
   @ApiBadRequestResponse({ description: "Invalid request body" })
   @ApiUnauthorizedResponse({ description: "Invalid email or password" })
-  public async login(@Body() dto: LoginDto): Promise<AuthResponseDto> {
-    const result = await this.authService.login(dto);
+  public async login(@Body() dto: LoginDto, @Req() req: Request): Promise<AuthResponseDto> {
+    const result = await this.authService.login(dto, clientIp(req));
     return {
       user: this.authService.toUserResponse(result.user),
       tokens: result.tokens,
