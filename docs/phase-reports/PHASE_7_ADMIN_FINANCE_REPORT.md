@@ -65,3 +65,11 @@
 - Invoice PDF is browser print (no server PDF generation dependency added).
 
 **Stopped before merge/production, per instructions.** Exact next phase: **Phase 8 — AI Integration (gated)**, after Phase 6 groundwork (done) and SEC-02 operator setup; Phase 9 launch gates thereafter.
+
+## Addendum — admin browser E2E attempt (2026-12-13)
+
+A dedicated follow-up attempted the remaining admin-session browser pass (users suspend/reactivate cycle, analytics views, sweep, invoice open, dispute transitions, axe/responsive on admin pages). Pre-checks passed (branch `feat/phase7-admin-finance` @ `500bcb6`, staging API/FE healthy). The operator provided an admin email + password for this purpose; a single sign-in attempt on **staging** was rejected by the API (“Invalid email or password”), and `/api/auth/me` confirms no session exists. Per the task’s no-guessing/no-reset rules, no further credential attempts, resets, or account changes were made, and the credentials were not tried against production.
+
+**Result: all admin-session browser items NOT RUN** (users lifecycle, analytics views, sweep execution, invoice open, dispute transitions as admin). The non-admin evidence stands: freelancer denial on admin routes, dashboard fetch-scoping network proof, integration coverage of every admin endpoint including audit rows.
+
+**Exact unblock (any one):** (1) the correct password for that admin account **as it exists on staging** (the staging database’s only documented admin is `staging-admin@skillbridge.test`; the provided Gmail identity appears to be a production-side admin with no staging counterpart), (2) the `staging-admin@skillbridge.test` password via the operator’s secure channel, (3) the operator signing in as admin in this browser on the staging origin (session persists for the E2E), or (4) renewed explicit authorization for the documented temporary-reset pattern on staging only. On any of these, the full A–F browser pass is a short re-run; no code changes are expected to be needed.
