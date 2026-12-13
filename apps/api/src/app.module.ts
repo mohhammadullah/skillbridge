@@ -1,4 +1,4 @@
-import { Module } from "@nestjs/common";
+import { Module, type MiddlewareConsumer, type NestModule } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { AuthModule } from "./auth/auth.module";
 import { BookingModule } from "./booking/booking.module";
@@ -30,6 +30,7 @@ import { MailModule } from "./mail/mail.module";
 import { SavedSearchesModule } from "./saved-searches/saved-searches.module";
 import { AdminUsersModule } from "./admin-users/admin-users.module";
 import { AiModule } from "./ai/ai.module";
+import { SecurityHeadersMiddleware } from "./observability/security-headers.middleware";
 
 @Module({
   imports: [
@@ -70,4 +71,8 @@ import { AiModule } from "./ai/ai.module";
   ],
   controllers: [LivenessController, ReadinessController],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  public configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(SecurityHeadersMiddleware).forRoutes("*");
+  }
+}
