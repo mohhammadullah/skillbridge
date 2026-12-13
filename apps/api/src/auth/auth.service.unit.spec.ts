@@ -36,6 +36,7 @@ class FakePrismaService {
         name: data.name,
         passwordHash: data.passwordHash,
         role: data.role,
+        status: "ACTIVE" as User["status"],
         createdAt: new Date("2026-01-01T00:00:00.000Z"),
         updatedAt: new Date("2026-01-01T00:00:00.000Z"),
       };

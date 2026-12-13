@@ -28,6 +28,7 @@ import { ProvidersModule } from "./providers/providers.module";
 import { FavoritesModule } from "./favorites/favorites.module";
 import { MailModule } from "./mail/mail.module";
 import { SavedSearchesModule } from "./saved-searches/saved-searches.module";
+import { AdminUsersModule } from "./admin-users/admin-users.module";
 
 @Module({
   imports: [
@@ -63,6 +64,7 @@ import { SavedSearchesModule } from "./saved-searches/saved-searches.module";
     FavoritesModule,
     MailModule,
     SavedSearchesModule,
+    AdminUsersModule,
   ],
   controllers: [LivenessController, ReadinessController],
 })

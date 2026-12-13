@@ -56,7 +56,7 @@ function asArray<T>(data: unknown): T[] {
 }
 
 type Counts = { bookingsActive: number | null; bookingsCompleted: number | null; productOrders: number | null; appointments: number | null; projects: number | null; proposals: number | null; availableCents: number | null; netCents: number | null; feeCents: number | null; unread: number | null };
-type AdminOverview = { users: { total: number }; verifications: { pending: number }; reports: { open: number }; disputes: { active: number } };
+type AdminOverview = { users: { total: number }; verifications: { pending: number }; reports: { open: number }; disputes: { active: number }; testPayments?: Array<{ status: string; count: number; amountCents: number }> };
 
 export default function DashboardPage(): React.JSX.Element {
   const { user } = useAuth();
@@ -128,6 +128,7 @@ export default function DashboardPage(): React.JSX.Element {
     { label: "Pending verifications", value: String(admin.verifications.pending), href: "/dashboard/admin/verifications" },
     { label: "Open reports", value: String(admin.reports.open), href: "/dashboard/admin/reports" },
     { label: "Active disputes", value: String(admin.disputes.active), href: "/dashboard/admin/disputes" },
+    { label: "Test-mode payments", value: String((admin.testPayments ?? []).reduce((n, p) => n + p.count, 0)), hint: `${money((admin.testPayments ?? []).reduce((n, p) => n + p.amountCents, 0))} excluded from real totals`, href: "/dashboard/admin/payments" },
   ] : role === "FREELANCER" ? [
     { label: "Active bookings", value: counts.bookingsActive === null ? "—" : String(counts.bookingsActive), hint: "Requested + accepted", href: "/dashboard/freelancer/bookings" },
     { label: "Proposals", value: counts.proposals === null ? "—" : String(counts.proposals), href: "/dashboard/freelancer/proposals" },
