@@ -20,10 +20,11 @@ describe("SiteHeader auth CTA states", () => {
 
   it("shows loading placeholder while session is loading", () => {
     useAuthMock.mockReturnValue({ user: null, status: "loading", isLoading: true });
-    render(<SiteHeader />);
+    const { container } = render(<SiteHeader />);
     expect(screen.queryByText("Sign in")).not.toBeInTheDocument();
     expect(screen.queryByText("Get started")).not.toBeInTheDocument();
-    expect(screen.getAllByLabelText("Loading session").length).toBeGreaterThan(0);
+    // Decorative skeletons are hidden from AT (aria-hidden), never labelled.
+    expect(container.querySelectorAll('div[aria-hidden="true"]').length).toBeGreaterThan(0);
   });
 
   it("shows guest CTAs when unauthenticated", () => {
