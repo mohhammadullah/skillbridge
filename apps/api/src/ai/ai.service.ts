@@ -94,6 +94,12 @@ export class AiService {
       provider: cfg.provider,
       features: cfg.features,
       promptVersion: PROMPT_VERSION,
+      chat: {
+        enabled: cfg.chatEnabled && cfg.features.CHAT,
+        configured: cfg.provider === "mock" ? mockAllowed() : Boolean(cfg.groqApiKey),
+        provider: cfg.provider === "mock" ? "mock" : "groq",
+        model: cfg.chatModel,
+      },
     };
   }
 

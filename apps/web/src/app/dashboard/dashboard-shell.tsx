@@ -77,6 +77,7 @@ const NAV_ITEMS: ReadonlyArray<NavItem> = [
   { href: "/dashboard/freelancer/earnings", label: "Earnings", roles: FA, group: "finance", icon: "wallet" },
   // Communication (all)
   { href: "/dashboard/messages", label: "Messages", roles: ALL, group: "communication", icon: "message" },
+  { href: "/dashboard/ai-chat", label: "AI Chat", roles: ALL, group: "communication", icon: "message" },
   { href: "/dashboard/notifications", label: "Notifications", roles: ALL, group: "communication", icon: "bell" },
   // Account (all)
   { href: "/dashboard/profile", label: "Profile & Settings", roles: ALL, group: "account", icon: "user" },

@@ -1,5 +1,13 @@
 import OpenAI from "openai";
-import { AiProviderTimeoutError, AiProviderUnavailableError, type AiCompletionRequest, type AiCompletionResult, type AiProvider } from "./ai-provider.interface";
+import {
+  AiProviderTimeoutError,
+  AiProviderUnavailableError,
+  type AiChatCompletionRequest,
+  type AiCompletionRequest,
+  type AiCompletionResult,
+  type AiProvider,
+  type AiStreamChunk,
+} from "./ai-provider.interface";
 import type { AiConfig } from "./ai.config";
 
 /**
@@ -39,6 +47,47 @@ export class OpenAiAiProvider implements AiProvider {
         inputTokens: response.usage?.input_tokens ?? null,
         outputTokens: response.usage?.output_tokens ?? null,
       };
+    } catch (error) {
+      if (error instanceof AiProviderUnavailableError) throw error;
+      const name = error instanceof Error ? error.name : "";
+      const message = error instanceof Error ? error.message : "";
+      if (name === "APIConnectionTimeoutError" || name === "AbortError" || /timed? ?out|abort/i.test(message)) {
+        throw new AiProviderTimeoutError();
+      }
+      throw new AiProviderUnavailableError();
+    }
+  }
+
+  public async *streamComplete(request: AiChatCompletionRequest): AsyncIterable<AiStreamChunk> {
+    if (!this.config.apiKey) throw new AiProviderUnavailableError();
+    const client = new OpenAI({
+      apiKey: this.config.apiKey,
+      ...(this.config.baseUrl ? { baseURL: this.config.baseUrl } : {}),
+      timeout: this.config.timeoutMs,
+      maxRetries: 0,
+    });
+    const instructions = request.messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n");
+    const input = request.messages.filter((m) => m.role !== "system").map((m) => ({ role: m.role, content: m.content }));
+    try {
+      const stream = await client.responses.create({
+        model: request.model,
+        ...(instructions ? { instructions } : {}),
+        input: input as never,
+        max_output_tokens: request.maxOutputTokens,
+        stream: true,
+      });
+      let inputTokens: number | null = null;
+      let outputTokens: number | null = null;
+      for await (const event of stream) {
+        const e = event as { type?: string; delta?: unknown; response?: { usage?: { input_tokens?: number; output_tokens?: number } } };
+        if (e.type === "response.output_text.delta" && typeof e.delta === "string" && e.delta) {
+          yield { type: "delta", text: e.delta };
+        } else if (e.type === "response.completed" && e.response?.usage) {
+          inputTokens = e.response.usage.input_tokens ?? inputTokens;
+          outputTokens = e.response.usage.output_tokens ?? outputTokens;
+        }
+      }
+      yield { type: "done", inputTokens, outputTokens };
     } catch (error) {
       if (error instanceof AiProviderUnavailableError) throw error;
       const name = error instanceof Error ? error.name : "";

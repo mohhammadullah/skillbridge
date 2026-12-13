@@ -7,6 +7,26 @@ import type { DeliveryMode, ServiceType } from "@skillbridge/prisma";
  * an invalid value is dropped and the deterministic baseline is used.
  */
 
+/** Rough token estimate used only for context budgeting (never for billing — providers report real usage). */
+export function estimateTokens(text: string): number {
+  return Math.max(1, Math.ceil(text.length / 4));
+}
+
+/**
+ * Trim oldest history messages until the estimated total fits the budget.
+ * Always keeps at least the newest message and never mutates the input.
+ */
+export function trimChatHistory<T extends { content: string }>(messages: T[], maxEstimatedTokens: number): T[] {
+  if (maxEstimatedTokens <= 0) return messages.slice(-1);
+  const kept = [...messages];
+  let total = kept.reduce((n, m) => n + estimateTokens(m.content), 0);
+  while (kept.length > 1 && total > maxEstimatedTokens) {
+    const removed = kept.shift() as T;
+    total -= estimateTokens(removed.content);
+  }
+  return kept;
+}
+
 export function parseJsonText(text: string): unknown | null {
   try {
     return JSON.parse(text) as unknown;

@@ -15,6 +15,30 @@ export class AiProviderTimeoutError extends Error {
   }
 }
 
+/** Provider quota/rate limit (e.g. free-tier exhaustion) — surfaced to users as a friendly retry message, never a fabricated answer. */
+export class AiProviderRateLimitError extends Error {
+  public constructor() {
+    super("AI provider rate limit reached");
+    this.name = "AiProviderRateLimitError";
+  }
+}
+
+export interface AiChatMessage {
+  role: "system" | "user" | "assistant";
+  content: string;
+}
+
+export interface AiChatCompletionRequest {
+  feature: AiFeature;
+  messages: AiChatMessage[];
+  model: string;
+  maxOutputTokens: number;
+}
+
+export type AiStreamChunk =
+  | { type: "delta"; text: string }
+  | { type: "done"; inputTokens: number | null; outputTokens: number | null };
+
 export interface AiCompletionRequest {
   feature: AiFeature;
   instructions: string;
@@ -39,4 +63,5 @@ export interface AiCompletionResult {
 export interface AiProvider {
   readonly name: string;
   complete(request: AiCompletionRequest): Promise<AiCompletionResult>;
+  streamComplete(request: AiChatCompletionRequest): AsyncIterable<AiStreamChunk>;
 }
