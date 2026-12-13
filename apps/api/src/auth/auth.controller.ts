@@ -6,8 +6,25 @@ import {
   HttpStatus,
   Patch,
   Post,
+  Req,
   UseGuards,
 } from "@nestjs/common";
+import type { Request } from "express";
+
+/**
+ * Client IP for auth throttling. Behind Render's proxy the client-supplied
+ * X-Forwarded-For entries precede the proxy-appended real client IP, so the
+ * FIRST hop is spoofable and must not be trusted: prefer X-Real-IP (set by
+ * the platform LB), else the LAST X-Forwarded-For entry, else socket IP.
+ */
+function clientIp(req: Request): string {
+  const realIp = req.headers["x-real-ip"];
+  const realFirst = (Array.isArray(realIp) ? realIp[0] : realIp)?.trim();
+  if (realFirst) return realFirst;
+  const forwarded = req.headers["x-forwarded-for"];
+  const entries = (Array.isArray(forwarded) ? forwarded.join(",") : forwarded ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  return entries[entries.length - 1] || req.ip || "unknown";
+}
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -57,8 +74,8 @@ export class AuthController {
   @ApiCreatedResponse({ type: AuthResponseDto })
   @ApiBadRequestResponse({ description: "Invalid request body" })
   @ApiConflictResponse({ description: "An account with this email already exists" })
-  public async register(@Body() dto: RegisterDto): Promise<AuthResponseDto> {
-    const result = await this.authService.register(dto);
+  public async register(@Body() dto: RegisterDto, @Req() req: Request): Promise<AuthResponseDto> {
+    const result = await this.authService.register(dto, clientIp(req));
     return {
       user: this.authService.toUserResponse(result.user),
       tokens: result.tokens,
@@ -72,8 +89,8 @@ export class AuthController {
   @ApiOkResponse({ type: AuthResponseDto })
   @ApiBadRequestResponse({ description: "Invalid request body" })
   @ApiUnauthorizedResponse({ description: "Invalid email or password" })
-  public async login(@Body() dto: LoginDto): Promise<AuthResponseDto> {
-    const result = await this.authService.login(dto);
+  public async login(@Body() dto: LoginDto, @Req() req: Request): Promise<AuthResponseDto> {
+    const result = await this.authService.login(dto, clientIp(req));
     return {
       user: this.authService.toUserResponse(result.user),
       tokens: result.tokens,

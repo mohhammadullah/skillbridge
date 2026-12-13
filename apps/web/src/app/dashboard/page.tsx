@@ -166,7 +166,7 @@ export default function DashboardPage(): React.JSX.Element {
       <div className="grid gap-4 lg:grid-cols-5">
         <Card className="lg:col-span-3">
           <CardHeader>
-            <CardTitle className="text-lg">Needs attention</CardTitle>
+            <CardTitle as="h2" className="text-lg">Needs attention</CardTitle>
             <CardDescription>Items that need your action, based on live account state.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2.5">
@@ -185,7 +185,7 @@ export default function DashboardPage(): React.JSX.Element {
         </Card>
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle className="text-lg">Recent activity</CardTitle>
+            <CardTitle as="h2" className="text-lg">Recent activity</CardTitle>
             <CardDescription>Latest notifications on your account.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2.5">
