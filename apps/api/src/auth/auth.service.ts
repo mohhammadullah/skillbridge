@@ -16,7 +16,7 @@ import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
 import type { JwtSignOptions } from "@nestjs/jwt";
 import * as argon2 from "argon2";
-import { Prisma, UserRole } from "@skillbridge/prisma";
+import { Prisma, UserRole, UserStatus } from "@skillbridge/prisma";
 import type { User } from "@skillbridge/prisma";
 // Runtime import required: NestJS uses emitDecoratorMetadata for constructor DI.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
@@ -100,6 +100,12 @@ export class AuthService {
       throw new UnauthorizedException("Invalid email or password");
     }
 
+    // ADM-01: suspended accounts cannot obtain new sessions (checked only
+    // after password verification so suspension state is not enumerable).
+    if (user.status === UserStatus.SUSPENDED) {
+      throw new ForbiddenException("Account suspended. Contact support.");
+    }
+
     const tokens = await this.issueTokens(user);
     return { user, tokens };
   }
@@ -120,6 +126,15 @@ export class AuthService {
     let current: typeof initial = initial;
 
     const user = current.user;
+
+    // ADM-01: suspended accounts lose all refresh sessions immediately.
+    if (user.status === UserStatus.SUSPENDED) {
+      await this.prisma.refreshToken.updateMany({
+        where: { userId: user.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      throw new UnauthorizedException("Account suspended");
+    }
 
     // Bounded hop loop: active token → rotate. Just-rotated token within the
     // grace window → follow replacedByHash to the active successor and rotate
@@ -227,6 +242,12 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) {
       throw new UnauthorizedException("User no longer exists");
+    }
+    // ADM-01: suspension takes effect on the next authenticated API call
+    // (access tokens are short-lived; this DB check is the enforcement point
+    // used by BFF-served controllers).
+    if (user.status === UserStatus.SUSPENDED) {
+      throw new UnauthorizedException("Account suspended");
     }
     return user;
   }

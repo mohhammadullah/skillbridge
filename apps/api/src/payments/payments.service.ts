@@ -617,6 +617,193 @@ export class PaymentsService {
   }
 
   /**
+   * ADM-02 time-series analytics (admin only). Daily buckets are UTC days over
+   * the last `days` days (7/30/90). Real and test-mode money are ALWAYS split
+   * via Payment.isTestMode and never summed together. Rates:
+   * declineRate = FAILED / (SUCCEEDED + FAILED), expiryRate = EXPIRED /
+   * (SUCCEEDED + EXPIRED), computed over the window per mode.
+   * Also surfaces FIN-02 visibility: PROCESSING payments older than the
+   * 30-minute expiry window ("stuck") — the Stripe path has no risk-hold
+   * state; stuck rows are exactly what the expire-stale sweep transitions.
+   */
+  public async getAdminAnalytics(user: Pick<User, "id" | "role">, daysInput = 30) {
+    if (user.role !== UserRole.ADMIN) throw new ForbiddenException("Admin access required");
+    const days = [7, 30, 90].includes(daysInput) ? daysInput : 30;
+    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    since.setUTCHours(0, 0, 0, 0);
+
+    type PayRow = { day: string; isTestMode: boolean; status: string; count: number; amountCents: number };
+    type FeeRow = { day: string; isTestMode: boolean; feeCents: number };
+    const [payRows, feeRows, agingPayouts, stuckReal, stuckTest] = await Promise.all([
+      this.prisma.$queryRaw<PayRow[]>(Prisma.sql`
+        SELECT (date_trunc('day', "createdAt" AT TIME ZONE 'UTC'))::date::text AS day,
+               "isTestMode", status::text AS status, COUNT(*)::int AS count, COALESCE(SUM("amountCents"), 0)::int AS "amountCents"
+        FROM "payments"
+        WHERE "createdAt" >= ${since}
+        GROUP BY 1, 2, 3
+      `),
+      this.prisma.$queryRaw<FeeRow[]>(Prisma.sql`
+        SELECT day, "isTestMode", SUM("platformFeeCents")::int AS "feeCents" FROM (
+          SELECT (date_trunc('day', p."createdAt" AT TIME ZONE 'UTC'))::date::text AS day, p."isTestMode", e."platformFeeCents"
+          FROM "freelancer_earnings" e JOIN "payments" p ON p.id = e."paymentId" WHERE p."createdAt" >= ${since}
+          UNION ALL
+          SELECT (date_trunc('day', p."createdAt" AT TIME ZONE 'UTC'))::date::text AS day, p."isTestMode", e."platformFeeCents"
+          FROM "seller_earnings" e JOIN "payments" p ON p.id = e."paymentId" WHERE p."createdAt" >= ${since}
+          UNION ALL
+          SELECT (date_trunc('day', p."createdAt" AT TIME ZONE 'UTC'))::date::text AS day, p."isTestMode", e."platformFeeCents"
+          FROM "appointment_provider_earnings" e JOIN "payments" p ON p.id = e."paymentId" WHERE p."createdAt" >= ${since}
+        ) fee_events
+        GROUP BY 1, 2
+      `),
+      this.prisma.payout.findMany({
+        where: { status: { in: [PayoutStatus.REQUESTED, PayoutStatus.APPROVED, PayoutStatus.PROCESSING] } },
+        select: { createdAt: true, amountCents: true },
+      }),
+      this.prisma.payment.aggregate({
+        where: { isTestMode: false, status: PaymentStatus.PROCESSING, createdAt: { lt: new Date(Date.now() - PAYMENT_EXPIRY_MS) } },
+        _count: { _all: true },
+        _sum: { amountCents: true },
+      }),
+      this.prisma.payment.aggregate({
+        where: { isTestMode: true, status: PaymentStatus.PROCESSING, createdAt: { lt: new Date(Date.now() - PAYMENT_EXPIRY_MS) } },
+        _count: { _all: true },
+        _sum: { amountCents: true },
+      }),
+    ]);
+
+    const dayKeys: string[] = [];
+    for (let i = 0; i < days; i++) {
+      const d = new Date(since.getTime() + i * 24 * 60 * 60 * 1000);
+      dayKeys.push(d.toISOString().slice(0, 10));
+    }
+    const byDay = new Map<string, { realCount: number; realGrossCents: number; realSucceeded: number; realFailed: number; realExpired: number; testCount: number; testGrossCents: number; testSucceeded: number; testFailed: number; testExpired: number; feeCentsReal: number; feeCentsTest: number }>();
+    for (const day of dayKeys) {
+      byDay.set(day, { realCount: 0, realGrossCents: 0, realSucceeded: 0, realFailed: 0, realExpired: 0, testCount: 0, testGrossCents: 0, testSucceeded: 0, testFailed: 0, testExpired: 0, feeCentsReal: 0, feeCentsTest: 0 });
+    }
+    for (const r of payRows) {
+      const bucket = byDay.get(r.day);
+      if (!bucket) continue;
+      if (r.isTestMode) {
+        bucket.testCount += r.count;
+        bucket.testGrossCents += r.amountCents;
+        if (r.status === "SUCCEEDED") bucket.testSucceeded += r.count;
+        if (r.status === "FAILED") bucket.testFailed += r.count;
+        if (r.status === "EXPIRED") bucket.testExpired += r.count;
+      } else {
+        bucket.realCount += r.count;
+        bucket.realGrossCents += r.amountCents;
+        if (r.status === "SUCCEEDED") bucket.realSucceeded += r.count;
+        if (r.status === "FAILED") bucket.realFailed += r.count;
+        if (r.status === "EXPIRED") bucket.realExpired += r.count;
+      }
+    }
+    for (const r of feeRows) {
+      const bucket = byDay.get(r.day);
+      if (!bucket) continue;
+      if (r.isTestMode) bucket.feeCentsTest += r.feeCents;
+      else bucket.feeCentsReal += r.feeCents;
+    }
+    const series = dayKeys.map((date) => ({ date, ...(byDay.get(date) as NonNullable<ReturnType<typeof byDay.get>>) }));
+    const sum = (pick: (row: (typeof series)[number]) => number) => series.reduce((acc, row) => acc + pick(row), 0);
+    const rate = (num: number, den: number) => (den > 0 ? Math.round((num / den) * 10000) / 10000 : null);
+
+    const aging = { under1d: { count: 0, cents: 0 }, d1to3: { count: 0, cents: 0 }, d3to7: { count: 0, cents: 0 }, over7d: { count: 0, cents: 0 } };
+    const now = Date.now();
+    for (const p of agingPayouts) {
+      const ageMs = now - p.createdAt.getTime();
+      const bucket = ageMs < 86_400_000 ? aging.under1d : ageMs < 3 * 86_400_000 ? aging.d1to3 : ageMs < 7 * 86_400_000 ? aging.d3to7 : aging.over7d;
+      bucket.count += 1;
+      bucket.cents += p.amountCents;
+    }
+
+    return {
+      days,
+      generatedAt: new Date().toISOString(),
+      definitions: {
+        declineRate: "FAILED / (SUCCEEDED + FAILED) over the window, per mode",
+        expiryRate: "EXPIRED / (SUCCEEDED + EXPIRED) over the window, per mode",
+        stuckProcessing: "PROCESSING payments older than the 30-minute expiry window (what the expire-stale sweep transitions)",
+      },
+      series,
+      totals: {
+        real: {
+          count: sum((r) => r.realCount),
+          grossCents: sum((r) => r.realGrossCents),
+          feeCents: sum((r) => r.feeCentsReal),
+          succeeded: sum((r) => r.realSucceeded),
+          failed: sum((r) => r.realFailed),
+          expired: sum((r) => r.realExpired),
+          declineRate: rate(sum((r) => r.realFailed), sum((r) => r.realSucceeded) + sum((r) => r.realFailed)),
+          expiryRate: rate(sum((r) => r.realExpired), sum((r) => r.realSucceeded) + sum((r) => r.realExpired)),
+        },
+        test: {
+          count: sum((r) => r.testCount),
+          grossCents: sum((r) => r.testGrossCents),
+          feeCents: sum((r) => r.feeCentsTest),
+          succeeded: sum((r) => r.testSucceeded),
+          failed: sum((r) => r.testFailed),
+          expired: sum((r) => r.testExpired),
+          declineRate: rate(sum((r) => r.testFailed), sum((r) => r.testSucceeded) + sum((r) => r.testFailed)),
+          expiryRate: rate(sum((r) => r.testExpired), sum((r) => r.testSucceeded) + sum((r) => r.testExpired)),
+        },
+      },
+      payoutAging: aging,
+      stuckProcessing: {
+        real: { count: stuckReal._count._all, amountCents: stuckReal._sum.amountCents ?? 0 },
+        test: { count: stuckTest._count._all, amountCents: stuckTest._sum.amountCents ?? 0 },
+      },
+    };
+  }
+
+  /**
+   * ADM-03 invoice data for a captured payment. Access: the paying customer,
+   * the payee freelancer, or an admin. Test-mode payments are always flagged
+   * (isTestMode) so they can never be mistaken for real invoices. Fee/net
+   * come from the settled earning row for the payment (single source of truth).
+   */
+  public async getInvoice(user: Pick<User, "id" | "role">, paymentId: string) {
+    const payment = await this.prisma.payment.findUnique({
+      where: { id: paymentId },
+      select: {
+        id: true, customerId: true, freelancerId: true, amountCents: true, currency: true,
+        status: true, isTestMode: true, provider: true, createdAt: true,
+        customer: { select: { id: true, name: true, email: true } },
+        freelancer: { select: { id: true, name: true, email: true } },
+        refunds: { select: { id: true, amountCents: true, status: true, createdAt: true } },
+      },
+    });
+    if (!payment) throw new NotFoundException("Payment not found");
+    const isParty = payment.customerId === user.id || payment.freelancerId === user.id;
+    if (!isParty && user.role !== UserRole.ADMIN) throw new ForbiddenException("You do not have access to this invoice");
+    if (!["SUCCEEDED", "PARTIALLY_REFUNDED", "REFUNDED"].includes(payment.status)) {
+      throw new ConflictException("Invoice is available only for captured payments");
+    }
+    const [freelancerEarning, sellerEarning, providerEarning] = await Promise.all([
+      this.prisma.freelancerEarning.findFirst({ where: { paymentId: payment.id }, select: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true, platformFeeBps: true } }),
+      this.prisma.sellerEarning.findFirst({ where: { paymentId: payment.id }, select: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true, platformFeeBps: true } }),
+      this.prisma.appointmentProviderEarning.findFirst({ where: { paymentId: payment.id }, select: { grossAmountCents: true, platformFeeCents: true, netAmountCents: true, platformFeeBps: true } }),
+    ]);
+    const earning = freelancerEarning ?? sellerEarning ?? providerEarning;
+    return {
+      invoiceNumber: `INV-${payment.id.slice(0, 8).toUpperCase()}`,
+      issuedAt: payment.createdAt.toISOString(),
+      isTestMode: payment.isTestMode,
+      watermark: payment.isTestMode ? "TEST MODE — NOT A REAL INVOICE" : null,
+      paymentId: payment.id,
+      provider: payment.provider,
+      status: payment.status,
+      currency: payment.currency,
+      grossCents: earning?.grossAmountCents ?? payment.amountCents,
+      platformFeeCents: earning?.platformFeeCents ?? null,
+      platformFeeBps: earning?.platformFeeBps ?? null,
+      netCents: earning?.netAmountCents ?? null,
+      buyer: payment.customer,
+      payee: payment.freelancer,
+      refunds: payment.refunds.map((r) => ({ id: r.id, amountCents: r.amountCents, status: r.status, createdAt: r.createdAt.toISOString() })),
+    };
+  }
+
+  /**
    * P-07 idempotent expiry sweep (15C.7). Transitions PENDING/PROCESSING payments aged
    * >= 30 minutes to EXPIRED under the payment row lock; safe to run concurrently and
    * repeatedly (each payment transitions at most once). For product orders still
