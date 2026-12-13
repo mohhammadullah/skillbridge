@@ -194,7 +194,11 @@ export class StorageService {
       const bucket = (this.config.get<string>("S3_BUCKET") ?? "").trim();
       const region = (this.config.get<string>("S3_REGION") ?? "us-east-1").trim() || "us-east-1";
       const endpoint = ((this.config.get<string>("S3_ENDPOINT") ?? "").trim() || `https://${bucket}.s3.${region}.amazonaws.com`).replace(/\/+$/, "");
-      const url = buildS3ObjectUrl(endpoint, bucket, key);
+      // Reads go through the configured public base when present (Supabase-style
+      // buckets deny unsigned S3-endpoint GETs but allow their REST public URL);
+      // bytes are still only ever returned to authorized API callers server-side.
+      const publicBase = (this.config.get<string>("S3_PUBLIC_BASE_URL") ?? "").trim().replace(/\/+$/, "");
+      const url = publicBase ? new URL(`${publicBase}/${encodeKey(key)}`) : buildS3ObjectUrl(endpoint, bucket, key);
       let response: Response;
       try {
         response = await fetch(url);
