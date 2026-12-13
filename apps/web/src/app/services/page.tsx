@@ -14,6 +14,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/components/auth/auth-provider";
+import { AiSearchBox } from "@/components/ai/ai-search-box";
 
 type SavedSearch = {
   id: string;
@@ -270,6 +271,7 @@ function ServicesPageContent(): React.JSX.Element {
 
         <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
           <aside className="space-y-4">
+            <AiSearchBox />
             <Card>
               <CardContent className="space-y-4 p-5">
                 <div className="space-y-2">
