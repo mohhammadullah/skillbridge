@@ -13,15 +13,22 @@ import type { Request } from "express";
 import { normalizeClientIp } from "./auth-rate-limit";
 
 /**
- * Client IP for auth throttling. Behind Render's proxy the client-supplied
- * X-Forwarded-For entries precede the proxy-appended real client IP, so the
- * FIRST hop is spoofable and must not be trusted: prefer X-Real-IP (set by
- * the platform LB), else the LAST X-Forwarded-For entry, else socket IP.
+ * Client IP for auth throttling. Deployed topology is client → Cloudflare →
+ * Render LB → app: the LAST X-Forwarded-For entry is a rotating edge-egress
+ * IP (useless as a key, proven on staging), and the FIRST entry is
+ * client-spoofable. Cloudflare overwrites CF-Connecting-IP with the real
+ * client IP and clients cannot forge it through Cloudflare, so it wins;
+ * fall back to X-Real-IP, then the last XFF entry, then socket IP.
  */
 function clientIp(req: Request): string {
-  const realIp = req.headers["x-real-ip"];
-  const realFirst = (Array.isArray(realIp) ? realIp[0] : realIp)?.trim();
-  if (realFirst) return normalizeClientIp(realFirst);
+  const header = (name: string) => {
+    const v = req.headers[name];
+    return (Array.isArray(v) ? v[0] : v)?.trim();
+  };
+  const cfIp = header("cf-connecting-ip");
+  if (cfIp) return normalizeClientIp(cfIp);
+  const realIp = header("x-real-ip");
+  if (realIp) return normalizeClientIp(realIp);
   const forwarded = req.headers["x-forwarded-for"];
   const entries = (Array.isArray(forwarded) ? forwarded.join(",") : forwarded ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   const picked = entries[entries.length - 1] || req.ip || "unknown";
