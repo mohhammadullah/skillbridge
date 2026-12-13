@@ -77,15 +77,10 @@ export class MockAiProvider implements AiProvider {
     const lastUser = [...request.messages].reverse().find((m) => m.role === "user")?.content ?? "";
     const isBengali = /[\u0980-\u09FF]/.test(lastUser);
     let text: string;
-    const market = /MARKETPLACE_DATA:\n(\{[\s\S]*?\})\n/.exec(all);
+    const market = extractJson<{ services?: Array<{ title: string; slug: string }> }>(all, "MARKETPLACE_DATA:");
     if (market) {
-      try {
-        const parsed = JSON.parse(market[1]) as { services?: Array<{ title: string; slug: string }> };
-        const titles = (parsed.services ?? []).map((s) => s.title).join(", ");
-        text = isBengali ? `আমি আপনার জন্য প্রাসঙ্গিক সার্ভিস পেয়েছি: ${titles}।` : `I found some relevant services for you: ${titles}.`;
-      } catch {
-        text = isBengali ? "আমি SkillBridge AI সহকারী। কীভাবে সাহায্য করতে পারি?" : "I am the SkillBridge AI assistant. How can I help?";
-      }
+      const titles = (market.services ?? []).map((s) => s.title).join(", ");
+      text = isBengali ? `আমি আপনার জন্য প্রাসঙ্গিক সার্ভিস পেয়েছি: ${titles}।` : `I found some relevant services for you: ${titles}.`;
     } else if (isBengali) {
       text = `স্বাগতম! আমি SkillBridge AI সহকারী। আপনি বলেছেন: ${lastUser.trim().slice(0, 80)} — আমি বাংলায় সাহায্য করতে পেরে খুশি।`;
     } else {

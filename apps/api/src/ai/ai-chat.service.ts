@@ -252,9 +252,46 @@ export class AiChatService {
 
   private async marketplaceBlock(content: string): Promise<string | null> {
     if (!SEARCH_INTENT_RE.test(content)) return null;
-    const result = await this.marketplace.listPublicServices({ q: content.slice(0, 120), page: 1, limit: 5 } as ListServicesQueryDto);
-    const services = result.items.map((s) => ({ title: s.title, slug: s.slug, category: s.category.name, city: s.locationCity, priceCents: s.priceCents, currency: s.currency }));
-    if (!services.length) return null;
-    return `BEGIN DATA\nMARKETPLACE_DATA (real approved public services matching the request — cite titles/slugs exactly as given):\n${JSON.stringify({ services })}\nEND DATA`;
+    const byQuery = await this.marketplace.listPublicServices({ q: content.slice(0, 120), page: 1, limit: 5 } as ListServicesQueryDto);
+    let items = byQuery.items;
+    if (!items.length) {
+      // Keyword search misses cross-language phrasing (e.g. Bengali city names):
+      // fall back to server-detected city/category filters over real data.
+      const detected = await this.detectCityCategory(content);
+      if (detected.city || detected.category) {
+        const byFilter = await this.marketplace.listPublicServices({ city: detected.city, category: detected.category, page: 1, limit: 5 } as ListServicesQueryDto);
+        items = byFilter.items;
+      }
+    }
+    if (!items.length) return null;
+    const services = items.map((s) => ({ title: s.title, slug: s.slug, category: s.category.name, city: s.locationCity, priceCents: s.priceCents, currency: s.currency }));
+    return `BEGIN DATA\nMARKETPLACE_DATA:\n${JSON.stringify({ services })}\nEND DATA`;
+  }
+
+  private async detectCityCategory(content: string): Promise<{ city?: string; category?: string }> {
+    const lower = content.toLowerCase();
+    const aliases: Record<string, string> = {
+      "ঢাকা": "Dhaka", "চট্টগ্রাম": "Chattogram", "সিলেট": "Sylhet", "খুলনা": "Khulna", "রাজশাহী": "Rajshahi", "বরিশাল": "Barishal", "কুমিল্লা": "Cumilla", "ময়মনসিংহ": "Mymensingh",
+    };
+    const [cities, categories] = await Promise.all([
+      this.prisma.service.findMany({ where: { status: "APPROVED", isActive: true, locationCity: { not: null } }, distinct: ["locationCity"], select: { locationCity: true }, take: 100 }),
+      this.prisma.serviceCategory.findMany({ select: { slug: true, name: true }, take: 200 }),
+    ]);
+    const cityNames = cities.map((c) => c.locationCity).filter((c): c is string => Boolean(c));
+    let city: string | undefined;
+    for (const name of cityNames) {
+      if (lower.includes(name.toLowerCase())) { city = name; break; }
+    }
+    if (!city) {
+      for (const [alias, canonical] of Object.entries(aliases)) {
+        if (content.includes(alias) && cityNames.some((c) => c.toLowerCase() === canonical.toLowerCase())) { city = canonical; break; }
+      }
+    }
+    let category: string | undefined;
+    for (const c of categories) {
+      const tokens = c.slug.split("-").filter(Boolean);
+      if ((tokens.length > 0 && tokens.every((t) => lower.includes(t))) || lower.includes(c.name.toLowerCase())) { category = c.slug; break; }
+    }
+    return { city, category };
   }
 }
