@@ -34,6 +34,29 @@ export function readAuthRateLimitConfig(env: NodeJS.ProcessEnv = process.env): A
   };
 }
 
+/**
+ * Normalize a client IP for throttle keying. Dual-stack clients reach the
+ * API over both IPv4 and IPv6 (and IPv4-mapped IPv6 forms), which would
+ * otherwise split one attacker's counters across keys: strip the mapped
+ * prefix and collapse IPv6 to its /64 network prefix.
+ */
+export function normalizeClientIp(raw: string): string {
+  const ip = raw.trim().toLowerCase();
+  if (ip.startsWith("::ffff:")) {
+    const mapped = ip.slice("::ffff:".length);
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(mapped)) return mapped;
+  }
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) return ip;
+  if (!ip.includes(":")) return ip;
+  const halves = ip.split("::");
+  const head = halves[0] ? halves[0].split(":").filter(Boolean) : [];
+  const tail = halves.length > 1 && halves[1] ? halves[1].split(":").filter(Boolean) : [];
+  const missing = Math.max(0, 8 - head.length - tail.length);
+  const groups = [...head, ...Array.from({ length: missing }, () => "0"), ...tail];
+  const prefix = groups.slice(0, 4).map((g) => g.padStart(4, "0")).join(":");
+  return `${prefix}::/64`;
+}
+
 function prune(timestamps: number[], windowMs: number, now: number): number[] {
   const cutoff = now - windowMs;
   return timestamps.filter((t) => t > cutoff);

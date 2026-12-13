@@ -10,6 +10,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import type { Request } from "express";
+import { normalizeClientIp } from "./auth-rate-limit";
 
 /**
  * Client IP for auth throttling. Behind Render's proxy the client-supplied
@@ -20,10 +21,11 @@ import type { Request } from "express";
 function clientIp(req: Request): string {
   const realIp = req.headers["x-real-ip"];
   const realFirst = (Array.isArray(realIp) ? realIp[0] : realIp)?.trim();
-  if (realFirst) return realFirst;
+  if (realFirst) return normalizeClientIp(realFirst);
   const forwarded = req.headers["x-forwarded-for"];
   const entries = (Array.isArray(forwarded) ? forwarded.join(",") : forwarded ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-  return entries[entries.length - 1] || req.ip || "unknown";
+  const picked = entries[entries.length - 1] || req.ip || "unknown";
+  return normalizeClientIp(picked);
 }
 import {
   ApiBadRequestResponse,
