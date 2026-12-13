@@ -121,6 +121,7 @@ model User {
   businessMemberships      LocalBusinessMember[]
   businessInvitationsSent  LocalBusinessInvitation[] @relation("BusinessInvitationInviter")
   businessInvitationsAccepted LocalBusinessInvitation[] @relation("BusinessInvitationAcceptedBy")
+  aiUsageEvents            AiUsageEvent[]
 
   @@map("users")
 }
@@ -1900,4 +1901,37 @@ model AppointmentProviderEarning {
   @@index([providerUserId, createdAt])
   @@index([appointmentBookingId])
   @@map("appointment_provider_earnings")
+}
+
+/// Phase 8 (AI-01): AI usage ledger. Metadata only — prompt/output content is never stored.
+enum AiFeature {
+  RECOMMENDATIONS
+  SEARCH
+  DRAFT
+  SUPPORT
+}
+
+enum AiUsageStatus {
+  SUCCEEDED
+  FAILED
+}
+
+model AiUsageEvent {
+  id                 String        @id @default(uuid())
+  userId             String
+  user               User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  feature            AiFeature
+  status             AiUsageStatus
+  promptVersion      String
+  provider           String
+  model              String?
+  inputTokens        Int?
+  outputTokens       Int?
+  estimatedCostCents Int?
+  latencyMs          Int?
+  createdAt          DateTime      @default(now())
+
+  @@index([userId, createdAt])
+  @@index([feature, createdAt])
+  @@map("ai_usage_events")
 }
