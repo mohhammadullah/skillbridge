@@ -34,8 +34,12 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Generate Prisma client
-        run: pnpm --filter @skillbridge/prisma build
+      - name: Build workspace packages
+        run: |
+          pnpm --filter @skillbridge/prisma build
+          pnpm --filter @skillbridge/constants build
+          pnpm --filter @skillbridge/shared-types build
+          pnpm --filter @skillbridge/validation build
       - name: Typecheck
         run: |
           pnpm --filter @skillbridge/api typecheck
@@ -81,6 +85,9 @@ jobs:
       - name: Generate Prisma client and build API
         run: |
           pnpm --filter @skillbridge/prisma build
+          pnpm --filter @skillbridge/constants build
+          pnpm --filter @skillbridge/shared-types build
+          pnpm --filter @skillbridge/validation build
           pnpm --filter @skillbridge/api build
       - name: Run full integration suite
         working-directory: apps/api
@@ -116,6 +123,9 @@ jobs:
       - name: Generate Prisma client and build API
         run: |
           pnpm --filter @skillbridge/prisma build
+          pnpm --filter @skillbridge/constants build
+          pnpm --filter @skillbridge/shared-types build
+          pnpm --filter @skillbridge/validation build
           pnpm --filter @skillbridge/api build
       - name: Run finance regression pack
         working-directory: apps/api
