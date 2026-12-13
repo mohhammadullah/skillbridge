@@ -1,6 +1,6 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query, Res, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query, Req, Res, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
-import type { Response } from "express";
+import type { Request, Response } from "express";
 import type { AuthenticatedUser } from "../auth/auth.interfaces";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { AuthService } from "../auth/auth.service";
@@ -72,8 +72,12 @@ export class AiChatController {
 
   @Post("conversations/:id/messages")
   @ApiOperation({ summary: "Send a chat message; streams assistant deltas as SSE" })
-  public async send(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Body() dto: SendAiChatMessageDto, @Res() res: Response): Promise<void> {
+  public async send(@CurrentUser() user: AuthenticatedUser, @Param("id", new ParseUUIDPipe()) id: string, @Body() dto: SendAiChatMessageDto, @Req() req: Request, @Res() res: Response): Promise<void> {
     const u = await this.authService.getAuthenticatedUser(user.id);
+    let clientGone = false;
+    req.on("close", () => {
+      clientGone = true;
+    });
     const stream = this.chat.streamChat(u, id, dto.content)[Symbol.asyncIterator]();
     // First advance runs all pre-stream checks; failures here are still JSON errors.
     const first = await stream.next();
@@ -84,13 +88,14 @@ export class AiChatController {
       "x-accel-buffering": "no",
     });
     try {
-      if (!first.done) {
-        res.write(`data: ${JSON.stringify(first.value)}\n\n`);
-        for (;;) {
-          const next = await stream.next();
-          if (next.done) break;
-          res.write(`data: ${JSON.stringify(next.value)}\n\n`);
-        }
+      let current = first;
+      while (!current.done && !clientGone) {
+        res.write(`data: ${JSON.stringify(current.value)}\n\n`);
+        current = await stream.next();
+      }
+      if (clientGone) {
+        // Stop consuming the provider stream promptly on disconnect.
+        await stream.return?.();
       }
     } finally {
       res.end();

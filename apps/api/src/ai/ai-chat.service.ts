@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  type OnModuleInit,
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { AiChatMessageStatus, AiChatRole, AiFeature, AiUsageStatus, type User } from "@skillbridge/prisma";
@@ -16,6 +17,7 @@ import { readAiConfig } from "./ai.config";
 import { createChatProvider } from "./ai-provider.factory";
 import { AiProviderRateLimitError, AiProviderTimeoutError, type AiChatMessage } from "./ai-provider.interface";
 import { AI_CHAT_PROMPT_VERSION, CHAT_SYSTEM_PROMPT } from "./ai-prompts";
+import { estimateTokens, trimChatHistory } from "./ai-guards";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { AiUsageService } from "./ai-usage.service";
 import type { CreateAiConversationDto, RenameAiConversationDto } from "./dto/ai-chat.dto";
@@ -31,9 +33,7 @@ const FRIENDLY_UNAVAILABLE = "AI chat is temporarily unavailable. Please try aga
 
 const SEARCH_INTENT_RE = /\b(find|search|looking for|need a|recommend|suggest)\b|খুঁজ|দরকার|সার্ভিস/i;
 
-function estimateTokens(text: string): number {
-  return Math.max(1, Math.ceil(text.length / 4));
-}
+
 
 /**
  * Phase 10 AI chat: persistent owner-scoped conversations over the Groq
@@ -43,7 +43,7 @@ function estimateTokens(text: string): number {
  * mutation tools of any kind.
  */
 @Injectable()
-export class AiChatService {
+export class AiChatService implements OnModuleInit {
   private readonly logger = new Logger(AiChatService.name);
   private readonly activeStreams = new Set<string>();
 
@@ -52,6 +52,33 @@ export class AiChatService {
     private readonly marketplace: MarketplaceService,
     private readonly usage: AiUsageService,
   ) {}
+
+  /** Retention sweep on boot only when explicitly enabled (default off = no behavior change). */
+  public onModuleInit(): void {
+    const cfg = readAiConfig();
+    if (!cfg.chatRetentionSweepOnBoot) return;
+    void this.purgeExpiredConversations()
+      .then((r) => this.logger.log(`AI chat retention sweep purgedDeleted=${r.purgedDeleted} purgedActive=${r.purgedActive} staleActive=${r.staleActive}`))
+      .catch((e: unknown) => this.logger.warn(`AI chat retention sweep failed err=${e instanceof Error ? e.name : "unknown"}`));
+  }
+
+  /**
+   * Retention purge (Phase 9 review hardening). Always hard-deletes
+   * soft-deleted conversations past the retention window (messages cascade).
+   * Active-but-stale conversations are only counted unless
+   * AI_CHAT_RETENTION_INCLUDE_ACTIVE=true explicitly opts into deleting them.
+   */
+  public async purgeExpiredConversations(now: Date = new Date()): Promise<{ purgedDeleted: number; purgedActive: number; staleActive: number }> {
+    const cfg = readAiConfig();
+    const cutoff = new Date(now.getTime() - cfg.chatRetentionDays * 24 * 60 * 60 * 1000);
+    const deleted = await this.prisma.aiConversation.deleteMany({ where: { deletedAt: { not: null, lt: cutoff } } });
+    if (cfg.chatRetentionIncludeActive) {
+      const active = await this.prisma.aiConversation.deleteMany({ where: { deletedAt: null, updatedAt: { lt: cutoff } } });
+      return { purgedDeleted: deleted.count, purgedActive: active.count, staleActive: 0 };
+    }
+    const staleActive = await this.prisma.aiConversation.count({ where: { deletedAt: null, updatedAt: { lt: cutoff } } });
+    return { purgedDeleted: deleted.count, purgedActive: 0, staleActive };
+  }
 
   private conversationSelect() {
     return {
@@ -181,9 +208,11 @@ export class AiChatService {
       ]);
       const historyAsc = history.reverse();
       const systemContent = [CHAT_SYSTEM_PROMPT, accountBlock, ...(marketBlock ? [marketBlock] : [])].join("\n\n");
+      const historyBudget = Math.max(1000, cfg.chatMaxInputTokens - estimateTokens(systemContent));
+      const trimmedHistory = trimChatHistory(historyAsc, historyBudget);
       const messages: AiChatMessage[] = [
         { role: "system", content: systemContent },
-        ...historyAsc.map((m) => ({ role: m.role === AiChatRole.USER ? ("user" as const) : ("assistant" as const), content: m.content })),
+        ...trimmedHistory.map((m) => ({ role: m.role === AiChatRole.USER ? ("user" as const) : ("assistant" as const), content: m.content })),
       ];
       // The just-persisted user message is included above via history query (created before it).
 

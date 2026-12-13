@@ -19,6 +19,10 @@ export interface AiConfig {
   chatDailyLimit: number;
   chatHistoryMessages: number;
   chatMaxOutputTokens: number;
+  chatMaxInputTokens: number;
+  chatRetentionDays: number;
+  chatRetentionIncludeActive: boolean;
+  chatRetentionSweepOnBoot: boolean;
   baseUrl: string | null;
   modelDefault: string;
   modelCheap: string | null;
@@ -80,6 +84,10 @@ export function readAiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
     chatDailyLimit: parsePositiveInt(env.AI_CHAT_DAILY_LIMIT, 50, 10000),
     chatHistoryMessages: Math.min(Math.max(parsePositiveInt(env.AI_CHAT_HISTORY_MESSAGES, 20, 200), 1), 100),
     chatMaxOutputTokens: Math.min(Math.max(parsePositiveInt(env.AI_CHAT_MAX_OUTPUT_TOKENS, 1024, 16000), 64), 16000),
+    chatMaxInputTokens: parsePositiveInt(env.AI_CHAT_MAX_INPUT_TOKENS, 12000, 200000),
+    chatRetentionDays: Math.min(Math.max(parsePositiveInt(env.AI_CHAT_RETENTION_DAYS, 90, 3650), 1), 3650),
+    chatRetentionIncludeActive: parseBool(env.AI_CHAT_RETENTION_INCLUDE_ACTIVE, false),
+    chatRetentionSweepOnBoot: parseBool(env.AI_CHAT_RETENTION_SWEEP_ON_BOOT, false),
     baseUrl: (env.OPENAI_BASE_URL ?? "").trim() || null,
     modelDefault: (env.AI_MODEL_DEFAULT ?? "").trim() || "gpt-5-mini",
     modelCheap: (env.AI_MODEL_CHEAP ?? "").trim() || null,

@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import test from "node:test";
-import { parseJsonText, scrubPii, sanitizeSupportAnswer, validateDraftText, validateRecommendations, validateSearchFilters } from "./ai-guards";
+import { estimateTokens, parseJsonText, scrubPii, sanitizeSupportAnswer, trimChatHistory, validateDraftText, validateRecommendations, validateSearchFilters } from "./ai-guards";
 
 void test("scrubPii removes emails and Bangladeshi mobile numbers, keeps ordinary text", () => {
   const { text, removedCount } = scrubPii("Contact me at shown@example.com or 01712345678 about the logo job.");
@@ -68,6 +68,21 @@ void test("validateDraftText unwraps fences and caps length", () => {
   assert.equal(validateDraftText("```text\nHello world\n```"), "Hello world");
   assert.equal(validateDraftText("  padded text  "), "padded text");
   assert.ok(validateDraftText("x".repeat(9000)).length <= 4000);
+});
+
+void test("trimChatHistory drops oldest messages until the token estimate fits", () => {
+  const msgs = [
+    { role: "user" as const, content: "a".repeat(400) },
+    { role: "assistant" as const, content: "b".repeat(400) },
+    { role: "user" as const, content: "c".repeat(40) },
+  ];
+  assert.equal(estimateTokens("abcd"), 1);
+  const trimmed = trimChatHistory(msgs, 120);
+  assert.equal(trimmed.length, 2);
+  assert.equal(trimmed[0].content.startsWith("b"), true);
+  // Input never mutated, and at least the newest message always remains.
+  assert.equal(msgs.length, 3);
+  assert.equal(trimChatHistory(msgs, 1).length, 1);
 });
 
 void test("sanitizeSupportAnswer redacts email-shaped strings", () => {
