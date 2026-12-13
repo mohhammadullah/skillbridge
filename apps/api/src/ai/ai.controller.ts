@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, HttpStatus, Post, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { UserRole } from "@skillbridge/prisma";
 import type { AuthenticatedUser } from "../auth/auth.interfaces";
@@ -37,6 +37,7 @@ export class AiController {
   }
 
   @Post("recommendations")
+  @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Grounded service recommendations (AI re-ranks DSC-05 candidates; deterministic fallback)" })
   public async recommendations(@CurrentUser() user: AuthenticatedUser, @Body() dto: AiRecommendationsDto) {
     const u = await this.authService.getAuthenticatedUser(user.id);
@@ -44,6 +45,7 @@ export class AiController {
   }
 
   @Post("search")
+  @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Natural-language search mapped to validated marketplace filters" })
   public async search(@CurrentUser() user: AuthenticatedUser, @Body() dto: AiSearchDto) {
     const u = await this.authService.getAuthenticatedUser(user.id);
@@ -51,6 +53,7 @@ export class AiController {
   }
 
   @Post("draft")
+  @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Drafting assistant — returns text for the user to review; never sends or persists it" })
   public async draft(@CurrentUser() user: AuthenticatedUser, @Body() dto: AiDraftDto) {
     const u = await this.authService.getAuthenticatedUser(user.id);
@@ -58,6 +61,7 @@ export class AiController {
   }
 
   @Post("support")
+  @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Support assistant grounded in curated help entries + caller's own summaries" })
   public async support(@CurrentUser() user: AuthenticatedUser, @Body() dto: AiSupportDto) {
     const u = await this.authService.getAuthenticatedUser(user.id);

@@ -39,7 +39,7 @@ export class MockAiProvider implements AiProvider {
       const maxPriceCents = under ? Number(under[1].replace(/,/g, "")) * 100 : null;
       const type = /\bphysical\b/.test(query) ? "PHYSICAL" : /\bdigital\b|\bonline\b/.test(query) ? "DIGITAL" : null;
       const deliveryMode = /\bonsite\b|\bin-person\b|\bin person\b/.test(query) ? "ONSITE" : /\bremote\b|\bonline\b/.test(query) ? "REMOTE" : null;
-      return { text: JSON.stringify({ q: ctx?.query ?? null, category, city, type, deliveryMode, minPriceCents: null, maxPriceCents }), ...usage };
+      return { text: JSON.stringify({ q: null, category, city, type, deliveryMode, minPriceCents: null, maxPriceCents }), ...usage };
     }
     if (request.feature === "DRAFT") {
       const ctx = extractJson<{ kind: string; text: string }>(request.input, "DRAFT_JSON:");
