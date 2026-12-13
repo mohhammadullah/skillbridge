@@ -396,7 +396,8 @@ function ServicesPageContent(): React.JSX.Element {
             ) : null}
           </aside>
 
-          <section className="space-y-4">
+          <section className="space-y-4" aria-label="Service results">
+            <h2 className="sr-only">Available services</h2>
             {error ? <Alert variant="destructive">{error}</Alert> : null}
 
             {loading ? (

@@ -103,7 +103,7 @@ export default function HomePage(): React.JSX.Element {
 
             <div className="mt-5">
               {isAuthLoading ? (
-                <div className="h-11 w-40 animate-pulse rounded-xl bg-slate-100 motion-reduce:animate-none" aria-label="Loading session" />
+                <div className="h-11 w-40 animate-pulse rounded-xl bg-slate-100 motion-reduce:animate-none" aria-hidden="true" />
               ) : user ? (
                 <Button size="lg" variant="outline" asChild className="rounded-xl"><Link href="/dashboard">Go to dashboard</Link></Button>
               ) : (
@@ -213,7 +213,7 @@ export default function HomePage(): React.JSX.Element {
             <h2 className="section-title">What you can do here</h2>
             <p className="section-desc">One account covers buying, selling, booking, and hiring. Each role gets its own dashboard for the work it does.</p>
             <div className="mt-6 flex flex-wrap gap-3">
-              {isAuthLoading ? <div className="h-10 w-36 animate-pulse rounded-lg bg-slate-100 motion-reduce:animate-none" aria-label="Loading session" /> : user ? <Button asChild><Link href="/dashboard">Open dashboard</Link></Button> : <Button asChild><Link href="/register">Create an account</Link></Button>}
+              {isAuthLoading ? <div className="h-10 w-36 animate-pulse rounded-lg bg-slate-100 motion-reduce:animate-none" aria-hidden="true" /> : user ? <Button asChild><Link href="/dashboard">Open dashboard</Link></Button> : <Button asChild><Link href="/register">Create an account</Link></Button>}
               <Button variant="outline" asChild><Link href="/services">Browse marketplace</Link></Button>
             </div>
           </div>
@@ -255,7 +255,7 @@ export default function HomePage(): React.JSX.Element {
             <p className="mt-3 text-sm leading-7 text-blue-100 sm:text-base">Create an account to post a project, offer a service, or set up your seller and provider dashboards.</p>
             <div className="mt-7 flex flex-wrap gap-3">
               {/* unslop-anything-ignore decorative-pulse — loading skeleton */}
-              {isAuthLoading ? <div className="h-11 w-32 animate-pulse rounded-xl bg-white/20 motion-reduce:animate-none" aria-label="Loading session" /> : user ? <Button size="lg" asChild className="bg-white text-navy hover:bg-blue-50"><Link href="/dashboard">Open dashboard</Link></Button> : <Button size="lg" asChild className="bg-white text-navy hover:bg-blue-50"><Link href="/register">Get started</Link></Button>}
+              {isAuthLoading ? <div className="h-11 w-32 animate-pulse rounded-xl bg-white/20 motion-reduce:animate-none" aria-hidden="true" /> : user ? <Button size="lg" asChild className="bg-white text-navy hover:bg-blue-50"><Link href="/dashboard">Open dashboard</Link></Button> : <Button size="lg" asChild className="bg-white text-navy hover:bg-blue-50"><Link href="/register">Get started</Link></Button>}
               <Button size="lg" variant="outline" asChild className="border-white/25 bg-transparent text-white hover:bg-white/10 hover:text-white"><Link href="/services">Explore services</Link></Button>
             </div>
           </div>

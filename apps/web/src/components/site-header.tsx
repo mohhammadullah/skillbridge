@@ -55,7 +55,7 @@ export function SiteHeader(): React.JSX.Element {
         </div>
         <div className="hidden items-center gap-2 md:flex">
           {isAuthLoading ? (
-            <div className="h-9 w-24 animate-pulse rounded-lg bg-slate-100" aria-label="Loading session" />
+            <div className="h-9 w-24 animate-pulse rounded-lg bg-slate-100" aria-hidden="true" />
           ) : user ? (
             <Button size="sm" asChild><Link href="/dashboard">Dashboard</Link></Button>
           ) : (
@@ -82,7 +82,7 @@ export function SiteHeader(): React.JSX.Element {
             })}
             <div className="mt-3 flex gap-2 border-t border-border pt-3">
               {isAuthLoading ? (
-                <div className="h-9 w-full animate-pulse rounded-lg bg-slate-100" aria-label="Loading session" />
+                <div className="h-9 w-full animate-pulse rounded-lg bg-slate-100" aria-hidden="true" />
               ) : user ? (
                 <Button size="sm" asChild className="w-full"><Link href="/dashboard">Dashboard</Link></Button>
               ) : (
