@@ -14,6 +14,7 @@ export interface AiUsageRecordInput {
   inputTokens: number | null;
   outputTokens: number | null;
   latencyMs: number | null;
+  promptVersion?: string;
 }
 
 function startOfUtcDay(d: Date): Date {
@@ -47,6 +48,11 @@ export class AiUsageService {
     if (todayCount >= cfg.dailyLimitPerUser) {
       throw new HttpException("AI daily limit reached for your account. Please try again tomorrow.", HttpStatus.TOO_MANY_REQUESTS);
     }
+    await this.assertMonthlyWithinLimits(cfg, now);
+  }
+
+  /** Monthly budget/token hard-stops shared by Phase 8 features and Phase 10 chat. */
+  public async assertMonthlyWithinLimits(cfg: AiConfig, now: Date = new Date()): Promise<void> {
     const monthStart = startOfUtcMonth(now);
     if (cfg.monthlyBudgetCents > 0) {
       const agg = await this.prisma.aiUsageEvent.aggregate({
@@ -76,7 +82,7 @@ export class AiUsageService {
           userId: input.userId,
           feature: input.feature,
           status: input.status,
-          promptVersion: PROMPT_VERSION,
+          promptVersion: input.promptVersion ?? PROMPT_VERSION,
           provider: input.provider,
           model: input.model,
           inputTokens: input.inputTokens,

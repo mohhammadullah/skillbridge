@@ -122,6 +122,7 @@ model User {
   businessInvitationsSent  LocalBusinessInvitation[] @relation("BusinessInvitationInviter")
   businessInvitationsAccepted LocalBusinessInvitation[] @relation("BusinessInvitationAcceptedBy")
   aiUsageEvents            AiUsageEvent[]
+  aiConversations          AiConversation[]
 
   @@map("users")
 }
@@ -1909,6 +1910,7 @@ enum AiFeature {
   SEARCH
   DRAFT
   SUPPORT
+  CHAT
 }
 
 enum AiUsageStatus {
@@ -1934,4 +1936,51 @@ model AiUsageEvent {
   @@index([userId, createdAt])
   @@index([feature, createdAt])
   @@map("ai_usage_events")
+}
+
+/// Phase 10: persistent AI chat conversations (owner-scoped; soft-delete).
+model AiConversation {
+  id            String    @id @default(uuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title         String?
+  provider      String
+  model         String?
+  promptVersion String
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+
+  messages AiMessage[]
+
+  @@index([userId, updatedAt])
+  @@map("ai_conversations")
+}
+
+enum AiChatRole {
+  USER
+  ASSISTANT
+}
+
+enum AiChatMessageStatus {
+  COMPLETED
+  FAILED
+}
+
+model AiMessage {
+  id              String              @id @default(uuid())
+  conversationId  String
+  conversation    AiConversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId          String
+  role            AiChatRole
+  content         String
+  status          AiChatMessageStatus
+  inputTokens     Int?
+  outputTokens    Int?
+  model           String?
+  createdAt       DateTime            @default(now())
+
+  @@index([conversationId, createdAt])
+  @@index([userId, createdAt])
+  @@map("ai_messages")
 }

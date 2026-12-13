@@ -1,4 +1,12 @@
-import { AiProviderUnavailableError, type AiCompletionRequest, type AiCompletionResult, type AiProvider } from "./ai-provider.interface";
+import {
+  AiProviderRateLimitError,
+  AiProviderUnavailableError,
+  type AiChatCompletionRequest,
+  type AiCompletionRequest,
+  type AiCompletionResult,
+  type AiProvider,
+  type AiStreamChunk,
+} from "./ai-provider.interface";
 import { mockAllowed } from "./ai.config";
 
 /**
@@ -59,6 +67,35 @@ export class MockAiProvider implements AiProvider {
       return { text: JSON.stringify({ answer: `Mock grounded answer referencing help topic ${best}.`, kbIds: [best] }), ...usage };
     }
     return { text: JSON.stringify({ answer: "I can only help with SkillBridge platform topics.", kbIds: [] }), ...usage };
+  }
+
+  /** Deterministic streaming double for chat tests (word-chunked canned replies; Bengali-aware). */
+  public async *streamComplete(request: AiChatCompletionRequest): AsyncIterable<AiStreamChunk> {
+    if (!mockAllowed()) throw new AiProviderUnavailableError();
+    if (process.env.AI_MOCK_FORCE_RATE_LIMIT === "true") throw new AiProviderRateLimitError();
+    const all = request.messages.map((m) => m.content).join("\n");
+    const lastUser = [...request.messages].reverse().find((m) => m.role === "user")?.content ?? "";
+    const isBengali = /[\u0980-\u09FF]/.test(lastUser);
+    let text: string;
+    const market = /MARKETPLACE_DATA:\n(\{[\s\S]*?\})\n/.exec(all);
+    if (market) {
+      try {
+        const parsed = JSON.parse(market[1]) as { services?: Array<{ title: string; slug: string }> };
+        const titles = (parsed.services ?? []).map((s) => s.title).join(", ");
+        text = isBengali ? `আমি আপনার জন্য প্রাসঙ্গিক সার্ভিস পেয়েছি: ${titles}।` : `I found some relevant services for you: ${titles}.`;
+      } catch {
+        text = isBengali ? "আমি SkillBridge AI সহকারী। কীভাবে সাহায্য করতে পারি?" : "I am the SkillBridge AI assistant. How can I help?";
+      }
+    } else if (isBengali) {
+      text = `স্বাগতম! আমি SkillBridge AI সহকারী। আপনি বলেছেন: ${lastUser.trim().slice(0, 80)} — আমি বাংলায় সাহায্য করতে পেরে খুশি।`;
+    } else {
+      text = `I am the SkillBridge AI assistant. You said: ${lastUser.trim().slice(0, 80)}`;
+    }
+    const words = text.split(/\s+/).filter(Boolean);
+    for (let i = 0; i < words.length; i++) {
+      yield { type: "delta", text: (i === 0 ? "" : " ") + words[i] };
+    }
+    yield { type: "done", inputTokens: 25, outputTokens: words.length };
   }
 }
 
