@@ -53,6 +53,22 @@ export default function ProductDetail() {
   const [reviewSummary, setReviewSummary] = useState<{ averageRating: number | null; totalReviews: number } | null>(null);
   const [sellerSummary, setSellerSummary] = useState<{ averageRating: number | null; totalReviews: number } | null>(null);
   const [reviewsFailed, setReviewsFailed] = useState(false);
+  const [related, setRelated] = useState<Product[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const r = await fetch(`/api/products/${params.productId}/related?limit=6`, { cache: "no-store" });
+        const d = (await r.json().catch(() => null)) as Product[] | { items?: Product[] } | null;
+        const items = Array.isArray(d) ? d : d?.items ?? [];
+        if (!cancelled) setRelated(items.filter((x) => x.id !== params.productId));
+      } catch {
+        if (!cancelled) setRelated([]);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [params.productId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -216,6 +232,27 @@ export default function ProductDetail() {
                 ))
               )}
             </CardContent></Card>
+
+            {related.length > 0 ? (
+              <section aria-label="Related products">
+                <h2 className="text-lg font-semibold text-navy">More like this</h2>
+                <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {related.map((rp) => (
+                    <Link key={rp.id} href={`/products/${rp.id}`} className="group overflow-hidden rounded-2xl border border-border bg-white transition-shadow hover:shadow-md">
+                      {rp.images?.[0] ? (
+                        <img src={rp.images[0].url} alt={rp.images[0].altText ?? rp.title} className="aspect-[4/3] w-full object-cover" />
+                      ) : (
+                        <div className="flex aspect-[4/3] items-center justify-center bg-slate-100 text-sm text-muted-foreground">Product preview</div>
+                      )}
+                      <div className="p-4">
+                        <p className="font-semibold text-navy group-hover:text-electric-blue">{rp.title}</p>
+                        <p className="mt-1 text-sm font-medium text-navy">{money(rp.priceCents, rp.currency)}</p>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            ) : null}
           </>
         ) : null}
       </div>

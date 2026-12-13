@@ -72,6 +72,14 @@ export class ServicesController {
     return toServiceResponseDto(service);
   }
 
+  @Public()
+  @Get(":slug/related")
+  @ApiOperation({ summary: "Related public services (same category, deterministic ranking)" })
+  public async getRelated(@Param("slug") slug: string, @Query("limit") limit?: string): Promise<{ items: ServiceResponseDto[] }> {
+    const items = await this.marketplaceService.listRelatedServices(slug, limit ? Number(limit) : 6);
+    return { items: items.map((s) => toServiceResponseDto(s)) };
+  }
+
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.FREELANCER)
   @Post()

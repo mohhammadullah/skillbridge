@@ -135,6 +135,26 @@ export class CommerceService {
     if (!product) throw new NotFoundException("Product not found");
     return product;
   }
+  /** DSC-05 deterministic related products: same seller first, then same category. */
+  public async listRelatedProducts(id: string, limit = 6) {
+    const take = Math.min(Math.max(limit, 1), 12);
+    const source = await this.getPublic(id);
+    const bySeller = await this.prisma.product.findMany({
+      where: { sellerProfileId: source.sellerProfileId, status: { in: [ProductStatus.ACTIVE, ProductStatus.OUT_OF_STOCK] }, id: { not: source.id } },
+      include: productInclude,
+      orderBy: { createdAt: "desc" },
+      take,
+    });
+    if (bySeller.length >= take || !source.category) return bySeller.slice(0, take);
+    const seen = new Set(bySeller.map((p) => p.id));
+    const byCategory = await this.prisma.product.findMany({
+      where: { category: { equals: source.category, mode: "insensitive" }, status: { in: [ProductStatus.ACTIVE, ProductStatus.OUT_OF_STOCK] }, id: { not: source.id }, sellerProfileId: { not: source.sellerProfileId } },
+      include: productInclude,
+      orderBy: { createdAt: "desc" },
+      take: take - bySeller.length,
+    });
+    return [...bySeller, ...byCategory.filter((p) => !seen.has(p.id))].slice(0, take);
+  }
 
   // Cart
   public async getCart(user: Pick<User, "id">) {

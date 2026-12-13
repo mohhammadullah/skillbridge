@@ -71,16 +71,17 @@ export default function DashboardPage(): React.JSX.Element {
     void (async () => {
       const unreadRaw = await getJson<{ count?: number; unreadCount?: number } | number>("/api/notifications/unread-count");
       const notifList = await getJson<{ items?: NotificationItem[] } | NotificationItem[]>("/api/notifications?limit=3");
-      const bookings = await getJson<unknown>("/api/booking/bookings/me");
+      // DSC-04: only fetch the endpoints the signed-in role actually renders
+      // (previously every role fired every endpoint, producing guaranteed-403 noise).
+      const bookings = role === "CUSTOMER" || role === "FREELANCER" ? await getJson<unknown>("/api/booking/bookings/me") : null;
       const bookingItems = asArray<{ status?: string }>(bookings);
-      const [productOrders, appointments, projects, proposals, balance, earnings, adminData] = await Promise.all([
-        getJson<unknown>("/api/product-orders/me"),
-        getJson<unknown>("/api/appointments/me"),
-        getJson<unknown>("/api/projects/me/owner"),
-        getJson<unknown>("/api/proposals/me"),
-        getJson<{ availableCents?: number }>("/api/payouts/balance?recipientType=FREELANCER&currency=BDT"),
-        getJson<{ totals?: { netAmountCents?: number; platformFeeCents?: number } }>("/api/payments/earnings/me"),
-        getJson<AdminOverview>("/api/admin/overview"),
+      const [productOrders, appointments, proposals, balance, earnings, adminData] = await Promise.all([
+        role === "CUSTOMER" ? getJson<unknown>("/api/product-orders/me") : Promise.resolve(null),
+        role === "CUSTOMER" ? getJson<unknown>("/api/appointments/me") : Promise.resolve(null),
+        role === "FREELANCER" ? getJson<unknown>("/api/proposals/me") : Promise.resolve(null),
+        role === "FREELANCER" ? getJson<{ availableCents?: number }>("/api/payouts/balance?recipientType=FREELANCER&currency=BDT") : Promise.resolve(null),
+        role === "FREELANCER" ? getJson<{ totals?: { netAmountCents?: number; platformFeeCents?: number } }>("/api/payments/earnings/me") : Promise.resolve(null),
+        role === "ADMIN" ? getJson<AdminOverview>("/api/admin/overview") : Promise.resolve(null),
       ]);
       if (cancelled) return;
       setRecent(asArray<NotificationItem>(notifList).slice(0, 3));
@@ -89,10 +90,10 @@ export default function DashboardPage(): React.JSX.Element {
         unread: typeof unreadRaw === "number" ? unreadRaw : (unreadRaw?.unreadCount ?? unreadRaw?.count ?? null),
         bookingsActive: bookingItems.length ? bookingItems.filter((b) => b.status === "REQUESTED" || b.status === "ACCEPTED").length : bookingItems.length === 0 ? 0 : null,
         bookingsCompleted: bookingItems.filter((b) => b.status === "COMPLETED").length,
-        productOrders: asArray<unknown>(productOrders).length,
-        appointments: asArray<unknown>(appointments).length,
-        projects: asArray<unknown>(projects).length,
-        proposals: asArray<unknown>(proposals).length,
+        productOrders: productOrders ? asArray<unknown>(productOrders).length : null,
+        appointments: appointments ? asArray<unknown>(appointments).length : null,
+        proposals: proposals ? asArray<unknown>(proposals).length : null,
+        projects: null,
         availableCents: typeof balance?.availableCents === "number" ? balance.availableCents : null,
         netCents: typeof earnings?.totals?.netAmountCents === "number" ? earnings.totals.netAmountCents : null,
         feeCents: typeof earnings?.totals?.platformFeeCents === "number" ? earnings.totals.platformFeeCents : null,

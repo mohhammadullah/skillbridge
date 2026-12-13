@@ -88,6 +88,7 @@ model User {
   favorites                 Favorite[]
   emailDeliveries           EmailDelivery[]
   notificationPreference    NotificationPreference?
+  savedSearches             SavedSearch[]
   reviewsGiven              Review[]                          @relation("ReviewsGiven")
   reviewsReceived          Review[]  @relation("ReviewsReceived")
   reportsMade              Report[]  @relation("ReportsMade")
@@ -446,6 +447,7 @@ enum NotificationType {
   LOCAL_BUSINESS_APPROVED
   LOCAL_BUSINESS_REJECTED
   LOCAL_BUSINESS_SUSPENDED
+  SEARCH_ALERT
 }
 
 model Conversation {
@@ -534,6 +536,22 @@ model EmailDelivery {
   @@index([userId, createdAt])
   @@index([provider, status])
   @@map("email_deliveries")
+}
+
+model SavedSearch {
+  id                String   @id @default(uuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name              String?
+  filters           Json
+  alertEnabled      Boolean  @default(false)
+  alertedServiceIds String[] @default([])
+  lastAlertedAt     DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([userId, createdAt])
+  @@map("saved_searches")
 }
 
 model NotificationPreference {

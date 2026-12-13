@@ -5,9 +5,13 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import { resolve } from "node:path";
 import { AppModule } from "./app.module";
 import { configureSwagger } from "./config/swagger.config";
+import { initSentryFromEnv, SentryGlobalFilter } from "./observability/sentry";
 
 async function bootstrap(): Promise<void> {
+  // SEC-02: error monitoring is opt-in via SENTRY_DSN (unset = fully inert).
+  const sentryOn = initSentryFromEnv();
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
+  if (sentryOn) app.useGlobalFilters(new SentryGlobalFilter());
   const config = app.get(ConfigService);
 
   const port = config.get<number>("PORT", 3001);

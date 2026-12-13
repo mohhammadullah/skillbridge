@@ -17,6 +17,8 @@ import type { ListServicesQueryDto } from "./dto/list-services-query.dto";
 import { ServiceSort } from "./dto/list-services-query.dto";
 import type { UpdateServiceDto } from "./dto/update-service.dto";
 import { validateAreasInput, hasAnyAreaInput } from "../location/service-area.util";
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { SavedSearchesService } from "../saved-searches/saved-searches.service";
 
 const serviceInclude = {
   category: true,
@@ -37,6 +39,7 @@ export class MarketplaceService {
   public constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AdminAuditService,
+    private readonly savedSearchAlerts?: SavedSearchesService,
   ) {}
 
   public async listCategories() {
@@ -148,6 +151,34 @@ export class MarketplaceService {
       throw new NotFoundException("Service not found");
     }
     return service;
+  }
+
+  /** DSC-05 deterministic related services: same category, ranked by published booking-review rating, then recency. */
+  public async listRelatedServices(slug: string, limit = 6): Promise<ServiceWithRelations[]> {
+    const take = Math.min(Math.max(limit, 1), 12);
+    const source = await this.getPublicServiceBySlug(slug);
+    const candidates = await this.prisma.service.findMany({
+      where: { categoryId: source.categoryId, status: ServiceStatus.APPROVED, isActive: true, id: { not: source.id } },
+      include: serviceInclude,
+      orderBy: { createdAt: "desc" },
+      take: 60,
+    });
+    if (candidates.length === 0) return [];
+    const ids = candidates.map((c) => c.id);
+    const ratingRows = await this.prisma.$queryRaw<Array<{ serviceId: string; avg: number | null }>>(Prisma.sql`
+      SELECT b."serviceId" AS "serviceId", AVG(r.rating)::float AS avg
+      FROM "reviews" r
+      JOIN "bookings" b ON b.id = r."bookingId"
+      WHERE r.status = 'PUBLISHED' AND b."serviceId" = ANY(${ids}::text[])
+      GROUP BY b."serviceId"
+    `);
+    const ratings = new Map(ratingRows.map((r) => [r.serviceId, r.avg ?? 0]));
+    return candidates
+      .sort((a, b) => {
+        const byRating = (ratings.get(b.id) ?? 0) - (ratings.get(a.id) ?? 0);
+        return byRating !== 0 ? byRating : b.createdAt.getTime() - a.createdAt.getTime();
+      })
+      .slice(0, take);
   }
 
   public async listMyServices(ownerId: string, query: ListServicesQueryDto): Promise<PaginatedResult<ServiceWithRelations>> {
@@ -331,7 +362,7 @@ export class MarketplaceService {
   }
 
   public async approveService(actor: Pick<User, "id">, serviceId: string): Promise<ServiceWithRelations> {
-    return this.prisma.$transaction(async (tx) => {
+    const approved = await this.prisma.$transaction(async (tx) => {
       const service = await tx.service.findUnique({ where: { id: serviceId }, include: serviceInclude });
       if (!service) {
         throw new NotFoundException("Service not found");
@@ -347,6 +378,15 @@ export class MarketplaceService {
       await this.audit.log(tx, { actorId: actor.id, action: "SERVICE_APPROVED", entityType: "SERVICE", entityId: serviceId, summary: `Service ${serviceId} approved`, metadata: { fromStatus: service.status, toStatus: ServiceStatus.APPROVED, ownerId: service.ownerId } });
       return updated;
     });
+    // DSC-01 saved-search alerts (best-effort: never fail the approval).
+    if (approved.status === ServiceStatus.APPROVED && this.savedSearchAlerts) {
+      try {
+        await this.savedSearchAlerts.notifyForApprovedService(approved);
+      } catch {
+        /* alert failures must not break approval */
+      }
+    }
+    return approved;
   }
 
   public async rejectService(actor: Pick<User, "id">, serviceId: string): Promise<ServiceWithRelations> {

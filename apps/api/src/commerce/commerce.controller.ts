@@ -66,6 +66,9 @@ export class CommerceController {
   @Get("products/:id")
   public getProduct(@Param("id", new ParseUUIDPipe()) id: string) { return this.commerce.getPublic(id); }
 
+  @Get("products/:id/related")
+  public listRelatedProducts(@Param("id", new ParseUUIDPipe()) id: string, @Query("limit") limit?: string) { return this.commerce.listRelatedProducts(id, limit ? Number(limit) : 6); }
+
   @ApiBearerAuth() @UseGuards(JwtAuthGuard, RolesGuard)
   @Get("cart")
   public async getCart(@CurrentUser() user: AuthenticatedUser) { const u = await this.auth.getAuthenticatedUser(user.id); return this.commerce.getCart(u); }

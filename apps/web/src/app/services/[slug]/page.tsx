@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { getServiceBySlug } from "@/lib/marketplace/client";
+import { getRelatedServices, getServiceBySlug } from "@/lib/marketplace/client";
+import { ServiceCard } from "@/components/marketplace/service-card";
 import type { Service } from "@/lib/marketplace/types";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,7 @@ export default function ServiceDetailPage(): React.JSX.Element {
   const params = useParams<{ slug: string }>();
   const slug = params.slug;
   const [service, setService] = useState<Service | null>(null);
+  const [related, setRelated] = useState<Service[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -37,6 +39,14 @@ export default function ServiceDetailPage(): React.JSX.Element {
       .then((res) => { if (!cancelled) setService(res); })
       .catch((e: unknown) => { if (!cancelled) setError(e instanceof Error ? e.message : "Service not found"); })
       .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [slug]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getRelatedServices(slug)
+      .then((items) => { if (!cancelled) setRelated(items); })
+      .catch(() => { if (!cancelled) setRelated([]); });
     return () => { cancelled = true; };
   }, [slug]);
 
@@ -143,6 +153,16 @@ export default function ServiceDetailPage(): React.JSX.Element {
             <BookingPanel serviceId={service.id} deliveryMode={service.deliveryMode} hasCoverageAreas={Boolean(service.areas && service.areas.length > 0)} legacyCity={service.locationCity} />
           </div>
         </div>
+
+        {related.length > 0 ? (
+          <section className="mt-10" aria-label="Related services">
+            <h2 className="text-xl font-semibold text-navy">Similar services</h2>
+            <p className="mt-1 text-sm text-muted-foreground">More from {service.category.name}.</p>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {related.map((s) => <ServiceCard key={s.id} service={s} />)}
+            </div>
+          </section>
+        ) : null}
       </div>
       <SiteFooter />
     </main>

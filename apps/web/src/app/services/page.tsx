@@ -13,6 +13,32 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useAuth } from "@/components/auth/auth-provider";
+
+type SavedSearch = {
+  id: string;
+  name: string | null;
+  alertEnabled: boolean;
+  filters: {
+    q?: string; category?: string; type?: string; deliveryMode?: string;
+    city?: string; district?: string; minPrice?: number; maxPrice?: number;
+    lat?: number; lng?: number; radiusKm?: number;
+  };
+};
+
+function summarizeSavedSearch(s: SavedSearch): string {
+  const f = s.filters || {};
+  const parts: string[] = [];
+  if (f.q) parts.push(`"${f.q}"`);
+  if (f.category) parts.push(f.category);
+  if (f.type) parts.push(f.type === "DIGITAL" ? "Digital" : "Physical");
+  if (f.deliveryMode) parts.push(f.deliveryMode === "REMOTE" ? "Remote" : f.deliveryMode === "ONSITE" ? "On-site" : "Hybrid");
+  if (f.city) parts.push(f.city);
+  if (f.district) parts.push(f.district);
+  if (f.lat !== undefined && f.lng !== undefined) parts.push(`within ${f.radiusKm ?? 25} km`);
+  if (f.minPrice !== undefined || f.maxPrice !== undefined) parts.push(`${f.minPrice ?? 0}–${f.maxPrice ?? "any"}`);
+  return parts.length ? parts.join(" · ") : "All services";
+}
 
 function useDebouncedValue<T>(value: T, delayMs: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -28,12 +54,17 @@ function readParam(sp: URLSearchParams, key: string): string {
 }
 
 function ServicesPageContent(): React.JSX.Element {
+  const { user } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const searchParamsString = searchParams.toString();
 
   const [categories, setCategories] = useState<ServiceCategory[]>([]);
+  const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
+  const [saveName, setSaveName] = useState("");
+  const [saveBusy, setSaveBusy] = useState(false);
+  const [savedError, setSavedError] = useState<string | null>(null);
   const [data, setData] = useState<PaginatedServices | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -89,6 +120,78 @@ function ServicesPageContent(): React.JSX.Element {
   useEffect(() => {
     void listCategories().then(setCategories).catch(() => setCategories([]));
   }, []);
+
+  useEffect(() => {
+    if (!user) { setSavedSearches([]); return; }
+    let cancelled = false;
+    void fetch("/api/saved-searches", { cache: "no-store" })
+      .then(async (r) => { const d = await r.json().catch(() => null); if (!cancelled && r.ok) setSavedSearches(Array.isArray(d) ? (d as SavedSearch[]) : []); })
+      .catch(() => { if (!cancelled) setSavedSearches([]); });
+    return () => { cancelled = true; };
+  }, [user]);
+
+  const currentFilters = () => {
+    const f: SavedSearch["filters"] = {};
+    if (dq.trim()) f.q = dq.trim();
+    if (category) f.category = category;
+    if (type) f.type = type;
+    if (deliveryMode) f.deliveryMode = deliveryMode;
+    if (dCity.trim()) f.city = dCity.trim();
+    if (dDistrict.trim()) f.district = dDistrict.trim();
+    if (dMin.trim()) f.minPrice = Number(dMin);
+    if (dMax.trim()) f.maxPrice = Number(dMax);
+    if (lat && lng) { f.lat = Number(lat); f.lng = Number(lng); f.radiusKm = Number(radiusKm) || 25; }
+    return f;
+  };
+
+  const saveCurrentSearch = async () => {
+    setSaveBusy(true);
+    setSavedError(null);
+    try {
+      const res = await fetch("/api/saved-searches", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: saveName.trim() || undefined, filters: currentFilters(), alertEnabled: false }) });
+      const d = await res.json().catch(() => null);
+      if (!res.ok) throw new Error((d as { message?: string } | null)?.message ?? "Failed to save search");
+      setSavedSearches((prev) => [d as SavedSearch, ...prev]);
+      setSaveName("");
+    } catch (e) {
+      setSavedError(e instanceof Error ? e.message : "Failed to save search");
+    } finally {
+      setSaveBusy(false);
+    }
+  };
+
+  const applySavedSearch = (s: SavedSearch) => {
+    const f = s.filters || {};
+    setQ(f.q ?? ""); setCategory(f.category ?? ""); setType(f.type ?? ""); setDeliveryMode(f.deliveryMode ?? "");
+    setCity(f.city ?? ""); setDistrict(f.district ?? "");
+    setMinPrice(f.minPrice !== undefined ? String(f.minPrice) : ""); setMaxPrice(f.maxPrice !== undefined ? String(f.maxPrice) : "");
+    setLat(f.lat !== undefined ? String(f.lat) : ""); setLng(f.lng !== undefined ? String(f.lng) : "");
+    setRadiusKm(f.radiusKm !== undefined ? String(f.radiusKm) : "25");
+    setPage(1);
+  };
+
+  const toggleSavedAlert = async (s: SavedSearch) => {
+    setSavedError(null);
+    try {
+      const res = await fetch(`/api/saved-searches/${s.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ alertEnabled: !s.alertEnabled }) });
+      const d = await res.json().catch(() => null);
+      if (!res.ok) throw new Error((d as { message?: string } | null)?.message ?? "Failed to update alert");
+      setSavedSearches((prev) => prev.map((x) => (x.id === s.id ? (d as SavedSearch) : x)));
+    } catch (e) {
+      setSavedError(e instanceof Error ? e.message : "Failed to update alert");
+    }
+  };
+
+  const deleteSavedSearch = async (s: SavedSearch) => {
+    setSavedError(null);
+    try {
+      const res = await fetch(`/api/saved-searches/${s.id}`, { method: "DELETE" });
+      if (!res.ok) { const d = await res.json().catch(() => null); throw new Error((d as { message?: string } | null)?.message ?? "Failed to delete saved search"); }
+      setSavedSearches((prev) => prev.filter((x) => x.id !== s.id));
+    } catch (e) {
+      setSavedError(e instanceof Error ? e.message : "Failed to delete saved search");
+    }
+  };
 
   // Reset page when filters change (but not when page itself is the only change)
   const filterKey = useMemo(() => JSON.stringify([dq, category, type, deliveryMode, dCity, dDistrict, lat, lng, radiusKm, dMin, dMax, sort]), [dq, category, type, deliveryMode, dCity, dDistrict, lat, lng, radiusKm, dMin, dMax, sort]);
@@ -254,6 +357,40 @@ function ServicesPageContent(): React.JSX.Element {
                       </Link>
                     ))}
                   </div>
+                </CardContent>
+              </Card>
+            ) : null}
+
+            {user ? (
+              <Card>
+                <CardContent className="space-y-3 p-5">
+                  <p className="text-navy text-sm font-semibold">Saved searches</p>
+                  <p className="text-xs text-muted-foreground">Keep this filter set and get an alert when a matching service is approved.</p>
+                  {savedError ? <Alert variant="destructive">{savedError}</Alert> : null}
+                  <div className="flex gap-2">
+                    <Input value={saveName} onChange={(e) => setSaveName(e.target.value)} placeholder="Name (optional)" maxLength={120} aria-label="Saved search name" />
+                    <Button size="sm" onClick={() => void saveCurrentSearch()} disabled={saveBusy}>{saveBusy ? "Saving..." : "Save"}</Button>
+                  </div>
+                  {savedSearches.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">No saved searches yet.</p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {savedSearches.map((s) => (
+                        <li key={s.id} className="rounded-lg border border-border bg-slate-50 p-3">
+                          <p className="text-sm font-medium text-navy">{s.name || summarizeSavedSearch(s)}</p>
+                          {s.name ? <p className="mt-0.5 text-xs text-muted-foreground">{summarizeSavedSearch(s)}</p> : null}
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <Button size="sm" variant="outline" onClick={() => applySavedSearch(s)}>Apply</Button>
+                            <label className="flex items-center gap-1.5 text-xs font-medium text-navy">
+                              <input type="checkbox" checked={s.alertEnabled} onChange={() => void toggleSavedAlert(s)} className="h-3.5 w-3.5" />
+                              Alerts
+                            </label>
+                            <button type="button" className="ml-auto text-xs font-medium text-red-600 underline" onClick={() => void deleteSavedSearch(s)}>Delete</button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </CardContent>
               </Card>
             ) : null}

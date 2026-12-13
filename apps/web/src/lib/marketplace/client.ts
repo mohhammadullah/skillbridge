@@ -41,6 +41,11 @@ export async function getServiceBySlug(slug: string): Promise<Service> {
   return apiRequest<Service>(`/api/marketplace/services/by-slug/${encodeURIComponent(slug)}`, { method: "GET" });
 }
 
+export async function getRelatedServices(slug: string, limit = 6): Promise<Service[]> {
+  const data = await apiRequest<{ items?: Service[] }>(`/api/marketplace/services/by-slug/${encodeURIComponent(slug)}/related?limit=${limit}`, { method: "GET" });
+  return Array.isArray(data?.items) ? data.items : [];
+}
+
 export async function listMyServices(query: ServiceQuery = {}): Promise<PaginatedServices> {
   return apiRequest<PaginatedServices>(`/api/marketplace/services/my${toQueryString(query)}`, { method: "GET" });
 }
