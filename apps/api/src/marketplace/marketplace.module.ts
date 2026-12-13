@@ -12,5 +12,6 @@ import { ServicesController } from "./services.controller";
   imports: [AuthModule, AdminAuditModule, SavedSearchesModule],
   controllers: [CategoriesController, ServicesController, AdminServicesController, AdminCategoriesController],
   providers: [MarketplaceService],
+  exports: [MarketplaceService],
 })
 export class MarketplaceModule {}
