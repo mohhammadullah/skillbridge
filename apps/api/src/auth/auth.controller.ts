@@ -11,11 +11,19 @@ import {
 } from "@nestjs/common";
 import type { Request } from "express";
 
-/** Client IP for auth throttling: first X-Forwarded-For hop (platform proxy) else socket IP. */
+/**
+ * Client IP for auth throttling. Behind Render's proxy the client-supplied
+ * X-Forwarded-For entries precede the proxy-appended real client IP, so the
+ * FIRST hop is spoofable and must not be trusted: prefer X-Real-IP (set by
+ * the platform LB), else the LAST X-Forwarded-For entry, else socket IP.
+ */
 function clientIp(req: Request): string {
+  const realIp = req.headers["x-real-ip"];
+  const realFirst = (Array.isArray(realIp) ? realIp[0] : realIp)?.trim();
+  if (realFirst) return realFirst;
   const forwarded = req.headers["x-forwarded-for"];
-  const first = Array.isArray(forwarded) ? forwarded[0] : forwarded?.split(",")[0]?.trim();
-  return first || req.ip || "unknown";
+  const entries = (Array.isArray(forwarded) ? forwarded.join(",") : forwarded ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  return entries[entries.length - 1] || req.ip || "unknown";
 }
 import {
   ApiBadRequestResponse,

@@ -54,12 +54,13 @@ async function bootstrapDb() {
   return { p, stamp, userA, userB };
 }
 
-async function req(base, method, route, { token, body } = {}) {
+async function req(base, method, route, { token, body, headers: extraHeaders } = {}) {
   const res = await fetch(`${base}${route}`, {
     method,
     headers: {
       ...(body ? { "content-type": "application/json" } : {}),
       ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(extraHeaders ?? {}),
     },
     body: body ? JSON.stringify(body) : undefined,
   });
@@ -123,6 +124,28 @@ async function main() {
       }
       const blocked = await req(base, "POST", "/api/auth/register", { body: { email: `p9reg3_${stamp}@test.local`, password: "CorrectHorse1!", name: "Reg" } });
       assert.equal(blocked.status, 429, JSON.stringify(blocked.data));
+    });
+
+    await test("Phase 9: spoofed first XFF hops do not bypass the login limiter (last hop keys the counter)", async () => {
+      const email = `p9spoof_${stamp}@test.local`;
+      for (let i = 0; i < 10; i++) {
+        const r = await req(base, "POST", "/api/auth/login", {
+          body: { email, password: "WrongPassword1!" },
+          headers: { "x-forwarded-for": `10.0.0.${i + 1}, 2.2.2.2` },
+        });
+        assert.equal(r.status, 401, `spoof attempt ${i + 1} expected 401 got ${r.status}`);
+      }
+      const blocked = await req(base, "POST", "/api/auth/login", {
+        body: { email, password: "WrongPassword1!" },
+        headers: { "x-forwarded-for": "9.9.9.9, 2.2.2.2" },
+      });
+      assert.equal(blocked.status, 429, JSON.stringify(blocked.data));
+      // A genuinely different last hop is a different counter.
+      const other = await req(base, "POST", "/api/auth/login", {
+        body: { email, password: "WrongPassword1!" },
+        headers: { "x-forwarded-for": "9.9.9.9, 8.8.8.8" },
+      });
+      assert.equal(other.status, 401);
     });
   } finally {
     await app.close();
