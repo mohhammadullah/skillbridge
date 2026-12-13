@@ -84,7 +84,7 @@ export default function AdminPaymentsPage() {
       ) : <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{Array.from({length:4}).map((_,i)=><div key={i} className="h-28 animate-pulse rounded-2xl border bg-card" />)}</div>}
 
       <Card>
-        <CardHeader><div className="flex flex-wrap items-start justify-between gap-3"><div><CardTitle className="text-lg">Financial analytics</CardTitle><CardDescription>Daily real vs test-mode series, payout aging and stuck-checkout visibility. Test money is always reported separately. Rates: decline = FAILED ÷ (SUCCEEDED + FAILED); expiry = EXPIRED ÷ (SUCCEEDED + EXPIRED).</CardDescription></div>
+        <CardHeader><div className="flex flex-wrap items-start justify-between gap-3"><div><CardTitle as="h2" className="text-lg">Financial analytics</CardTitle><CardDescription>Daily real vs test-mode series, payout aging and stuck-checkout visibility. Test money is always reported separately. Rates: decline = FAILED ÷ (SUCCEEDED + FAILED); expiry = EXPIRED ÷ (SUCCEEDED + EXPIRED).</CardDescription></div>
         <div className="flex flex-wrap items-end gap-2">
           <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground" htmlFor="analytics-days">Window</label><select id="analytics-days" className="h-10 rounded-lg border border-border bg-white px-3 text-sm" value={analyticsDays} onChange={e=>setAnalyticsDays(Number(e.target.value))}><option value={7}>7 days</option><option value={30}>30 days</option><option value={90}>90 days</option></select></div>
           <Button size="sm" variant="outline" disabled={busy==="sweep"} onClick={()=>void runSweep()}>{busy==="sweep"?"Sweeping...":"Run expiry sweep"}</Button>
@@ -115,7 +115,7 @@ export default function AdminPaymentsPage() {
       </Card>
 
       <Card>
-        <CardHeader><CardTitle className="text-lg">Refund queue</CardTitle><CardDescription>Manual completion is irreversible and requires reference + evidence.</CardDescription></CardHeader>
+        <CardHeader><CardTitle as="h2" className="text-lg">Refund queue</CardTitle><CardDescription>Manual completion is irreversible and requires reference + evidence.</CardDescription></CardHeader>
         <CardContent className="space-y-3">
           {refunds.length===0?<div className="rounded-xl border border-dashed border-border bg-slate-50 p-8 text-center text-sm text-muted-foreground">No refunds.</div>:refunds.map(r=>(
             <div key={r.id} className="rounded-xl border border-border p-4 space-y-3">
@@ -124,10 +124,10 @@ export default function AdminPaymentsPage() {
                 <Button size="sm" variant="outline" disabled={busy==="view-"+r.id} onClick={()=>void viewRefund(r.id)}>View</Button>
               </div>
               {(r.status==="REQUESTED"||r.status==="PROCESSING") ? <div className="grid gap-3 border-t border-border pt-3 lg:grid-cols-[1fr_1fr_1fr_1fr_auto_auto] lg:items-end">
-                <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Reason / note</label><Input placeholder="Reason / note" value={reason[r.id]??""} onChange={e=>setReason(s=>({...s,[r.id]:e.target.value}))} /></div>
-                <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Manual reference</label><Input placeholder="Manual reference" value={ref[r.id]??""} onChange={e=>setRef(s=>({...s,[r.id]:e.target.value}))} /></div>
-                <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Evidence note</label><Input placeholder="Evidence note" value={evidence[r.id]??""} onChange={e=>setEvidence(s=>({...s,[r.id]:e.target.value}))} /></div>
-                <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Approved amount (minor units, after-start refunds)</label><Input placeholder={String(r.amountCents)} value={approved[r.id]??""} onChange={e=>setApproved(s=>({...s,[r.id]:e.target.value}))} /></div>
+                <div className="space-y-1"><label htmlFor={`refund-reason-${r.id}`} className="text-xs font-medium text-muted-foreground">Reason / note</label><Input id={`refund-reason-${r.id}`} placeholder="Reason / note" value={reason[r.id]??""} onChange={e=>setReason(s=>({...s,[r.id]:e.target.value}))} /></div>
+                <div className="space-y-1"><label htmlFor={`refund-reference-${r.id}`} className="text-xs font-medium text-muted-foreground">Manual reference</label><Input id={`refund-reference-${r.id}`} placeholder="Manual reference" value={ref[r.id]??""} onChange={e=>setRef(s=>({...s,[r.id]:e.target.value}))} /></div>
+                <div className="space-y-1"><label htmlFor={`refund-evidence-${r.id}`} className="text-xs font-medium text-muted-foreground">Evidence note</label><Input id={`refund-evidence-${r.id}`} placeholder="Evidence note" value={evidence[r.id]??""} onChange={e=>setEvidence(s=>({...s,[r.id]:e.target.value}))} /></div>
+                <div className="space-y-1"><label htmlFor={`refund-approved-amount-${r.id}`} className="text-xs font-medium text-muted-foreground">Approved amount (minor units, after-start refunds)</label><Input id={`refund-approved-amount-${r.id}`} placeholder={String(r.amountCents)} value={approved[r.id]??""} onChange={e=>setApproved(s=>({...s,[r.id]:e.target.value}))} /></div>
                 <Button size="sm" variant="outline" disabled={busy===r.id+"rej"} onClick={()=>void act(r.id+"rej",`/api/payments/admin/refunds/${encodeURIComponent(r.id)}/reject`,{reason:reason[r.id]||"Rejected"},"Reject this refund?")}>Reject</Button>
                 <Button size="sm" disabled={busy===r.id+"ok"} onClick={()=>void act(r.id+"ok",`/api/payments/admin/refunds/${encodeURIComponent(r.id)}/complete-manual`,{manualReference:ref[r.id]||"",evidenceNote:evidence[r.id]||"",reason:reason[r.id]||undefined,approvedAmountCents:approved[r.id]?Number(approved[r.id]):undefined},"Mark this refund as manually completed? This is irreversible.")}>Mark manual complete</Button>
               </div> : null}
@@ -143,20 +143,20 @@ export default function AdminPaymentsPage() {
       </Card>
 
       <Card>
-        <CardHeader><CardTitle className="text-lg">Chargebacks</CardTitle><CardDescription>Record provider chargebacks manually (no gateway API is called). Open cases freeze the affected earning until resolved. Payee-lost resolutions debit + reverse the earning once, capped by any completed refunds.</CardDescription></CardHeader>
+        <CardHeader><CardTitle as="h2" className="text-lg">Chargebacks</CardTitle><CardDescription>Record provider chargebacks manually (no gateway API is called). Open cases freeze the affected earning until resolved. Payee-lost resolutions debit + reverse the earning once, capped by any completed refunds.</CardDescription></CardHeader>
         <CardContent className="space-y-3">
           <div className="grid gap-3 lg:grid-cols-[1fr_1fr_1fr_1fr_auto] lg:items-end">
-            <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Payment ID</label><Input placeholder="Payment UUID" value={cbForm.paymentId} onChange={e=>setCbForm({...cbForm,paymentId:e.target.value})} /></div>
-            <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Amount (minor units)</label><Input placeholder="e.g. 50000" value={cbForm.amountCents} onChange={e=>setCbForm({...cbForm,amountCents:e.target.value})} /></div>
-            <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Provider event ID (optional)</label><Input placeholder="Provider event" value={cbForm.providerEventId} onChange={e=>setCbForm({...cbForm,providerEventId:e.target.value})} /></div>
-            <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Evidence note</label><Input placeholder="Evidence note" value={cbForm.evidenceNote} onChange={e=>setCbForm({...cbForm,evidenceNote:e.target.value})} /></div>
+            <div className="space-y-1"><label htmlFor="cb-payment-id" className="text-xs font-medium text-muted-foreground">Payment ID</label><Input id="cb-payment-id" placeholder="Payment UUID" value={cbForm.paymentId} onChange={e=>setCbForm({...cbForm,paymentId:e.target.value})} /></div>
+            <div className="space-y-1"><label htmlFor="cb-amount" className="text-xs font-medium text-muted-foreground">Amount (minor units)</label><Input id="cb-amount" placeholder="e.g. 50000" value={cbForm.amountCents} onChange={e=>setCbForm({...cbForm,amountCents:e.target.value})} /></div>
+            <div className="space-y-1"><label htmlFor="cb-provider-event" className="text-xs font-medium text-muted-foreground">Provider event ID (optional)</label><Input id="cb-provider-event" placeholder="Provider event" value={cbForm.providerEventId} onChange={e=>setCbForm({...cbForm,providerEventId:e.target.value})} /></div>
+            <div className="space-y-1"><label htmlFor="cb-evidence-note" className="text-xs font-medium text-muted-foreground">Evidence note</label><Input id="cb-evidence-note" placeholder="Evidence note" value={cbForm.evidenceNote} onChange={e=>setCbForm({...cbForm,evidenceNote:e.target.value})} /></div>
             <Button size="sm" disabled={busy==="cb-create" || !cbForm.paymentId.trim() || !cbForm.amountCents} onClick={()=>void act("cb-create","/api/payments/admin/chargebacks",{paymentId:cbForm.paymentId.trim(),amountCents:Number(cbForm.amountCents),providerEventId:cbForm.providerEventId.trim()||undefined,evidenceNote:cbForm.evidenceNote||undefined},"Record this chargeback? The affected earning will be frozen while it is unresolved.")}>Record chargeback</Button>
           </div>
           {chargebacks.length===0?<div className="rounded-xl border border-dashed border-border bg-slate-50 p-8 text-center text-sm text-muted-foreground">No chargebacks.</div>:chargebacks.map(c=>(
             <div key={c.id} className="rounded-xl border border-border p-4 space-y-3">
               <div><div className="flex flex-wrap items-center gap-2"><p className="text-sm font-semibold text-navy">{money(c.amountCents,c.currency)}</p><StatusPill status={c.status} /></div><p className="mt-1 text-xs text-muted-foreground">Chargeback {c.id.slice(0,8)} · Payment {c.paymentId.slice(0,8)} · {c.provider}{c.providerEventId?` · Event ${c.providerEventId}`:""}{c.reason?` · ${c.reason}`:""}</p></div>
               {(c.status==="OPEN"||c.status==="UNDER_REVIEW") ? <div className="flex flex-wrap items-end gap-2 border-t border-border pt-3">
-                <div className="space-y-1 flex-1 min-w-52"><label className="text-xs font-medium text-muted-foreground">Resolution note / evidence</label><Input placeholder="Resolution note (required)" value={cbNote[c.id]??""} onChange={e=>setCbNote(s=>({...s,[c.id]:e.target.value}))} /></div>
+                <div className="space-y-1 flex-1 min-w-52"><label htmlFor={`cb-resolution-note-${c.id}`} className="text-xs font-medium text-muted-foreground">Resolution note / evidence</label><Input id={`cb-resolution-note-${c.id}`} placeholder="Resolution note (required)" value={cbNote[c.id]??""} onChange={e=>setCbNote(s=>({...s,[c.id]:e.target.value}))} /></div>
                 <Button size="sm" variant="outline" disabled={busy===c.id+"review"} onClick={()=>void act(c.id+"review",`/api/payments/admin/chargebacks/${encodeURIComponent(c.id)}/resolve`,{outcome:"UNDER_REVIEW",resolutionNote:cbNote[c.id]||undefined})}>Under review</Button>
                 <Button size="sm" disabled={busy===c.id+"won"} onClick={()=>void act(c.id+"won",`/api/payments/admin/chargebacks/${encodeURIComponent(c.id)}/resolve`,{outcome:"PAYEE_WON",resolutionNote:cbNote[c.id]||undefined},"Resolve in favor of the payee? The freeze will lift with no accounting effect.")}>Payee won</Button>
                 <Button size="sm" variant="outline" disabled={busy===c.id+"lost"} onClick={()=>void act(c.id+"lost",`/api/payments/admin/chargebacks/${encodeURIComponent(c.id)}/resolve`,{outcome:"PAYEE_LOST",resolutionNote:cbNote[c.id]||undefined},"Resolve against the payee? This records a debit and earning reversal and is irreversible.")}>Payee lost</Button>
@@ -169,15 +169,15 @@ export default function AdminPaymentsPage() {
       </Card>
 
       <Card>
-        <CardHeader><CardTitle className="text-lg">Payout queue</CardTitle><CardDescription>Approve/processing/paid/failed actions are audited. Mark paid is irreversible and requires reference + evidence.</CardDescription></CardHeader>
+        <CardHeader><CardTitle as="h2" className="text-lg">Payout queue</CardTitle><CardDescription>Approve/processing/paid/failed actions are audited. Mark paid is irreversible and requires reference + evidence.</CardDescription></CardHeader>
         <CardContent className="space-y-3">
           {payouts.length===0?<div className="rounded-xl border border-dashed border-border bg-slate-50 p-8 text-center text-sm text-muted-foreground">No payouts.</div>:payouts.map(p=>(
             <div key={p.id} className="rounded-xl border border-border p-4 space-y-3">
               <div><div className="flex flex-wrap items-center gap-2"><p className="text-sm font-semibold text-navy">{money(p.amountCents,p.currency)}</p><StatusPill status={p.status} /><span className="text-xs text-muted-foreground">{p.recipientType}</span></div><p className="mt-1 text-xs text-muted-foreground">Payout {p.id.slice(0,8)} · Payee {p.freelancer?.name ?? p.freelancerId.slice(0,8)}{p.failureReason?` · ${p.failureReason}`:""}</p></div>
               <div className="grid gap-3 border-t border-border pt-3 lg:grid-cols-3">
-                <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Reason / note</label><Input placeholder="Reason / note" value={reason[p.id]??""} onChange={e=>setReason(s=>({...s,[p.id]:e.target.value}))} /></div>
-                <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Reference</label><Input placeholder="Reference" value={ref[p.id]??""} onChange={e=>setRef(s=>({...s,[p.id]:e.target.value}))} /></div>
-                <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Evidence note (for paid)</label><Input placeholder="Evidence note" value={evidence[p.id]??""} onChange={e=>setEvidence(s=>({...s,[p.id]:e.target.value}))} /></div>
+                <div className="space-y-1"><label htmlFor={`payout-reason-${p.id}`} className="text-xs font-medium text-muted-foreground">Reason / note</label><Input id={`payout-reason-${p.id}`} placeholder="Reason / note" value={reason[p.id]??""} onChange={e=>setReason(s=>({...s,[p.id]:e.target.value}))} /></div>
+                <div className="space-y-1"><label htmlFor={`payout-reference-${p.id}`} className="text-xs font-medium text-muted-foreground">Reference</label><Input id={`payout-reference-${p.id}`} placeholder="Reference" value={ref[p.id]??""} onChange={e=>setRef(s=>({...s,[p.id]:e.target.value}))} /></div>
+                <div className="space-y-1"><label htmlFor={`payout-evidence-${p.id}`} className="text-xs font-medium text-muted-foreground">Evidence note (for paid)</label><Input id={`payout-evidence-${p.id}`} placeholder="Evidence note" value={evidence[p.id]??""} onChange={e=>setEvidence(s=>({...s,[p.id]:e.target.value}))} /></div>
               </div>
               <div className="flex flex-wrap gap-2">
                 {p.status==="REQUESTED" ? <><Button size="sm" variant="outline" disabled={busy===p.id+"a"} onClick={()=>void act(p.id+"a",`/api/payouts/admin/${encodeURIComponent(p.id)}/approve`,{reason:reason[p.id]},"Approve this payout?")}>Approve</Button><Button size="sm" variant="outline" disabled={busy===p.id+"r"} onClick={()=>void act(p.id+"r",`/api/payouts/admin/${encodeURIComponent(p.id)}/reject`,{reason:reason[p.id]||"Rejected"},"Reject this payout?")}>Reject</Button></> : null}
@@ -190,15 +190,15 @@ export default function AdminPaymentsPage() {
       </Card>
 
       <Card>
-        <CardHeader><CardTitle className="text-lg">Payments</CardTitle><CardDescription>Filter and inspect payment records.</CardDescription></CardHeader>
+        <CardHeader><CardTitle as="h2" className="text-lg">Payments</CardTitle><CardDescription>Filter and inspect payment records.</CardDescription></CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4 items-end">
-            <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Search</label><Input placeholder="Ref/order/booking" value={paySearch} onChange={e=>setPaySearch(e.target.value)} /></div>
-            <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Provider</label><Input placeholder="e.g. sslcommerz" value={payProvider} onChange={e=>setPayProvider(e.target.value)} /></div>
-            <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">From</label><Input type="date" value={payFrom} onChange={e=>setPayFrom(e.target.value)} /></div>
-            <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">To</label><Input type="date" value={payTo} onChange={e=>setPayTo(e.target.value)} /></div>
-            <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Status</label><select className="h-10 w-full rounded-lg border border-border bg-white px-3 text-sm" value={payStatusFilter} onChange={e=>setPayStatusFilter(e.target.value)}><option value="">All statuses</option>{["INITIATED","PROCESSING","SUCCEEDED","FAILED","CANCELLED","REFUNDED","PARTIALLY_REFUNDED"].map(v=><option key={v} value={v}>{v}</option>)}</select></div>
-            <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Source</label><select className="h-10 w-full rounded-lg border border-border bg-white px-3 text-sm" value={paySourceFilter} onChange={e=>setPaySourceFilter(e.target.value)}><option value="">All sources</option><option value="ORDER">ORDER</option><option value="PRODUCT_ORDER">PRODUCT_ORDER</option><option value="APPOINTMENT_BOOKING">APPOINTMENT_BOOKING</option></select></div>
+            <div className="space-y-1"><label htmlFor="payment-search" className="text-xs font-medium text-muted-foreground">Search</label><Input id="payment-search" placeholder="Ref/order/booking" value={paySearch} onChange={e=>setPaySearch(e.target.value)} /></div>
+            <div className="space-y-1"><label htmlFor="payment-provider" className="text-xs font-medium text-muted-foreground">Provider</label><Input id="payment-provider" placeholder="e.g. sslcommerz" value={payProvider} onChange={e=>setPayProvider(e.target.value)} /></div>
+            <div className="space-y-1"><label htmlFor="payment-from" className="text-xs font-medium text-muted-foreground">From</label><Input id="payment-from" type="date" value={payFrom} onChange={e=>setPayFrom(e.target.value)} /></div>
+            <div className="space-y-1"><label htmlFor="payment-to" className="text-xs font-medium text-muted-foreground">To</label><Input id="payment-to" type="date" value={payTo} onChange={e=>setPayTo(e.target.value)} /></div>
+            <div className="space-y-1"><label htmlFor="payment-status-filter" className="text-xs font-medium text-muted-foreground">Status</label><select id="payment-status-filter" className="h-10 w-full rounded-lg border border-border bg-white px-3 text-sm" value={payStatusFilter} onChange={e=>setPayStatusFilter(e.target.value)}><option value="">All statuses</option>{["INITIATED","PROCESSING","SUCCEEDED","FAILED","CANCELLED","REFUNDED","PARTIALLY_REFUNDED"].map(v=><option key={v} value={v}>{v}</option>)}</select></div>
+            <div className="space-y-1"><label htmlFor="payment-source-filter" className="text-xs font-medium text-muted-foreground">Source</label><select id="payment-source-filter" className="h-10 w-full rounded-lg border border-border bg-white px-3 text-sm" value={paySourceFilter} onChange={e=>setPaySourceFilter(e.target.value)}><option value="">All sources</option><option value="ORDER">ORDER</option><option value="PRODUCT_ORDER">PRODUCT_ORDER</option><option value="APPOINTMENT_BOOKING">APPOINTMENT_BOOKING</option></select></div>
             <div className="sm:col-span-2 xl:col-span-2"><Button variant="outline" onClick={()=>{setPayPage(1); void load();}}>Apply filters</Button></div>
           </div>
 
