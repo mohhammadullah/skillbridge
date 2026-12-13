@@ -98,37 +98,49 @@ class FakePrisma {
 }
 
 function make() { const prisma = new FakePrisma(); const svc = new BookingService(prisma as unknown as ConstructorParameters<typeof BookingService>[0]); return { prisma, svc }; }
+
+// Future-relative Monday (weekly rule below is Mondays 09:00-12:00 UTC) so the
+// spec never time-bombs when the run date passes a hard-coded fixture date.
+function nextMondayStr(): string {
+  const now = new Date();
+  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  let add = (8 - d.getUTCDay()) % 7;
+  if (add === 0) add = 7;
+  d.setUTCDate(d.getUTCDate() + add);
+  return d.toISOString().slice(0, 10);
+}
+const MONDAY_STR = nextMondayStr();
 async function seedAvailability(svc: BookingService) {
   await svc.upsertMyAvailability({ id: "free-1", role: UserRole.FREELANCER } as never, { timezone: "UTC", slotDurationMinutes: 60, bufferMinutes: 0, weeklyRules: [{ dayOfWeek: 1, startTime: "09:00", endTime: "12:00", isEnabled: true }] } as never);
 }
 
 void test("customer can create a valid booking and unauthorized role is blocked", async () => {
   const { svc } = make(); await seedAvailability(svc);
-  await assert.rejects(() => svc.createBooking({ id: "free-1", role: UserRole.FREELANCER } as never, { serviceId: "svc-1", date: "2026-12-07", startTime: "09:00", timezone: "UTC" } as never), ForbiddenException);
-  const booking = await svc.createBooking({ id: "cust-1", role: UserRole.CUSTOMER } as never, { serviceId: "svc-1", date: "2026-12-07", startTime: "09:00", timezone: "UTC" } as never);
+  await assert.rejects(() => svc.createBooking({ id: "free-1", role: UserRole.FREELANCER } as never, { serviceId: "svc-1", date: MONDAY_STR, startTime: "09:00", timezone: "UTC" } as never), ForbiddenException);
+  const booking = await svc.createBooking({ id: "cust-1", role: UserRole.CUSTOMER } as never, { serviceId: "svc-1", date: MONDAY_STR, startTime: "09:00", timezone: "UTC" } as never);
   assert.equal(booking.status, BookingStatus.REQUESTED);
   assert.equal(booking.freelancerId, "free-1");
 });
 
 void test("rejects invalid/outside-schedule/unavailable/past bookings", async () => {
   const { svc } = make(); await seedAvailability(svc);
-  await assert.rejects(() => svc.createBooking({ id: "cust-1", role: UserRole.CUSTOMER } as never, { serviceId: "svc-1", date: "2026-12-07", startTime: "08:00", timezone: "UTC" } as never), BadRequestException);
+  await assert.rejects(() => svc.createBooking({ id: "cust-1", role: UserRole.CUSTOMER } as never, { serviceId: "svc-1", date: MONDAY_STR, startTime: "08:00", timezone: "UTC" } as never), BadRequestException);
   await assert.rejects(() => svc.createBooking({ id: "cust-1", role: UserRole.CUSTOMER } as never, { serviceId: "svc-1", date: "2020-01-01", startTime: "09:00", timezone: "UTC" } as never), BadRequestException);
-  await svc.createException({ id: "free-1", role: UserRole.FREELANCER } as never, { date: "2026-12-07", isAvailable: false } as never);
-  await assert.rejects(() => svc.createBooking({ id: "cust-1", role: UserRole.CUSTOMER } as never, { serviceId: "svc-1", date: "2026-12-07", startTime: "09:00", timezone: "UTC" } as never), BadRequestException);
+  await svc.createException({ id: "free-1", role: UserRole.FREELANCER } as never, { date: MONDAY_STR, isAvailable: false } as never);
+  await assert.rejects(() => svc.createBooking({ id: "cust-1", role: UserRole.CUSTOMER } as never, { serviceId: "svc-1", date: MONDAY_STR, startTime: "09:00", timezone: "UTC" } as never), BadRequestException);
 });
 
 void test("prevents double booking and supports accept transition", async () => {
   const { svc } = make(); await seedAvailability(svc);
-  const b = await svc.createBooking({ id: "cust-1", role: UserRole.CUSTOMER } as never, { serviceId: "svc-1", date: "2026-12-14", startTime: "09:00", timezone: "UTC" } as never);
-  await assert.rejects(() => svc.createBooking({ id: "cust-1", role: UserRole.CUSTOMER } as never, { serviceId: "svc-1", date: "2026-12-14", startTime: "09:00", timezone: "UTC" } as never), ConflictException);
+  const b = await svc.createBooking({ id: "cust-1", role: UserRole.CUSTOMER } as never, { serviceId: "svc-1", date: MONDAY_STR, startTime: "09:00", timezone: "UTC" } as never);
+  await assert.rejects(() => svc.createBooking({ id: "cust-1", role: UserRole.CUSTOMER } as never, { serviceId: "svc-1", date: MONDAY_STR, startTime: "09:00", timezone: "UTC" } as never), ConflictException);
   const accepted = await svc.acceptBooking({ id: "free-1", role: UserRole.FREELANCER } as never, b.id);
   assert.equal(accepted.status, BookingStatus.ACCEPTED);
 });
 
 void test("invalid status transitions are rejected", async () => {
   const { svc } = make(); await seedAvailability(svc);
-  const b = await svc.createBooking({ id: "cust-1", role: UserRole.CUSTOMER } as never, { serviceId: "svc-1", date: "2026-12-21", startTime: "09:00", timezone: "UTC" } as never);
+  const b = await svc.createBooking({ id: "cust-1", role: UserRole.CUSTOMER } as never, { serviceId: "svc-1", date: MONDAY_STR, startTime: "09:00", timezone: "UTC" } as never);
   await svc.rejectBooking({ id: "free-1", role: UserRole.FREELANCER } as never, b.id);
   await assert.rejects(() => svc.acceptBooking({ id: "free-1", role: UserRole.FREELANCER } as never, b.id), BadRequestException);
 });
@@ -145,7 +157,7 @@ void test("ownership and role checks are enforced", async () => {
 
 void test("creates notification for other party on accept and not for actor", async () => {
   const { prisma, svc } = make(); await seedAvailability(svc);
-  const booking = await svc.createBooking({ id: "cust-1", role: UserRole.CUSTOMER } as never, { serviceId: "svc-1", date: "2026-12-07", startTime: "09:00", timezone: "UTC" } as never);
+  const booking = await svc.createBooking({ id: "cust-1", role: UserRole.CUSTOMER } as never, { serviceId: "svc-1", date: MONDAY_STR, startTime: "09:00", timezone: "UTC" } as never);
   await svc.acceptBooking({ id: "free-1", role: UserRole.FREELANCER } as never, booking.id);
   assert.equal(prisma.notifications.length, 1);
   assert.equal((prisma.notifications[0] as any).recipientId, "cust-1");
@@ -155,7 +167,7 @@ void test("creates notification for other party on accept and not for actor", as
 
 void test("failed transition does not create notification", async () => {
   const { prisma, svc } = make(); await seedAvailability(svc);
-  const booking = await svc.createBooking({ id: "cust-1", role: UserRole.CUSTOMER } as never, { serviceId: "svc-1", date: "2026-12-07", startTime: "09:00", timezone: "UTC" } as never);
+  const booking = await svc.createBooking({ id: "cust-1", role: UserRole.CUSTOMER } as never, { serviceId: "svc-1", date: MONDAY_STR, startTime: "09:00", timezone: "UTC" } as never);
   await svc.acceptBooking({ id: "free-1", role: UserRole.FREELANCER } as never, booking.id);
   const before = prisma.notifications.length;
   await assert.rejects(() => svc.acceptBooking({ id: "free-1", role: UserRole.FREELANCER } as never, booking.id));

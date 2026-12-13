@@ -128,7 +128,6 @@ jobs:
           pnpm --filter @skillbridge/validation build
           pnpm --filter @skillbridge/api build
       - name: Run finance regression pack
-        working-directory: apps/api
         run: |
           for suite in \
             payment.integration.test.mjs \
@@ -143,5 +142,5 @@ jobs:
             chargeback.integration.test.mjs \
             dispute.integration.test.mjs; do
             echo "=== $suite ==="
-            node "tests/$suite" || exit 1
+            node "apps/api/tests/$suite" || exit 1
           done
