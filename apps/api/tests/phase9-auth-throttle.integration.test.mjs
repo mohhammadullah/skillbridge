@@ -147,6 +147,27 @@ async function main() {
       });
       assert.equal(other.status, 401);
     });
+
+    await test("Phase 9: CF-Connecting-IP keys the counter (edge egress rotation does not split it)", async () => {
+      const email = `p9cf_${stamp}@test.local`;
+      for (let i = 0; i < 10; i++) {
+        const r = await req(base, "POST", "/api/auth/login", {
+          body: { email, password: "WrongPassword1!" },
+          headers: { "cf-connecting-ip": "203.0.113.9", "x-forwarded-for": `10.1.0.${i + 1}, 198.51.100.${i + 1}` },
+        });
+        assert.equal(r.status, 401, `cf attempt ${i + 1} expected 401 got ${r.status}`);
+      }
+      const blocked = await req(base, "POST", "/api/auth/login", {
+        body: { email, password: "WrongPassword1!" },
+        headers: { "cf-connecting-ip": "203.0.113.9", "x-forwarded-for": "1.1.1.1, 2.2.2.2" },
+      });
+      assert.equal(blocked.status, 429, JSON.stringify(blocked.data));
+      const other = await req(base, "POST", "/api/auth/login", {
+        body: { email, password: "WrongPassword1!" },
+        headers: { "cf-connecting-ip": "203.0.113.10" },
+      });
+      assert.equal(other.status, 401);
+    });
   } finally {
     await app.close();
     const admin = new PrismaClient({ datasources: { db: { url: baseUrl } } });
