@@ -1,6 +1,8 @@
-# SkillBridge — AI Implementation Plan (planning only; no AI code exists today)
+# SkillBridge — AI Implementation Plan
 
-Companion to `SKILLBRIDGE_MASTER_DEVELOPMENT_ROADMAP.md` Phase 8 (AI-01…AI-05). Nothing in this plan is implemented; no AI keys, endpoints, or dependencies exist in the repo today.
+Companion to `SKILLBRIDGE_MASTER_DEVELOPMENT_ROADMAP.md` Phase 8 (AI-01…AI-05).
+
+**Status (2026-12-13): implemented backend-only on `feat/phase8-ai-integration`, disabled by default** (`AI_ENABLED=false`, no keys configured, mock provider production-blocked). See `docs/phase-reports/PHASE_8_AI_INTEGRATION_REPORT.md`. Enablement remains gated per feature (G-AI1–G-AI4 below) with owner approval; nothing here is deployed or active for production users.
 
 ## Principles (non-negotiable)
 

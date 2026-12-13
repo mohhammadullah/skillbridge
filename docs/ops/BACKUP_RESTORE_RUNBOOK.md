@@ -51,6 +51,30 @@ pg_dump -h <host> -p 5432 -U <user> -d <db> -Fc -f skillbridge-<env>-<yyyymmdd>.
   (drill restore of the dev set took ~15s; production volume will dominate —
   re-measure at the first production-sized drill).
 
+## Pre-release restore drill plan (isolated, non-production)
+
+Run before any release carrying migrations (e.g. Phase 8 AI ledger). Never
+restore over production, never point a drill at production credentials, and
+never alter production data:
+
+1. **Backup:** take a fresh logical dump of the target environment with
+   `pg_dump -Fc` (credentials from the environment secret store, never from
+   chat/tickets), note byte size + SHA-256, and ship a copy to the approved
+   private off-site bucket (verify the copied hash matches exactly).
+2. **Isolated restore:** create a throwaway database on a **non-production**
+   cluster (fresh name, e.g. `skillbridge_restore_drill_<yyyymmdd>`) and
+   `pg_restore --no-owner --exit-on-error` the dump into it. Record duration.
+3. **Verify:** row counts on critical tables (`users`, `services`,
+   `payments`, `ai_usage_events` when present) match the source; run
+   `prisma migrate status` against the restored DB; hit the readiness probe
+   (`SELECT 1`-equivalent) and confirm migration history includes the
+   release migration.
+4. **Cleanup:** drop the drill database, delete local dump copies except the
+   retained off-site backup, and confirm zero leftover drill databases.
+5. **Record:** append date, dump checksum, restore duration, and row-count
+   results to this runbook. A drill that cannot complete blocks the release
+   gate for migration-bearing changes.
+
 ## Limitations & operator actions
 
 - This host’s PostgreSQL Windows service was stopped at drill start and had to

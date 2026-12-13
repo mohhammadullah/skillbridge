@@ -275,6 +275,7 @@ Solution — BE: admin release/reject actions with audit + ledger correctness (r
 ### Phase 8 — AI Integration (see AI plan doc; gated)
 
 **AI-01…05** — planned in `SKILLBRIDGE_AI_IMPLEMENTATION_PLAN.md`: grounded recommendations (P2), natural-language search (P2), description/proposal assistant (P3), support assistant (P3), all behind feature flags with cost controls. Do not start before Phase 6 analytics/index groundwork and SEC-02 (observability) exist. **Size: L–XL total.**
+**Status (2026-12-13): implemented, disabled by default** — backend-only `AiModule` (official OpenAI SDK Responses adapter + production-blocked mock, grounded validators, PII scrub, usage ledger + daily/monthly caps, admin usage endpoint), BFF routes, flag-gated NL search box; unit 225/225, web 9/9, integration 33/33 incl. new Phase 8 suite (10/10, mock only). Main branch not merged/deployed by this work; `AI_ENABLED=false` and no key exists anywhere. Evidence: `docs/phase-reports/PHASE_8_AI_INTEGRATION_REPORT.md`. Next: Phase 9.
 
 ### Phase 9 — Final Regression & Launch Readiness
 
