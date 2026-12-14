@@ -35,6 +35,10 @@ Provider/model policy: default `AI_CHAT_MODEL=openai/gpt-oss-20b` (production mo
 
 ## Limitations / follow-ups
 
-Function-calling tool loop deferred (v1 uses server-side context injection) · history truncation is count-based (no summarization/tokenizer) · per-user concurrent-stream guard is per-process memory (single-instance assumption, same class as Phase 9 limiter) · no retention purge job yet (delete endpoints exist) · Bengali quality unverified against the real provider · Groq free-tier terms should be re-read at signup for data-use before any non-synthetic staging prompts.
+Function-calling tool loop deferred (v1 uses server-side context injection) · history truncation is count + estimated-token budget based (no summarization/tokenizer) · per-user concurrent-stream guard is per-process memory (single-instance assumption, same class as Phase 9 limiter) · retention sweep implemented but OFF by default (`AI_CHAT_RETENTION_SWEEP_ON_BOOT` + include-active opt-in; soft-deleted expired chats only by default) · Bengali quality unverified against the real provider at implementation time (see staging addendum) · Groq free-tier terms should be re-read at signup for data-use before any non-synthetic staging prompts.
 
 **Recommendation:** approve staging activation with the owner's free Groq key for a bounded evaluation, then decide production (still free-tier-only unless limits bite, in which case revisit provider choice explicitly — no automatic paid fallback exists in code).
+
+## Staging activation addendum (2026-12-14)
+
+PR #9 merged to main (`2fb5dc2`). Staging API deployed by specific commit and **enabled on staging only** after the owner created a free Groq account and authorized key retrieval: a fresh key (`skillbridge-staging`, created in the owner's Groq console) was copied clipboard-only (never printed/logged) into staging env `GROQ_API_KEY` with `AI_ENABLED=true` + `AI_CHAT_ENABLED=true`; redeploy verified `chat.enabled=true, configured=true, provider=groq`. Phase 8 features remain unconfigured on staging (no OpenAI key — fail-safe). Frontend staging deployment follows via this docs commit (Vercel prod project build suppression verified ON; production untouched). Real-provider Bengali/English smoke results are recorded in the task report.
