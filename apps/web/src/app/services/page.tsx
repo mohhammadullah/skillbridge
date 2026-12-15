@@ -12,6 +12,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/components/auth/auth-provider";
 import { AiSearchBox } from "@/components/ai/ai-search-box";
@@ -255,7 +256,7 @@ function ServicesPageContent(): React.JSX.Element {
     <main className="min-h-screen bg-background">
       <SiteHeader />
       <div className="container-page py-8 sm:py-10">
-        <div className="mb-8 rounded-2xl border border-border bg-white p-6 sm:p-8">
+        <div className="mb-8 rounded-2xl border border-border bg-card p-6 sm:p-8">
           <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
             <p className="section-kicker">Marketplace</p>
@@ -280,27 +281,27 @@ function ServicesPageContent(): React.JSX.Element {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="category">Category</Label>
-                  <select id="category" className="flex h-10 w-full rounded-lg border border-border bg-white px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" value={category} onChange={(e) => setCategory(e.target.value)}>
+                  <Select id="category" value={category} onChange={(e) => setCategory(e.target.value)}>
                     <option value="">All categories</option>
                     {categories.map((c) => <option key={c.id} value={c.slug}>{c.name}</option>)}
-                  </select>
+                  </Select>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="type">Service type</Label>
-                  <select id="type" className="flex h-10 w-full rounded-lg border border-border bg-white px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" value={type} onChange={(e) => setType(e.target.value)}>
+                  <Select id="type" value={type} onChange={(e) => setType(e.target.value)}>
                     <option value="">All types</option>
                     <option value="DIGITAL">Digital</option>
                     <option value="PHYSICAL">Physical</option>
-                  </select>
+                  </Select>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="deliveryMode">Delivery mode</Label>
-                  <select id="deliveryMode" className="flex h-10 w-full rounded-lg border border-border bg-white px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" value={deliveryMode} onChange={(e) => setDeliveryMode(e.target.value)}>
+                  <Select id="deliveryMode" value={deliveryMode} onChange={(e) => setDeliveryMode(e.target.value)}>
                     <option value="">Any mode</option>
                     <option value="REMOTE">Remote</option>
                     <option value="ONSITE">On-site</option>
                     <option value="HYBRID">Hybrid</option>
-                  </select>
+                  </Select>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="city">Location (city)</Label>
@@ -313,12 +314,12 @@ function ServicesPageContent(): React.JSX.Element {
                 <div className="space-y-2">
                   <Label htmlFor="radiusKm">Near me (radius)</Label>
                   <div className="flex gap-2">
-                    <select id="radiusKm" className="flex h-10 w-full rounded-lg border border-border bg-white px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" value={radiusKm} onChange={(e) => setRadiusKm(e.target.value)}>
+                    <Select id="radiusKm" value={radiusKm} onChange={(e) => setRadiusKm(e.target.value)}>
                       <option value="10">Within 10 km</option>
                       <option value="25">Within 25 km</option>
                       <option value="50">Within 50 km</option>
                       <option value="100">Within 100 km</option>
-                    </select>
+                    </Select>
                   </div>
                   <Button type="button" variant="outline" className="w-full" disabled={geoBusy} onClick={useMyLocation}>{geoBusy ? "Locating…" : lat && lng ? "Update my location" : "Use my location"}</Button>
                   {lat && lng ? <p className="text-xs text-muted-foreground">Searching within {radiusKm} km of your location. Coordinates are used for matching only and are not stored. <button type="button" className="underline" onClick={() => { setLat(""); setLng(""); }}>Clear</button></p> : null}
@@ -336,11 +337,11 @@ function ServicesPageContent(): React.JSX.Element {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="sort">Sort by</Label>
-                  <select id="sort" className="flex h-10 w-full rounded-lg border border-border bg-white px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" value={sort} onChange={(e) => setSort(e.target.value)}>
+                  <Select id="sort" value={sort} onChange={(e) => setSort(e.target.value)}>
                     <option value="newest">Newest</option>
                     <option value="price_asc">Price: low to high</option>
                     <option value="price_desc">Price: high to low</option>
-                  </select>
+                  </Select>
                 </div>
                 <Button variant="outline" className="w-full" onClick={() => { setQ(""); setCategory(""); setType(""); setDeliveryMode(""); setCity(""); setDistrict(""); setLat(""); setLng(""); setRadiusKm("25"); setMinPrice(""); setMaxPrice(""); setSort("newest"); setPage(1); }}>
                   Clear filters{activeFilters > 0 ? ` (${activeFilters})` : ""}
@@ -378,7 +379,7 @@ function ServicesPageContent(): React.JSX.Element {
                   ) : (
                     <ul className="space-y-2">
                       {savedSearches.map((s) => (
-                        <li key={s.id} className="rounded-lg border border-border bg-slate-50 p-3">
+                        <li key={s.id} className="rounded-lg border border-border bg-muted/60 p-3">
                           <p className="text-sm font-medium text-navy">{s.name || summarizeSavedSearch(s)}</p>
                           {s.name ? <p className="mt-0.5 text-xs text-muted-foreground">{summarizeSavedSearch(s)}</p> : null}
                           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -405,7 +406,7 @@ function ServicesPageContent(): React.JSX.Element {
             {loading ? (
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {Array.from({ length: 6 }).map((_, i) => (
-                  <div key={i} className="bg-card animate-pulse rounded-xl border">
+                  <div key={i} className="bg-card animate-pulse motion-reduce:animate-none rounded-xl border">
                     <div className="bg-muted aspect-[16/9]" />
                     <div className="space-y-3 p-5">
                       <div className="bg-muted h-3 w-24 rounded" />

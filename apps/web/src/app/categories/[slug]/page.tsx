@@ -55,7 +55,7 @@ export default function CategoryPage(): React.JSX.Element {
           <Link href="/services" className="hover:text-navy">Services</Link><span>/</span><span className="text-foreground">{category?.name ?? "Category"}</span>
         </div>
 
-        <div className="rounded-2xl border border-border bg-white p-6 sm:p-8">
+        <div className="rounded-2xl border border-border bg-card p-6 sm:p-8">
           <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
             <div>
               <p className="section-kicker">Category</p>
@@ -76,7 +76,7 @@ export default function CategoryPage(): React.JSX.Element {
         {loading ? (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="animate-pulse rounded-2xl border bg-card overflow-hidden"><div className="aspect-[16/10] bg-muted" /><div className="space-y-3 p-5"><div className="h-3 w-24 rounded bg-muted" /><div className="h-5 w-2/3 rounded bg-muted" /><div className="h-4 w-full rounded bg-muted" /></div></div>
+              <div key={i} className="animate-pulse motion-reduce:animate-none rounded-2xl border bg-card overflow-hidden"><div className="aspect-[16/10] bg-muted" /><div className="space-y-3 p-5"><div className="h-3 w-24 rounded bg-muted" /><div className="h-5 w-2/3 rounded bg-muted" /><div className="h-4 w-full rounded bg-muted" /></div></div>
             ))}
           </div>
         ) : null}

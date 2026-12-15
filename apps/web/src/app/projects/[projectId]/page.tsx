@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
+import { StatusBadge } from "@/components/ui/status-badge";
 
 type Project = { id: string; title: string; description: string; budgetType: string; budgetMinCents: number; budgetMaxCents: number; currency: string; status: string; requiredSkills: string[]; experienceLevel: string; owner: { name: string | null } };
 function money(cents:number,currency:string){ try{return new Intl.NumberFormat("en-BD",{style:"currency",currency,maximumFractionDigits:0}).format(cents/100);}catch{return `${currency} ${Math.round(cents/100)}`;} }
@@ -22,16 +23,16 @@ export default function ProjectDetailPage() {
     <div className="container-page py-8 space-y-6">
       <div className="flex items-center gap-2 text-sm"><Link href="/projects" className="text-muted-foreground hover:text-navy">Projects</Link><span className="text-muted-foreground">/</span><span className="font-medium text-navy">{project?.title ?? "Project"}</span></div>
       {ok ? <Alert>{ok}</Alert> : null}
-      {loading ? <div className="animate-pulse rounded-2xl border bg-card p-8"><div className="h-8 w-2/3 rounded bg-muted" /><div className="mt-4 h-4 w-full rounded bg-muted" /><div className="mt-2 h-4 w-5/6 rounded bg-muted" /></div> : null}
+      {loading ? <div className="animate-pulse motion-reduce:animate-none rounded-2xl border bg-card p-8"><div className="h-8 w-2/3 rounded bg-muted" /><div className="mt-4 h-4 w-full rounded bg-muted" /><div className="mt-2 h-4 w-5/6 rounded bg-muted" /></div> : null}
       {!loading && error ? <Card><CardContent className="space-y-4 py-10 text-center"><p className="text-lg font-semibold text-navy">Project unavailable</p><p className="text-sm text-muted-foreground">{error}</p><div><Button variant="outline" asChild><Link href="/projects">Back to projects</Link></Button></div></CardContent></Card> : null}
       {!loading && !error && project ? <>
       <Card><CardContent className="p-6 sm:p-8 space-y-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Project</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Project</p>
           <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">{project.title}</h1>
           <div className="mt-3 flex flex-wrap gap-2 text-xs">
             <span className="rounded-full bg-muted px-2.5 py-1 font-medium text-muted-foreground">{project.budgetType}</span>
-            <span className="rounded-full bg-muted px-2.5 py-1 font-medium text-muted-foreground">{project.status}</span>
+            <StatusBadge status={project.status} />
             <span className="rounded-full bg-muted px-2.5 py-1 font-medium text-muted-foreground">{project.experienceLevel}</span>
           </div>
         </div>

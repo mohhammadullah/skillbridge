@@ -44,20 +44,20 @@ export default function ProductsPage() {
       </div>
 
       <Card><CardContent className="p-4 sm:p-5"><div className="flex flex-col gap-3 sm:flex-row">
-        <Input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search products" className="sm:max-w-sm" onKeyDown={(e)=>{ if(e.key==='Enter') void load(); }} />
+        <Input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search products" aria-label="Search products" className="sm:max-w-sm" onKeyDown={(e)=>{ if(e.key==='Enter') void load(); }} />
         <Button onClick={()=>void load()} disabled={loading}>{loading ? "Searching..." : "Search"}</Button>
       </div></CardContent></Card>
 
       {error?<Alert variant="destructive">{error}</Alert>:null}
-      {loading ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{Array.from({length:6}).map((_,i)=><div key={i} className="animate-pulse rounded-2xl border bg-card p-5"><div className="h-4 w-2/3 rounded bg-muted"/><div className="mt-3 h-4 w-1/3 rounded bg-muted"/><div className="mt-4 h-16 rounded bg-muted"/></div>)}</div> : null}
+      {loading ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{Array.from({length:6}).map((_,i)=><div key={i} className="animate-pulse motion-reduce:animate-none rounded-2xl border bg-card p-5"><div className="h-4 w-2/3 rounded bg-muted"/><div className="mt-3 h-4 w-1/3 rounded bg-muted"/><div className="mt-4 h-16 rounded bg-muted"/></div>)}</div> : null}
 
       {!loading && !error ? <>
         <p className="text-sm text-muted-foreground">{items.length} product{items.length===1?"":"s"}</p>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{items.map(p=>(
-          <Card key={p.id} className="h-full transition-all hover:-translate-y-0.5 hover:shadow-md"><CardContent className="flex h-full flex-col p-5">
+          <Card key={p.id} className="h-full transition-[box-shadow,border-color,transform] hover:-translate-y-0.5 hover:shadow-md"><CardContent className="flex h-full flex-col p-5">
             <div className="flex items-start justify-between gap-3">
               <p className="font-semibold text-navy leading-snug">{p.title}</p>
-              {p.category ? <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">{p.category}</span> : null}
+              {p.category ? <span className="rounded-full bg-muted px-2.5 py-1 text-[11px] font-medium text-muted-foreground">{p.category}</span> : null}
             </div>
             <p className="mt-3 text-lg font-semibold text-navy">{formatMoney(p.priceCents, p.currency)}</p>
             <p className="mt-1 text-xs text-muted-foreground">Stock {p.stockQuantity} · {p.sellerProfile.displayName}</p>

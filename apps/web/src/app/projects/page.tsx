@@ -25,24 +25,24 @@ export default function ProjectsPage() {
         <p className="section-desc">Browse published client projects and find work that matches your skills.</p>
       </div>
       <Card><CardContent className="p-4 sm:p-5"><div className="flex flex-col gap-3 sm:flex-row">
-        <Input value={q} onChange={(e)=>setQ(e.target.value)} placeholder="Search projects" className="sm:max-w-sm" onKeyDown={(e)=>{ if(e.key==='Enter') void load(); }} />
+        <Input value={q} onChange={(e)=>setQ(e.target.value)} placeholder="Search projects" aria-label="Search projects" className="sm:max-w-sm" onKeyDown={(e)=>{ if(e.key==='Enter') void load(); }} />
         <Button onClick={()=>void load()} disabled={loading}>{loading?"Searching...":"Search"}</Button>
       </div></CardContent></Card>
       {error ? <Alert variant="destructive">{error}</Alert> : null}
-      {loading ? <div className="space-y-3">{Array.from({length:4}).map((_,i)=><div key={i} className="animate-pulse rounded-2xl border bg-card p-5"><div className="h-5 w-1/2 rounded bg-muted"/><div className="mt-3 h-4 w-full rounded bg-muted"/><div className="mt-2 h-4 w-2/3 rounded bg-muted"/></div>)}</div> : null}
+      {loading ? <div className="space-y-3">{Array.from({length:4}).map((_,i)=><div key={i} className="animate-pulse motion-reduce:animate-none rounded-2xl border bg-card p-5"><div className="h-5 w-1/2 rounded bg-muted"/><div className="mt-3 h-4 w-full rounded bg-muted"/><div className="mt-2 h-4 w-2/3 rounded bg-muted"/></div>)}</div> : null}
       {!loading && !error ? <>
         <p className="text-sm text-muted-foreground">{items.length} project{items.length===1?"":"s"}</p>
         <div className="space-y-3">{items.map((p)=>(
-          <Card key={p.id} className="transition-all hover:shadow-md"><CardContent className="p-5 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <Card key={p.id} className="transition-[box-shadow,border-color,transform] hover:shadow-md"><CardContent className="p-5 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="font-semibold text-navy">{p.title}</p>
-                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">{p.budgetType}</span>
+                <span className="rounded-full bg-muted px-2.5 py-1 text-[11px] font-medium text-muted-foreground">{p.budgetType}</span>
               </div>
               <p className="mt-1 text-sm font-medium text-navy">{formatMoney(p.budgetMinCents, p.currency)} - {formatMoney(p.budgetMaxCents, p.currency)} {p.currency}</p>
               <p className="mt-1 text-xs text-muted-foreground">by {p.owner.name ?? "Client"}</p>
               <p className="mt-3 line-clamp-2 text-sm leading-6 text-muted-foreground">{p.description}</p>
-              {p.requiredSkills?.length ? <div className="mt-3 flex flex-wrap gap-2">{p.requiredSkills.slice(0,6).map((s)=><span key={s} className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-medium text-electric-blue">{s}</span>)}</div> : null}
+              {p.requiredSkills?.length ? <div className="mt-3 flex flex-wrap gap-2">{p.requiredSkills.slice(0,6).map((s)=><span key={s} className="rounded-full bg-accent-soft px-2.5 py-1 text-[11px] font-medium text-primary">{s}</span>)}</div> : null}
             </div>
             <Button asChild variant="outline" size="sm" className="shrink-0"><Link href={`/projects/${p.id}`}>View project</Link></Button>
           </CardContent></Card>

@@ -5,6 +5,8 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 
@@ -49,21 +51,21 @@ export default function AppointmentsMarketplacePage(){
   return <main className="min-h-screen bg-background"><SiteHeader />
     <div className="container-page py-8 space-y-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Marketplace</p>
+        <p className="section-kicker">Marketplace</p>
         <h1 className="mt-2 text-4xl font-bold tracking-tight text-navy">Appointment services</h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Book sessions with providers based on real availability.</p>
       </div>
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-        <Input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search appointment services" className="sm:max-w-sm"/>
+        <Input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search appointment services" aria-label="Search appointment services" className="sm:max-w-sm"/>
         <Input value={city} onChange={e=>setCity(e.target.value)} placeholder="City (e.g. Dhaka)" className="sm:max-w-[180px]" aria-label="City"/>
         <Input value={district} onChange={e=>setDistrict(e.target.value)} placeholder="District (e.g. Mirpur)" className="sm:max-w-[180px]" aria-label="District"/>
-        <select value={mode} onChange={e=>setMode(e.target.value)} className="flex h-10 rounded-lg border border-border bg-white px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Meeting mode">
+        <Select value={mode} onChange={e=>setMode(e.target.value)} aria-label="Meeting mode" className="sm:w-44">
           <option value="">Any mode</option><option value="ONLINE">Online</option><option value="IN_PERSON">In person</option><option value="BOTH">Both</option>
-        </select>
+        </Select>
         <Button onClick={()=>void load()} disabled={loading}>Search</Button>
       </div>
       {error?<Alert variant="destructive">{error}</Alert>:null}
-      {loading ? <p className="text-sm text-muted-foreground">Loading appointment services...</p> : null}
+      {loading ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-hidden="true">{Array.from({length:3}).map((_,i)=><Skeleton key={i} className="h-44 rounded-2xl border border-border" />)}</div> : null}
       {!loading && !error ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{items.map(s=>(<Card key={s.id} className="h-full transition-shadow hover:shadow-md"><CardContent className="flex h-full flex-col p-5">
         <div className="flex items-start justify-between gap-3">
           <p className="font-semibold text-navy leading-snug">{s.title}</p>

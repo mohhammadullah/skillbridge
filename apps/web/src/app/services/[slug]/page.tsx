@@ -51,7 +51,7 @@ export default function ServiceDetailPage(): React.JSX.Element {
   }, [slug]);
 
   if (loading) {
-    return <main className="min-h-screen bg-background"><SiteHeader /><div className="container-page py-8 sm:py-10"><div className="animate-pulse space-y-4"><div className="h-4 w-40 rounded bg-muted" /><div className="h-10 w-2/3 rounded bg-muted" /><div className="aspect-[16/9] max-w-4xl rounded-2xl bg-muted" /></div></div><SiteFooter /></main>;
+    return <main className="min-h-screen bg-background"><SiteHeader /><div className="container-page py-8 sm:py-10"><div className="animate-pulse motion-reduce:animate-none space-y-4"><div className="h-4 w-40 rounded bg-muted" /><div className="h-10 w-2/3 rounded bg-muted" /><div className="aspect-[16/9] max-w-4xl rounded-2xl bg-muted" /></div></div><SiteFooter /></main>;
   }
   if (error || !service) {
     return (
@@ -84,17 +84,17 @@ export default function ServiceDetailPage(): React.JSX.Element {
               <p className="section-kicker">{service.category.name}</p>
               <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">{service.title}</h1>
               <div className="mt-4 flex flex-wrap gap-2 text-xs">
-                <span className="rounded-full bg-slate-100 px-3 py-1 font-medium text-slate-700">{service.type === "DIGITAL" ? "Digital" : "Physical"}</span>
-                <span className="rounded-full bg-slate-100 px-3 py-1 font-medium text-slate-700">{service.deliveryMode === "ONSITE" ? "On-site" : service.deliveryMode === "HYBRID" ? "Hybrid" : "Remote"}</span>
-                {service.locationCity ? <span className="rounded-full bg-blue-50 px-3 py-1 font-medium text-electric-blue">{service.locationCity}</span> : null}
+                <span className="rounded-full bg-muted px-3 py-1 font-medium text-foreground">{service.type === "DIGITAL" ? "Digital" : "Physical"}</span>
+                <span className="rounded-full bg-muted px-3 py-1 font-medium text-foreground">{service.deliveryMode === "ONSITE" ? "On-site" : service.deliveryMode === "HYBRID" ? "Hybrid" : "Remote"}</span>
+                {service.locationCity ? <span className="rounded-full bg-accent-soft px-3 py-1 font-medium text-primary">{service.locationCity}</span> : null}
               </div>
             </div>
 
-            <div className="overflow-hidden rounded-2xl border border-border bg-slate-100">
+            <div className="overflow-hidden rounded-2xl border border-border bg-muted">
               {image ? (
                 <img src={image.url} alt={image.altText ?? service.title} className="aspect-[16/9] w-full object-cover" />
               ) : (
-                <div className="flex aspect-[16/9] items-center justify-center bg-gradient-to-br from-slate-100 to-blue-50 text-sm text-muted-foreground">Service preview</div>
+                <div className="flex aspect-[16/9] items-center justify-center bg-gradient-to-br from-muted via-accent-soft/60 to-muted" aria-hidden="true"><span className="font-display text-6xl font-extrabold text-navy/25">{service.title.trim().charAt(0).toUpperCase() || "S"}</span></div>
               )}
             </div>
 
@@ -120,7 +120,7 @@ export default function ServiceDetailPage(): React.JSX.Element {
                   {service.areas.map((a, i) => (
                     <li key={a.id ?? i} className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                       <span className="font-medium text-navy">{[a.label, a.city, a.district, a.division, a.country].filter(Boolean).join(" · ") || "Service area"}</span>
-                      {a.latitude != null && a.longitude != null ? <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-electric-blue">{a.radiusKm ? `${a.radiusKm} km radius` : "Coordinates on file"}</span> : null}
+                      {a.latitude != null && a.longitude != null ? <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-primary">{a.radiusKm ? `${a.radiusKm} km radius` : "Coordinates on file"}</span> : null}
                     </li>
                   ))}
                 </ul>
@@ -129,7 +129,7 @@ export default function ServiceDetailPage(): React.JSX.Element {
           </div>
 
           <div className="space-y-4">
-            <Card className="border-slate-200/80">
+            <Card className="border-border/80">
               <CardContent className="p-6">
                 <p className="text-sm font-medium text-muted-foreground">Starting at</p>
                 <p className="mt-1 text-3xl font-bold tracking-tight text-navy">{formatPrice(service.priceCents, service.currency)}</p>

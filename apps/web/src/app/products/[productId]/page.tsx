@@ -148,7 +148,7 @@ export default function ProductDetail() {
         </div>
         {msg ? <Alert>{msg}</Alert> : null}
         {loading ? (
-          <div className="animate-pulse rounded-2xl border bg-card p-8 motion-reduce:animate-none">
+          <div className="animate-pulse motion-reduce:animate-none rounded-2xl border bg-card p-8 motion-reduce:animate-none">
             <div className="h-8 w-2/3 rounded bg-muted" />
             <div className="mt-4 h-4 w-full rounded bg-muted" />
             <div className="mt-2 h-4 w-5/6 rounded bg-muted" />
@@ -165,7 +165,7 @@ export default function ProductDetail() {
           <>
             <Card><CardContent className="grid gap-6 p-6 sm:p-8 lg:grid-cols-[1.2fr_0.8fr]">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Product</p>
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Product</p>
                 <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">{p.title}</h1>
                 {p.images?.length ? (
                   <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -196,10 +196,10 @@ export default function ProductDetail() {
                     {sellerSummary && sellerSummary.totalReviews > 0 ? (
                       <p className="mt-1 text-muted-foreground">
                         {sellerSummary.averageRating ?? "—"} / 5 · {sellerSummary.totalReviews} review(s)
-                        {p.sellerId ? <> · <Link className="text-electric-blue hover:underline" href={`/providers/${p.sellerId}/reviews`}>Seller reviews</Link></> : null}
+                        {p.sellerId ? <> · <Link className="text-primary hover:underline" href={`/providers/${p.sellerId}/reviews`}>Seller reviews</Link></> : null}
                       </p>
                     ) : p.sellerId ? (
-                      <p className="mt-1"><Link className="text-electric-blue hover:underline" href={`/providers/${p.sellerId}/reviews`}>Seller reviews</Link></p>
+                      <p className="mt-1"><Link className="text-primary hover:underline" href={`/providers/${p.sellerId}/reviews`}>Seller reviews</Link></p>
                     ) : null}
                   </div>
                 ) : null}
@@ -238,14 +238,14 @@ export default function ProductDetail() {
                 <h2 className="text-lg font-semibold text-navy">More like this</h2>
                 <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {related.map((rp) => (
-                    <Link key={rp.id} href={`/products/${rp.id}`} className="group overflow-hidden rounded-2xl border border-border bg-white transition-shadow hover:shadow-md">
+                    <Link key={rp.id} href={`/products/${rp.id}`} className="group overflow-hidden rounded-2xl border border-border bg-card transition-shadow hover:shadow-md">
                       {rp.images?.[0] ? (
                         <img src={rp.images[0].url} alt={rp.images[0].altText ?? rp.title} className="aspect-[4/3] w-full object-cover" />
                       ) : (
-                        <div className="flex aspect-[4/3] items-center justify-center bg-slate-100 text-sm text-muted-foreground">Product preview</div>
+                        <div className="flex aspect-[4/3] items-center justify-center bg-muted text-sm text-muted-foreground">Product preview</div>
                       )}
                       <div className="p-4">
-                        <p className="font-semibold text-navy group-hover:text-electric-blue">{rp.title}</p>
+                        <p className="font-semibold text-navy group-hover:text-primary">{rp.title}</p>
                         <p className="mt-1 text-sm font-medium text-navy">{money(rp.priceCents, rp.currency)}</p>
                       </div>
                     </Link>
