@@ -120,3 +120,32 @@ this task except the brief auto-deploy, now rolled back and verified.**
   `skillbridge-production-<UTC>.dump` → `sha256sum` → upload copy to private
   `skillbridge-backups-private` bucket → verify hash matches locally. Do not proceed to
   Stage 5 until the dump + hash + off-site copy are verified.
+
+---
+
+## Continuation 2 — ADMIN provisioning investigation (2026-12-15, later)
+
+Owner has no separate staging ADMIN login and authorized unblocking. Investigation results:
+
+- **No bootstrap/seed endpoint exists** in `apps/api/src` (grep: only test-local `seed*`
+  helpers; `bootstrap` is NestJS app startup). Public registration correctly forbids ADMIN:
+  DTO enum is `{CUSTOMER, FREELANCER}` (`register.dto.ts:12-15,46-48`) and the service throws
+  `ForbiddenException` defense-in-depth (`auth.service.ts:494-508`). No safe app-layer path.
+- **Render Shell and One-Off Jobs are both unavailable on the free instance**
+  ("not supported for free compute plans" — verified on the staging service pages). No
+  server-side execution path without a paid upgrade (not recommended for this).
+- **Supabase dashboard is not the staging app DB:** the `skillbridge-staging` Supabase project
+  (`vnbasbmqxtjtjbyyyavd`) contains zero app tables (verified via `information_schema`:
+  only pg_catalog/auth/storage). Staging app DB is Render Postgres
+  (`skillbridge-staging-db`, PostgreSQL 18, Oregon) with no SQL console on free tier.
+- **Seed script guard:** `apps/web/e2e/seed-test-users.mjs:27` refuses non-local
+  `DATABASE_URL` by design, and no local psql/staging connection string exists on this machine.
+- **Result: ADMIN E2E remains NOT RUN.** No credentials were guessed beyond the single
+  documented-fixture attempts already recorded; no existing account was reset; production
+  untouched. Exact unblock options (owner's choice):
+  1. Log in as ADMIN in this browser (any existing staging admin credential), or
+  2. Run a staging variant of `seed-test-users.mjs` (guard removed locally by owner) with
+     staging `DATABASE_URL` + chosen `E2E_TEST_PASSWORD`, creating `e2e-admin@skillbridge.test`, or
+  3. Temporarily upgrade the Render staging instance for Shell/One-Off access (paid; not advised), or
+  4. Accept ADMIN coverage as-is (jsdom Wave 5 suite + CI integration) and proceed.
+- Browser currently holds the FREELANCER session (`finalqa-freelancer@skillbridge.test`).
