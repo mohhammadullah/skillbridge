@@ -23,6 +23,10 @@ describe("Wave 0 primitives", () => {
     expect(statusTone("SUSPENDED")).toBe("danger");
     expect(statusTone("CANCELLED")).toBe("danger");
     expect(statusTone("AWAITING_CUSTOMER")).toBe("info");
+    expect(statusTone("RESPONDED")).toBe("success");
+    expect(statusTone("PENDING_ACCEPTANCE")).toBe("warning");
+    expect(statusTone("SHORTLISTED")).toBe("warning");
+    expect(statusTone("SPAM")).toBe("danger");
     expect(statusTone("DRAFT")).toBe("muted");
     expect(statusTone("something-new")).toBe("muted");
   });

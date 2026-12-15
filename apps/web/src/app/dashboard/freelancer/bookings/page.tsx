@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { RequireAuth } from "@/components/auth/require-auth";
 import { Alert } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -24,9 +25,9 @@ export default function FreelancerBookingsPage() {
   return (
     <RequireAuth roles={["FREELANCER", "ADMIN"]}>
       <div className="space-y-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Freelancer</p><h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Booking requests</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">Review requests, manage upcoming bookings, and track history.</p></div><div className="rounded-xl border border-border bg-white px-4 py-3 text-sm"><span className="text-muted-foreground">Total: </span><span className="font-semibold text-navy">{items.length}</span></div></div>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Freelancer</p><h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Booking requests</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">Review requests, manage upcoming bookings, and track history.</p></div><div className="rounded-xl border border-border bg-card px-4 py-3 text-sm"><span className="text-muted-foreground">Total: </span><span className="font-semibold text-navy">{items.length}</span></div></div>
         {error ? <Alert variant="destructive">{error}</Alert> : null}
-        {loading ? <div className="space-y-3">{Array.from({length:3}).map((_,i)=><div key={i} className="h-28 animate-pulse rounded-2xl border bg-card" />)}</div> : null}
+        {loading ? <div className="space-y-3">{Array.from({length:3}).map((_,i)=><Skeleton key={i} className="h-28 rounded-2xl border border-border" />)}</div> : null}
         {!loading && items.length === 0 ? <Card><CardContent className="py-14 text-center"><p className="font-semibold text-navy">No bookings yet</p><p className="mt-2 text-sm text-muted-foreground">Booking requests from customers will appear here.</p></CardContent></Card> : null}
         {!loading ? <div className="space-y-3">{items.map((b) => (
           <Card key={b.id}><CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between">

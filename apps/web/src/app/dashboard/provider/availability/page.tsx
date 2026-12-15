@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 
 type Rule = { dayOfWeek: number; startTime: string; endTime: string; isActive: boolean };
 type Override = { id: string; date: string; isAvailable: boolean; startTime: string | null; endTime: string | null; reason: string | null };
@@ -13,8 +14,6 @@ type Blocked = { id: string; startAt: string; endAt: string; reason: string | nu
 type Profile = { timezone?: string };
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const selectClass = "flex h-10 w-full rounded-lg border border-border bg-white px-3 py-2 text-sm text-foreground hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50";
-
 function pad(n: number) {
   return String(n).padStart(2, "0");
 }
@@ -174,7 +173,7 @@ export default function ProviderAvailability() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Provider</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Provider</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Availability</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Set weekly rules (0=Sun..6=Sat), one-off date overrides, and blocked periods. All times use your provider timezone: <span className="font-medium text-navy">{timezone}</span>.</p>
       </div>
@@ -187,14 +186,14 @@ export default function ProviderAvailability() {
           <CardDescription>Add or adjust the recurring time windows when you accept appointments.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {loading ? <div className="h-20 animate-pulse rounded-xl bg-muted" /> : null}
+          {loading ? <div className="h-20 animate-pulse motion-reduce:animate-none rounded-xl bg-muted" /> : null}
           {rules.map((r, i) => (
             <div key={i} className="grid gap-3 rounded-xl border border-border p-4 sm:grid-cols-[180px_1fr_1fr_auto] sm:items-end">
               <div className="space-y-1">
-                <Label>Day</Label>
-                <select className={selectClass} value={String(r.dayOfWeek)} onChange={(e) => { const n = [...rules]; n[i] = { ...n[i], dayOfWeek: Number(e.target.value) }; setRules(n); }}>
+                <Label htmlFor={`rule-day-${i}`}>Day</Label>
+                <Select id={`rule-day-${i}`} value={String(r.dayOfWeek)} onChange={(e) => { const n = [...rules]; n[i] = { ...n[i], dayOfWeek: Number(e.target.value) }; setRules(n); }}>
                   {DAY_NAMES.map((name, day) => <option key={day} value={day}>{name} ({day})</option>)}
-                </select>
+                </Select>
               </div>
               <div className="space-y-1"><Label>Start (HH:MM)</Label><Input value={r.startTime} onChange={(e) => { const n = [...rules]; n[i] = { ...n[i], startTime: e.target.value }; setRules(n); }} /></div>
               <div className="space-y-1"><Label>End (HH:MM)</Label><Input value={r.endTime} onChange={(e) => { const n = [...rules]; n[i] = { ...n[i], endTime: e.target.value }; setRules(n); }} /></div>
@@ -228,11 +227,11 @@ export default function ProviderAvailability() {
             <div className="grid gap-3 border-t border-border pt-4 sm:grid-cols-2">
               <div className="space-y-1"><Label>Date</Label><Input type="date" value={overrideForm.date} onChange={(e) => setOverrideForm({ ...overrideForm, date: e.target.value })} /></div>
               <div className="space-y-1">
-                <Label>Availability</Label>
-                <select className={selectClass} value={overrideForm.isAvailable} onChange={(e) => setOverrideForm({ ...overrideForm, isAvailable: e.target.value })}>
+                <Label htmlFor="override-availability">Availability</Label>
+                <Select id="override-availability" value={overrideForm.isAvailable} onChange={(e) => setOverrideForm({ ...overrideForm, isAvailable: e.target.value })}>
                   <option value="false">Unavailable (closed)</option>
                   <option value="true">Available (custom hours)</option>
-                </select>
+                </Select>
               </div>
               {overrideForm.isAvailable === "true" ? (
                 <>

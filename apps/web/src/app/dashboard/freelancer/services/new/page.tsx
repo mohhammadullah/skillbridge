@@ -14,7 +14,7 @@ export default function NewServicePage(): React.JSX.Element {
       <div className="space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Freelancer</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Freelancer</p>
             <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Create a service</h1>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Your listing will be reviewed by an admin before it becomes public.</p>
           </div>

@@ -4,10 +4,13 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { Alert } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 
 type HourRule = { dayOfWeek: number; openTime: string; closeTime: string; isClosed: boolean };
 type HourOverride = { id: string; date: string; isClosed: boolean; openTime: string | null; closeTime: string | null; reason: string | null };
@@ -23,7 +26,6 @@ type Inquiry = {
 };
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const selectClass = "flex h-10 w-full rounded-lg border border-border bg-white px-3 py-2 text-sm text-foreground hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50";
 
 const TRANSITIONS: Record<Inquiry["status"], Array<{ to: Inquiry["status"]; label: string }>> = {
   OPEN: [
@@ -40,12 +42,6 @@ const TRANSITIONS: Record<Inquiry["status"], Array<{ to: Inquiry["status"]; labe
   SPAM: [],
 };
 
-function tone(s: string) {
-  if (s === "OPEN") return "bg-amber-50 text-amber-700 border-amber-100";
-  if (s === "RESPONDED") return "bg-emerald-50 text-emerald-700 border-emerald-100";
-  if (s === "SPAM") return "bg-red-50 text-red-700 border-red-100";
-  return "bg-slate-100 text-slate-600 border-slate-200";
-}
 
 export default function BusinessManagePage() {
   const params = useParams<{ businessId: string }>();
@@ -174,15 +170,15 @@ export default function BusinessManagePage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Business</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Business</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Business hours & inquiries</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
-          Manage opening hours and work customer inquiries for this business. <Link className="text-electric-blue hover:underline" href="/dashboard/business/profile">Back to business profile</Link>
+          Manage opening hours and work customer inquiries for this business. <Link className="text-primary hover:underline" href="/dashboard/business/profile">Back to business profile</Link>
         </p>
       </div>
       {err ? <Alert variant="destructive">{err}</Alert> : null}
       {msg ? <Alert>{msg}</Alert> : null}
-      {loading ? <div className="h-24 animate-pulse rounded-2xl border bg-card" /> : null}
+      {loading ? <Skeleton className="h-24 rounded-2xl border border-border" /> : null}
 
       {!loading ? (
         <>
@@ -199,10 +195,10 @@ export default function BusinessManagePage() {
                   {rules.map((r, i) => (
                     <div key={i} className="grid gap-3 rounded-xl border border-border p-4 sm:grid-cols-[180px_1fr_1fr_auto_auto] sm:items-end">
                       <div className="space-y-1">
-                        <Label>Day</Label>
-                        <select className={selectClass} value={String(r.dayOfWeek)} onChange={(e) => { const n = [...rules]; n[i] = { ...n[i], dayOfWeek: Number(e.target.value) }; setRules(n); }}>
+                        <Label htmlFor={`biz-rule-day-${i}`}>Day</Label>
+                        <Select id={`biz-rule-day-${i}`} value={String(r.dayOfWeek)} onChange={(e) => { const n = [...rules]; n[i] = { ...n[i], dayOfWeek: Number(e.target.value) }; setRules(n); }}>
                           {DAY_NAMES.map((name, day) => <option key={day} value={day}>{name}</option>)}
-                        </select>
+                        </Select>
                       </div>
                       <div className="space-y-1"><Label>Opens (HH:MM)</Label><Input value={r.openTime} disabled={r.isClosed} onChange={(e) => { const n = [...rules]; n[i] = { ...n[i], openTime: e.target.value }; setRules(n); }} /></div>
                       <div className="space-y-1"><Label>Closes (HH:MM)</Label><Input value={r.closeTime} disabled={r.isClosed} onChange={(e) => { const n = [...rules]; n[i] = { ...n[i], closeTime: e.target.value }; setRules(n); }} /></div>
@@ -241,11 +237,11 @@ export default function BusinessManagePage() {
                 <div className="grid gap-3 border-t border-border pt-4 sm:grid-cols-2">
                   <div className="space-y-1"><Label>Date</Label><Input type="date" value={overrideForm.date} onChange={(e) => setOverrideForm({ ...overrideForm, date: e.target.value })} /></div>
                   <div className="space-y-1">
-                    <Label>Type</Label>
-                    <select className={selectClass} value={overrideForm.isClosed} onChange={(e) => setOverrideForm({ ...overrideForm, isClosed: e.target.value })}>
+                    <Label htmlFor="biz-override-type">Type</Label>
+                    <Select id="biz-override-type" value={overrideForm.isClosed} onChange={(e) => setOverrideForm({ ...overrideForm, isClosed: e.target.value })}>
                       <option value="true">Closed that day</option>
                       <option value="false">Special hours</option>
-                    </select>
+                    </Select>
                   </div>
                   {overrideForm.isClosed === "false" ? (
                     <>
@@ -270,7 +266,7 @@ export default function BusinessManagePage() {
                 <CardContent className="space-y-3 p-5">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-semibold text-navy">{inq.subject}</p>
-                    <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${tone(inq.status)}`}>{inq.status}</span>
+                    <StatusBadge status={inq.status} />
                   </div>
                   <p className="text-sm leading-6 text-muted-foreground whitespace-pre-line">{inq.message}</p>
                   <p className="text-xs text-muted-foreground">From {inq.sender.name ?? "Customer"} · {new Date(inq.createdAt).toLocaleString()}{inq.contactPhone ? ` · ${inq.contactPhone}` : ""}</p>

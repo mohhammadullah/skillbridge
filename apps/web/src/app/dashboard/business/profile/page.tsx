@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Alert } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -40,13 +42,8 @@ type BusinessForm = {
 };
 
 const emptyForm: BusinessForm = { name: "", description: "", addressLine1: "", district: "", area: "", phone: "", publicEmail: "", websiteUrl: "", logoUrl: "", coverImageUrl: "" };
-const textareaClass = "flex w-full rounded-lg border border-border bg-white px-3 py-2 text-sm text-foreground shadow-none transition-colors placeholder:text-muted-foreground hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50";
+const textareaClass = "flex w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground shadow-none transition-colors placeholder:text-muted-foreground hover:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50";
 
-function tone(s: string) {
-  if (s === "APPROVED" || s === "ACTIVE") return "bg-emerald-50 text-emerald-700 border-emerald-100";
-  if (s === "REJECTED" || s === "SUSPENDED") return "bg-red-50 text-red-700 border-red-100";
-  return "bg-amber-50 text-amber-700 border-amber-100";
-}
 
 function BusinessFields({ form, setForm, prefix }: { form: BusinessForm; setForm: (f: BusinessForm) => void; prefix: string }) {
   const set = (patch: Partial<BusinessForm>) => setForm({ ...form, ...patch });
@@ -170,7 +167,7 @@ export default function BusinessProfilePage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Business</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Business</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Local business profile</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Create and manage your local business profile. Submission goes through admin review. After approval you can set opening hours and answer customer inquiries.</p>
       </div>
@@ -190,7 +187,7 @@ export default function BusinessProfilePage() {
 
       <div className="space-y-3">
         <h2 className="text-xl font-semibold text-navy">Your businesses</h2>
-        {loading ? <div className="space-y-3">{Array.from({ length: 2 }).map((_, i) => <div key={i} className="h-24 animate-pulse rounded-2xl border bg-card" />)}</div> : null}
+        {loading ? <div className="space-y-3">{Array.from({ length: 2 }).map((_, i) => <Skeleton key={i} className="h-24 rounded-2xl border border-border" />)}</div> : null}
         {!loading && items.length === 0 ? <Card><CardContent className="py-14 text-center"><p className="font-semibold text-navy">No business profile yet</p><p className="mt-2 text-sm text-muted-foreground">Create a draft above to get started.</p></CardContent></Card> : null}
         {items.map((b) => (
           <Card key={b.id}>
@@ -199,7 +196,7 @@ export default function BusinessProfilePage() {
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-semibold text-navy">{b.name}</p>
-                    <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${tone(b.status)}`}>{b.status}</span>
+                    <StatusBadge status={b.status} />
                     {b.isVerified ? <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">Verified</span> : null}
                   </div>
                   <p className="mt-2 text-sm text-muted-foreground">Public page: /local/{b.slug}</p>

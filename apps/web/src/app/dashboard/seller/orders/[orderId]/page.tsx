@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { Alert } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Dialog } from "@/components/ui/dialog";
 
 type Order = {
   id: string; orderNumber: string; status: string; totalCents: number; currency: string;
@@ -41,6 +43,7 @@ export default function SellerOrderDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const [carrier, setCarrier] = useState("");
   const [tracking, setTracking] = useState("");
 
@@ -61,7 +64,6 @@ export default function SellerOrderDetailPage() {
   useEffect(() => { void load(); }, [params.orderId]);
 
   const act = async (status: string) => {
-    if (status === "CANCELLED" && !confirm("Cancel this order? Stock will be restored.")) return;
     setBusy(status); setError(null); setNotice(null);
     try {
       const r = await fetch(`/api/seller/orders/${encodeURIComponent(params.orderId)}/status`, {
@@ -83,20 +85,20 @@ export default function SellerOrderDetailPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Seller</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Seller</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Order detail</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Review items, buyer and delivery details, then update fulfillment status.</p>
       </div>
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {notice ? <Alert>{notice}</Alert> : null}
-      {loading ? <div className="h-40 animate-pulse rounded-2xl border bg-card" /> : null}
+      {loading ? <Skeleton className="h-40 rounded-2xl border border-border" /> : null}
       {order ? (
         <>
           <Card>
             <CardHeader>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <CardTitle className="text-lg">{order.orderNumber}</CardTitle>
+                  <CardTitle as="h2" className="text-lg">{order.orderNumber}</CardTitle>
                   <CardDescription className="mt-1">
                     {order.status.replaceAll("_", " ")} · {money(order.totalCents, order.currency)}
                     {order.customer?.name ? ` · Buyer: ${order.customer.name}` : ""}
@@ -108,7 +110,7 @@ export default function SellerOrderDetailPage() {
             <CardContent className="space-y-4">
               <div className="space-y-2">
                 {order.items?.length ? order.items.map((i) => (
-                  <div key={i.id} className="flex items-center justify-between gap-4 rounded-lg bg-slate-50/70 px-3 py-2 text-sm">
+                  <div key={i.id} className="flex items-center justify-between gap-4 rounded-lg bg-muted/50 px-3 py-2 text-sm">
                     <span className="text-foreground">{i.productTitle} <span className="text-muted-foreground">× {i.quantity}</span></span>
                     <span className="font-medium text-navy">{money(i.lineTotalCents, order.currency)}</span>
                   </div>
@@ -126,7 +128,7 @@ export default function SellerOrderDetailPage() {
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {allowed.map((s) => (
-                      <Button key={s} size="sm" variant={s === "CANCELLED" ? "outline" : "primary"} disabled={busy === s} onClick={() => void act(s)}>
+                      <Button key={s} size="sm" variant={s === "CANCELLED" ? "outline" : "primary"} disabled={busy === s} onClick={() => (s === "CANCELLED" ? setConfirmCancel(true) : void act(s))}>
                         {busy === s ? "Updating..." : s === "PROCESSING" ? "Mark processing" : s === "SHIPPED" ? "Mark shipped" : s === "DELIVERED" ? "Mark delivered" : "Cancel order"}
                       </Button>
                     ))}
@@ -135,9 +137,10 @@ export default function SellerOrderDetailPage() {
               ) : <p className="border-t border-border pt-4 text-sm text-muted-foreground">No further fulfillment actions are available for this order status.</p>}
             </CardContent>
           </Card>
-          <Link className="inline-flex text-sm font-medium text-electric-blue hover:underline" href="/dashboard/seller/orders">Back to seller orders</Link>
+          <Link className="inline-flex text-sm font-medium text-primary hover:underline" href="/dashboard/seller/orders">Back to seller orders</Link>
         </>
       ) : null}
+      <Dialog open={confirmCancel} onClose={() => setConfirmCancel(false)} title="Cancel this order?" description="Stock will be restored." confirmLabel="Cancel order" confirmVariant="danger" onConfirm={() => { setConfirmCancel(false); void act("CANCELLED"); }} />
     </div>
   );
 }

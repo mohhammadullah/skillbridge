@@ -2,10 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { Alert } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 
 type AppRow = {
   id: string;
@@ -36,12 +39,6 @@ const TYPES = [
   { value: "BUSINESS", label: "Business" },
 ];
 
-function tone(s: string) {
-  if (s === "APPROVED") return "bg-emerald-50 text-emerald-700 border-emerald-100";
-  if (s === "REJECTED") return "bg-red-50 text-red-700 border-red-100";
-  if (s === "NEEDS_INFORMATION") return "bg-amber-50 text-amber-700 border-amber-100";
-  return "bg-slate-100 text-slate-600 border-slate-200";
-}
 
 function stepsFor(status: string): Array<{ label: string; state: "done" | "current" | "todo" }> {
   const terminal = status === "APPROVED" ? "Approved" : status === "REJECTED" ? "Rejected" : status === "NEEDS_INFORMATION" ? "Needs information" : null;
@@ -78,8 +75,8 @@ function StatusStepper({ status }: { status: string }) {
               step.state === "done"
                 ? "border-emerald-600 bg-emerald-600 text-white"
                 : step.state === "current"
-                  ? "border-electric-blue bg-electric-blue text-white"
-                  : "border-border bg-white text-muted-foreground"
+                  ? "border-primary bg-electric-blue text-white"
+                  : "border-border bg-card text-muted-foreground"
             }`}
           >
             {step.state === "done" ? "✓" : i + 1}
@@ -174,7 +171,7 @@ export default function ProviderVerificationPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Provider</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Provider</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Provider verification</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Apply for verification. Only admin-approved applications receive a verified badge. No sensitive identity documents are collected in this phase.</p>
       </div>
@@ -183,21 +180,21 @@ export default function ProviderVerificationPage() {
 
       <div className="space-y-2">
         <Label htmlFor="verification-type">Application type</Label>
-        <select
+        <Select
           id="verification-type"
-          className="flex h-10 w-full max-w-xs rounded-lg border border-border bg-card px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="sm:max-w-xs"
           value={form.type}
           onChange={(e) => { setForm({ ...empty, type: e.target.value }); setPrefilledKey(null); }}
         >
           {TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-        </select>
+        </Select>
       </div>
 
       {latest ? (
         <Card><CardContent className="space-y-3 p-5">
           <div className="flex flex-wrap items-center gap-2">
             <p className="font-semibold text-navy">Current status</p>
-            <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${tone(latest.status)}`}>{latest.status.replaceAll("_", " ")}</span>
+            <StatusBadge status={latest.status} />
           </div>
           <StatusStepper status={latest.status} />
           <p className="text-sm text-muted-foreground">
@@ -215,21 +212,21 @@ export default function ProviderVerificationPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">{needsInfo ? "Resubmit application" : latest?.status === "REJECTED" ? "Submit a new application" : "Submit application"}</CardTitle>
+          <CardTitle as="h2" className="text-lg">{needsInfo ? "Resubmit application" : latest?.status === "REJECTED" ? "Submit a new application" : "Submit application"}</CardTitle>
           <CardDescription>Provide accurate professional information. Public URLs only.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <fieldset disabled={formBlocked} className="space-y-4 disabled:opacity-60">
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2"><Label>Full name</Label><Input value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} /></div>
-              <div className="space-y-2"><Label>Business name (optional)</Label><Input value={form.businessName} onChange={(e) => setForm({ ...form, businessName: e.target.value })} /></div>
-              <div className="space-y-2"><Label>Professional title (optional)</Label><Input value={form.professionalTitle} onChange={(e) => setForm({ ...form, professionalTitle: e.target.value })} /></div>
-              <div className="space-y-2"><Label>Bio (min 20 chars)</Label><Input value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} /></div>
-              <div className="space-y-2"><Label>Experience summary</Label><Input value={form.experienceSummary} onChange={(e) => setForm({ ...form, experienceSummary: e.target.value })} /></div>
-              <div className="space-y-2"><Label>Skills (comma separated)</Label><Input value={form.skills} onChange={(e) => setForm({ ...form, skills: e.target.value })} /></div>
-              <div className="space-y-2"><Label>Service categories (comma separated)</Label><Input value={form.serviceCategories} onChange={(e) => setForm({ ...form, serviceCategories: e.target.value })} /></div>
-              <div className="space-y-2"><Label>Public portfolio URL (https, optional)</Label><Input placeholder="https://..." value={form.portfolioUrl} onChange={(e) => setForm({ ...form, portfolioUrl: e.target.value })} /></div>
-              <div className="space-y-2"><Label>Public profile URL (https, optional)</Label><Input placeholder="https://..." value={form.profileUrl} onChange={(e) => setForm({ ...form, profileUrl: e.target.value })} /></div>
+              <div className="space-y-2"><Label htmlFor="v-fullName">Full name</Label><Input id="v-fullName" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} /></div>
+              <div className="space-y-2"><Label htmlFor="v-businessName">Business name (optional)</Label><Input id="v-businessName" value={form.businessName} onChange={(e) => setForm({ ...form, businessName: e.target.value })} /></div>
+              <div className="space-y-2"><Label htmlFor="v-professionalTitle">Professional title (optional)</Label><Input id="v-professionalTitle" value={form.professionalTitle} onChange={(e) => setForm({ ...form, professionalTitle: e.target.value })} /></div>
+              <div className="space-y-2"><Label htmlFor="v-bio">Bio (min 20 chars)</Label><Input id="v-bio" value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} /></div>
+              <div className="space-y-2"><Label htmlFor="v-experienceSummary">Experience summary</Label><Input id="v-experienceSummary" value={form.experienceSummary} onChange={(e) => setForm({ ...form, experienceSummary: e.target.value })} /></div>
+              <div className="space-y-2"><Label htmlFor="v-skills">Skills (comma separated)</Label><Input id="v-skills" value={form.skills} onChange={(e) => setForm({ ...form, skills: e.target.value })} /></div>
+              <div className="space-y-2"><Label htmlFor="v-serviceCategories">Service categories (comma separated)</Label><Input id="v-serviceCategories" value={form.serviceCategories} onChange={(e) => setForm({ ...form, serviceCategories: e.target.value })} /></div>
+              <div className="space-y-2"><Label htmlFor="v-portfolioUrl">Public portfolio URL (https, optional)</Label><Input id="v-portfolioUrl" placeholder="https://..." value={form.portfolioUrl} onChange={(e) => setForm({ ...form, portfolioUrl: e.target.value })} /></div>
+              <div className="space-y-2"><Label htmlFor="v-profileUrl">Public profile URL (https, optional)</Label><Input id="v-profileUrl" placeholder="https://..." value={form.profileUrl} onChange={(e) => setForm({ ...form, profileUrl: e.target.value })} /></div>
             </div>
             <Button onClick={() => void submit()} disabled={saving}>{saving ? "Submitting..." : needsInfo ? "Resubmit application" : "Submit application"}</Button>
           </fieldset>
@@ -239,14 +236,14 @@ export default function ProviderVerificationPage() {
 
       <div className="space-y-3">
         <h2 className="text-xl font-semibold text-navy">Application history</h2>
-        {loading ? <div className="space-y-3">{Array.from({ length: 2 }).map((_, i) => <div key={i} className="h-20 animate-pulse rounded-2xl border bg-card motion-reduce:animate-none" />)}</div> : null}
+        {loading ? <div className="space-y-3">{Array.from({ length: 2 }).map((_, i) => <Skeleton key={i} className="h-20 rounded-2xl border border-border" />)}</div> : null}
         {!loading && items.length === 0 ? <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">No applications yet.</CardContent></Card> : null}
         {items.map((a) => (
           <Card key={a.id}><CardContent className="flex flex-col gap-2 p-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <p className="font-medium text-navy">{a.type.replaceAll("_", " ")}</p>
-                <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${tone(a.status)}`}>{a.status.replaceAll("_", " ")}</span>
+                <StatusBadge status={a.status} />
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
                 {new Date(a.createdAt).toLocaleString()}

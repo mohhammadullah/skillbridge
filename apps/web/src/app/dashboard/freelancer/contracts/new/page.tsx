@@ -40,7 +40,7 @@ function NewContractForm() {
   };
   return (
     <div className="space-y-6">
-      <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Freelancer</p><h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Create contract</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Create a booking-based contract draft for an accepted booking.</p></div>
+      <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Freelancer</p><h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Create contract</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Create a booking-based contract draft for an accepted booking.</p></div>
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       <Card><CardHeader><CardTitle className="text-lg">Contract draft</CardTitle><CardDescription>Fill in the terms clearly before sending for acceptance.</CardDescription></CardHeader><CardContent className="grid gap-4">
         <div className="grid gap-4 sm:grid-cols-2">

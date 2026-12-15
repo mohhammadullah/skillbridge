@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { RequireAuth } from "@/components/auth/require-auth";
 import { Alert } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -95,19 +96,19 @@ export default function SellerHome() {
     <RequireAuth roles={["FREELANCER", "ADMIN"]}>
       <div className="space-y-6">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Seller</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Seller</p>
           <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Seller dashboard</h1>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Manage products, orders, and seller earnings from one place.</p>
         </div>
 
         {error ? <Alert variant="destructive">{error}</Alert> : null}
         {unknown ? <Alert variant="destructive">Could not confirm seller profile status. Please refresh and try again.</Alert> : null}
-        {loading ? <div className="h-28 animate-pulse rounded-2xl border bg-card" /> : null}
+        {loading ? <Skeleton className="h-28 rounded-2xl border border-border" /> : null}
 
         {!loading && missing ? (
           <Card>
             <CardHeader>
-              <CardTitle className="text-lg">Set up your seller profile</CardTitle>
+              <CardTitle as="h2" className="text-lg">Set up your seller profile</CardTitle>
               <CardDescription>Seller capability is available to eligible freelancer accounts. Create your seller profile to start listing products.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -140,7 +141,7 @@ export default function SellerHome() {
           <>
             <Card>
               <CardHeader>
-                <CardTitle className="text-lg">Seller profile active</CardTitle>
+                <CardTitle as="h2" className="text-lg">Seller profile active</CardTitle>
                 <CardDescription>{profile.displayName}{profile.status ? ` · Status: ${profile.status}` : ""}</CardDescription>
               </CardHeader>
               <CardContent className="flex flex-wrap gap-3">
@@ -174,7 +175,7 @@ export default function SellerHome() {
                     <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Real earnings (net)</p>
                     <p className="mt-2 text-3xl font-bold text-navy">{money(analytics.earningsReal.netAfterReversalsCents, analytics.currency)}</p>
                     <p className="mt-1 text-sm text-muted-foreground">Gross {money(analytics.earningsReal.grossCents, analytics.currency)} · fee {money(analytics.earningsReal.platformFeeCents, analytics.currency)}{analytics.earningsReal.reversedCents > 0 ? ` · reversals ${money(analytics.earningsReal.reversedCents, analytics.currency)}` : ""}</p>
-                    {analytics.earningsTest.settlements > 0 ? <p className="mt-1 text-xs font-medium text-amber-700">TEST-mode settlements excluded: {money(analytics.earningsTest.netAfterReversalsCents, analytics.currency)} ({analytics.earningsTest.settlements})</p> : null}
+                    {analytics.earningsTest.settlements > 0 ? <p className="mt-1 text-xs font-medium text-warning">TEST-mode settlements excluded: {money(analytics.earningsTest.netAfterReversalsCents, analytics.currency)} ({analytics.earningsTest.settlements})</p> : null}
                   </CardContent></Card>
                 </div>
                 <div className="grid gap-4 xl:grid-cols-2">
@@ -185,7 +186,7 @@ export default function SellerHome() {
                       {analytics.lowStock.map((p) => (
                         <Link key={p.id} href={`/dashboard/seller/products/${p.id}`} className="flex items-center justify-between gap-3 rounded-xl border border-border p-3">
                           <span className="text-sm font-medium text-navy">{p.title}</span>
-                          <span className={`text-xs font-semibold ${p.stockQuantity === 0 ? "text-red-600" : "text-amber-700"}`}>{p.stockQuantity} left · {p.status}</span>
+                          <span className={`text-xs font-semibold ${p.stockQuantity === 0 ? "text-red-700" : "text-warning"}`}>{p.stockQuantity} left · {p.status}</span>
                         </Link>
                       ))}
                     </CardContent>
@@ -209,8 +210,8 @@ export default function SellerHome() {
               <h2 className="text-xl font-semibold text-navy">Your areas</h2>
               <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {links.map((i) => (
-                  <Link key={i.href} href={i.href} className="group rounded-2xl border border-border bg-card p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
-                    <p className="font-semibold text-navy group-hover:text-electric-blue">{i.label}</p>
+                  <Link key={i.href} href={i.href} className="card-lift group rounded-2xl border border-border bg-card p-5 shadow-sm">
+                    <p className="font-semibold text-navy group-hover:text-primary">{i.label}</p>
                     <p className="mt-1.5 text-sm leading-6 text-muted-foreground">{i.desc}</p>
                   </Link>
                 ))}

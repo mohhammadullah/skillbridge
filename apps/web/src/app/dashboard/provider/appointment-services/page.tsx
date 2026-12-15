@@ -2,10 +2,14 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Alert } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { ImageUploadField } from "@/components/image-upload-field";
 import { useDashboardCapabilities } from "../../capabilities";
 
@@ -84,12 +88,6 @@ type ServiceForm = {
 };
 
 const emptyForm: ServiceForm = { title: "", description: "", category: "", durationMin: "30", priceMinor: "0", currency: "BDT", imageUrl: "", mode: "ONLINE", locationLabel: "", preparationNotes: "", areas: [] };
-const textareaClass = "flex w-full rounded-lg border border-border bg-white px-3 py-2 text-sm text-foreground shadow-none transition-colors placeholder:text-muted-foreground hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50";
-const selectClass = "flex h-10 w-full rounded-lg border border-border bg-white px-3 py-2 text-sm text-foreground hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50";
-
-function tone(s: string) {
-  return s === "ACTIVE" ? "bg-emerald-50 text-emerald-700 border-emerald-100" : "bg-slate-100 text-slate-600 border-slate-200";
-}
 
 function toForm(s: S): ServiceForm {
   return {
@@ -130,16 +128,16 @@ function ServiceFields({ form, setForm, prefix }: { form: ServiceForm; setForm: 
       <div className="space-y-2 sm:col-span-2"><Label htmlFor={`${prefix}-title`}>Title</Label><Input id={`${prefix}-title`} value={form.title} onChange={(e) => set({ title: e.target.value })} /></div>
       <div className="space-y-2 sm:col-span-2">
         <Label htmlFor={`${prefix}-description`}>Description</Label>
-        <textarea id={`${prefix}-description`} className={textareaClass} rows={4} value={form.description} onChange={(e) => set({ description: e.target.value })} />
+        <Textarea id={`${prefix}-description`} rows={4} value={form.description} onChange={(e) => set({ description: e.target.value })} />
       </div>
       <div className="space-y-2"><Label htmlFor={`${prefix}-category`}>Category</Label><Input id={`${prefix}-category`} value={form.category} onChange={(e) => set({ category: e.target.value })} /></div>
       <div className="space-y-2">
         <Label htmlFor={`${prefix}-mode`}>Mode</Label>
-        <select id={`${prefix}-mode`} className={selectClass} value={form.mode} onChange={(e) => set({ mode: e.target.value })}>
+        <Select id={`${prefix}-mode`} value={form.mode} onChange={(e) => set({ mode: e.target.value })}>
           <option value="ONLINE">Online</option>
           <option value="IN_PERSON">In person</option>
           <option value="BOTH">Both</option>
-        </select>
+        </Select>
       </div>
       <div className="space-y-2"><Label htmlFor={`${prefix}-duration`}>Duration (minutes, 5–480)</Label><Input id={`${prefix}-duration`} inputMode="numeric" value={form.durationMin} onChange={(e) => set({ durationMin: e.target.value })} /></div>
       <div className="space-y-2"><Label htmlFor={`${prefix}-price`}>Price (minor units)</Label><Input id={`${prefix}-price`} inputMode="numeric" value={form.priceMinor} onChange={(e) => set({ priceMinor: e.target.value })} /></div>
@@ -153,7 +151,7 @@ function ServiceFields({ form, setForm, prefix }: { form: ServiceForm; setForm: 
         {form.areas.map((a, i) => {
           const patch = (p: Partial<AreaRow>) => set({ areas: form.areas.map((r, j) => (j === i ? { ...r, ...p } : r)) });
           return (
-            <div key={i} className="space-y-3 rounded-xl border border-border bg-slate-50 p-4">
+            <div key={i} className="space-y-3 rounded-xl border border-border bg-muted/60 p-4">
               <div className="flex items-center justify-between">
                 <p className="text-sm font-medium text-navy">Area {i + 1}</p>
                 <Button type="button" size="sm" variant="outline" onClick={() => set({ areas: form.areas.filter((_, j) => j !== i) })}>Remove area</Button>
@@ -176,7 +174,7 @@ function ServiceFields({ form, setForm, prefix }: { form: ServiceForm; setForm: 
       <div className="space-y-2 sm:col-span-2"><ImageUploadField id={`${prefix}-image`} label="Service image" value={form.imageUrl} onChange={(url) => set({ imageUrl: url })} /></div>
       <div className="space-y-2 sm:col-span-2">
         <Label htmlFor={`${prefix}-prep`}>Preparation notes</Label>
-        <textarea id={`${prefix}-prep`} className={textareaClass} rows={3} value={form.preparationNotes} onChange={(e) => set({ preparationNotes: e.target.value })} />
+        <Textarea id={`${prefix}-prep`} rows={3} value={form.preparationNotes} onChange={(e) => set({ preparationNotes: e.target.value })} />
       </div>
     </div>
   );
@@ -299,7 +297,7 @@ export default function ProviderAppointmentServices() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Provider</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Provider</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Appointment services</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Register your provider profile and manage appointment services. Edits apply to new bookings; existing booked appointments keep their original price and duration.</p>
       </div>
@@ -319,7 +317,7 @@ export default function ProviderAppointmentServices() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            {profileLoading ? <div className="h-20 animate-pulse rounded-xl bg-muted" /> : null}
+            {profileLoading ? <div className="h-20 animate-pulse motion-reduce:animate-none rounded-xl bg-muted" /> : null}
             {!profileLoading ? (
               <>
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -365,7 +363,7 @@ export default function ProviderAppointmentServices() {
         {!profileReady ? (
           <Card><CardContent className="py-10 text-center"><p className="font-semibold text-navy">Provider profile required</p><p className="mt-2 text-sm text-muted-foreground">Create your provider profile first to view and manage appointment services.</p></CardContent></Card>
         ) : null}
-        {profileReady && loading ? <div className="space-y-3">{Array.from({ length: 2 }).map((_, i) => <div key={i} className="h-24 animate-pulse rounded-2xl border bg-card" />)}</div> : null}
+        {profileReady && loading ? <div className="space-y-3">{Array.from({ length: 2 }).map((_, i) => <Skeleton key={i} className="h-24 rounded-2xl border border-border" />)}</div> : null}
         {profileReady && !loading && items.length === 0 ? <Card><CardContent className="py-14 text-center"><p className="font-semibold text-navy">No services yet</p><p className="mt-2 text-sm text-muted-foreground">Create a service to start accepting appointments.</p></CardContent></Card> : null}
         {profileReady ? items.map((s) => (
           <Card key={s.id}>
@@ -374,7 +372,7 @@ export default function ProviderAppointmentServices() {
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-semibold text-navy">{s.title}</p>
-                    <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${tone(s.status)}`}>{s.status}</span>
+                    <StatusBadge status={s.status} />
                   </div>
                   <p className="mt-1 text-sm text-muted-foreground">{s.durationMin} min · {s.priceMinor} {s.currency} · {s.mode}</p>
                 </div>

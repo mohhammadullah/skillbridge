@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { Alert } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog } from "@/components/ui/dialog";
 
 type Proposal = {
   id: string; status: string; proposedAmountCents: number; proposedDurationDays: number | null; coverLetter: string; createdAt: string;
@@ -26,6 +28,7 @@ export default function ProposalDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmWithdraw, setConfirmWithdraw] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -42,7 +45,7 @@ export default function ProposalDetailPage() {
   useEffect(() => { void load(); }, [params.proposalId]);
 
   const withdraw = async () => {
-    if (!proposal || !confirm("Withdraw this proposal?")) return;
+    if (!proposal) return;
     setBusy(true); setError(null); setNotice(null);
     try {
       const r = await fetch(`/api/proposals/${proposal.id}/withdraw`, { method: "POST" });
@@ -60,13 +63,13 @@ export default function ProposalDetailPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Freelancer</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Freelancer</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Proposal detail</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Review your proposal terms and the project it was submitted to.</p>
       </div>
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {notice ? <Alert>{notice}</Alert> : null}
-      {loading ? <div className="h-40 animate-pulse rounded-2xl border bg-card" /> : null}
+      {loading ? <Skeleton className="h-40 rounded-2xl border border-border" /> : null}
       {proposal ? (
         <>
           <Card>
@@ -94,13 +97,14 @@ export default function ProposalDetailPage() {
               </div>
               <div className="flex flex-wrap gap-2 border-t border-border pt-4">
                 <Button variant="outline" size="sm" asChild><Link href={`/projects/${proposal.project.id}`}>View public project</Link></Button>
-                {canWithdraw ? <Button variant="outline" size="sm" disabled={busy} onClick={() => void withdraw()}>{busy ? "Withdrawing..." : "Withdraw proposal"}</Button> : null}
+                {canWithdraw ? <Button variant="outline" size="sm" disabled={busy} onClick={() => setConfirmWithdraw(true)}>{busy ? "Withdrawing..." : "Withdraw proposal"}</Button> : null}
                 <Button variant="outline" size="sm" asChild><Link href="/dashboard/freelancer/proposals">Back to proposals</Link></Button>
               </div>
             </CardContent>
           </Card>
         </>
       ) : null}
+      <Dialog open={confirmWithdraw} onClose={() => setConfirmWithdraw(false)} title="Withdraw this proposal?" description="The client will no longer see this proposal as active." confirmLabel="Withdraw" confirmVariant="danger" onConfirm={() => { setConfirmWithdraw(false); void withdraw(); }} />
     </div>
   );
 }

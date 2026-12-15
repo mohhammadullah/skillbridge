@@ -4,10 +4,13 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { Alert } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Dialog } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
 import { uploadImage } from "@/lib/upload-image";
 
 type Product = {
@@ -23,6 +26,7 @@ export default function SellerProductDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmArchive, setConfirmArchive] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
@@ -107,7 +111,6 @@ export default function SellerProductDetailPage() {
   };
 
   const act = async (action: "publish" | "archive") => {
-    if (action === "archive" && !confirm("Archive this product? It will no longer be visible to buyers.")) return;
     setBusy(true); setError(null); setNotice(null);
     try {
       const r = await fetch(`/api/seller/products/${encodeURIComponent(params.productId)}/${action}`, { method: "POST" });
@@ -125,25 +128,25 @@ export default function SellerProductDetailPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Seller</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Seller</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Product detail</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Edit your listing, pricing and stock. Publishing is managed here and from the products list.</p>
       </div>
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {notice ? <Alert>{notice}</Alert> : null}
-      {loading ? <div className="h-40 animate-pulse rounded-2xl border bg-card" /> : null}
+      {loading ? <Skeleton className="h-40 rounded-2xl border border-border" /> : null}
       {product ? (
         <>
           <Card>
             <CardHeader>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <CardTitle className="text-lg">{product.title}</CardTitle>
+                  <CardTitle as="h2" className="text-lg">{product.title}</CardTitle>
                   <CardDescription className="mt-1">Status: {product.status.replaceAll("_", " ")} · Stock {product.stockQuantity} · {(product.priceCents / 100).toFixed(2)} {product.currency}</CardDescription>
                 </div>
                 <div className="flex gap-2">
                   {product.status !== "ACTIVE" ? <Button size="sm" disabled={busy} onClick={() => void act("publish")}>Publish</Button> : null}
-                  {product.status !== "ARCHIVED" ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void act("archive")}>Archive</Button> : null}
+                  {product.status !== "ARCHIVED" ? <Button size="sm" variant="outline" disabled={busy} onClick={() => setConfirmArchive(true)}>Archive</Button> : null}
                 </div>
               </div>
             </CardHeader>
@@ -151,7 +154,7 @@ export default function SellerProductDetailPage() {
               {archived ? <Alert variant="destructive">This product is archived and cannot be edited. Publish it again to make changes.</Alert> : null}
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2 sm:col-span-2"><Label htmlFor="sp-title">Title</Label><Input id="sp-title" value={title} disabled={archived} onChange={(e) => setTitle(e.target.value)} /></div>
-                <div className="space-y-2 sm:col-span-2"><Label htmlFor="sp-desc">Description</Label><textarea id="sp-desc" className="min-h-[110px] w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" value={description} disabled={archived} onChange={(e) => setDescription(e.target.value)} /></div>
+                <div className="space-y-2 sm:col-span-2"><Label htmlFor="sp-desc">Description</Label><Textarea id="sp-desc" className="min-h-[110px]" value={description} disabled={archived} onChange={(e) => setDescription(e.target.value)} /></div>
                 <div className="space-y-2"><Label htmlFor="sp-cat">Category</Label><Input id="sp-cat" value={category} disabled={archived} onChange={(e) => setCategory(e.target.value)} /></div>
                 <div className="space-y-2"><Label htmlFor="sp-brand">Brand</Label><Input id="sp-brand" value={brand} disabled={archived} onChange={(e) => setBrand(e.target.value)} /></div>
                 <div className="space-y-2"><Label htmlFor="sp-sku">SKU</Label><Input id="sp-sku" value={sku} disabled={archived} onChange={(e) => setSku(e.target.value)} /></div>
@@ -166,15 +169,16 @@ export default function SellerProductDetailPage() {
                     <input ref={imageInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => void uploadProductImage(e.target.files?.[0])} />
                   </div>
                   <p className="text-xs text-muted-foreground">Upload stores the file on the server (PNG/JPEG/WEBP/GIF up to 5 MB) and appends its URL below.</p>
-                  <textarea id="sp-images" className="min-h-[90px] w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" value={imageUrls} disabled={archived} onChange={(e) => setImageUrls(e.target.value)} />
+                  <Textarea id="sp-images" className="min-h-[90px]" value={imageUrls} disabled={archived} onChange={(e) => setImageUrls(e.target.value)} />
                 </div>
               </div>
               <Button onClick={() => void save()} disabled={busy || archived}>{busy ? "Saving..." : "Save changes"}</Button>
             </CardContent>
           </Card>
-          <Link className="inline-flex text-sm font-medium text-electric-blue hover:underline" href="/dashboard/seller/products">Back to products</Link>
+          <Link className="inline-flex text-sm font-medium text-primary hover:underline" href="/dashboard/seller/products">Back to products</Link>
         </>
       ) : null}
+      <Dialog open={confirmArchive} onClose={() => setConfirmArchive(false)} title="Archive this product?" description="It will no longer be visible to buyers." confirmLabel="Archive" confirmVariant="danger" onConfirm={() => { setConfirmArchive(false); void act("archive"); }} />
     </div>
   );
 }

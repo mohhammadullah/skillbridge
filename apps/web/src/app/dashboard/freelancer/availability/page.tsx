@@ -83,7 +83,7 @@ export default function AvailabilityPage() {
   return (
     <RequireAuth roles={["FREELANCER"]}>
       <div className="space-y-6">
-        <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Freelancer</p><h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Availability settings</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Set your weekly schedule, booking duration, buffer time, and unavailable dates.</p></div>
+        <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Freelancer</p><h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Availability settings</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Set your weekly schedule, booking duration, buffer time, and unavailable dates.</p></div>
         {err ? <Alert variant="destructive">{err}</Alert> : null}
         {msg ? <Alert>{msg}</Alert> : null}
         <Card><CardHeader><CardTitle className="text-lg">Schedule</CardTitle><CardDescription>Define when customers can book you.</CardDescription></CardHeader><CardContent className="space-y-5">
@@ -112,7 +112,7 @@ export default function AvailabilityPage() {
             <Input value={exReason} onChange={(e)=>setExReason(e.target.value)} placeholder="Reason (optional)" className="sm:max-w-[280px]" />
             <Button variant="outline" onClick={() => void addException()}>Mark unavailable</Button>
           </div>
-          <div className="space-y-2">{exceptions.map((ex)=>(<div key={ex.id} className="flex items-center justify-between gap-3 rounded-lg border border-border bg-slate-50 px-3 py-2 text-sm text-muted-foreground"><span>{ex.date}{ex.reason ? ` — ${ex.reason}` : ""}</span><Button size="sm" variant="outline" onClick={() => void deleteException(ex.id)}>Remove</Button></div>))}{exceptions.length===0 ? <p className="text-sm text-muted-foreground">No upcoming exceptions.</p> : null}</div>
+          <div className="space-y-2">{exceptions.map((ex)=>(<div key={ex.id} className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/60 px-3 py-2 text-sm text-muted-foreground"><span>{ex.date}{ex.reason ? ` — ${ex.reason}` : ""}</span><Button size="sm" variant="outline" onClick={() => void deleteException(ex.id)}>Remove</Button></div>))}{exceptions.length===0 ? <p className="text-sm text-muted-foreground">No upcoming exceptions.</p> : null}</div>
         </CardContent></Card>
 
         <Card><CardHeader><CardTitle className="text-lg">Upcoming bookings</CardTitle><CardDescription>Quick view of upcoming requested/accepted bookings.</CardDescription></CardHeader><CardContent className="space-y-3">

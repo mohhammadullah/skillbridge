@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Alert } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
@@ -31,12 +32,12 @@ export default function BusinessInquiriesPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Business</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Business</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Inquiries</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Pick a business to view its opening hours and work customer inquiries. Team members with inquiry permission open the same page.</p>
       </div>
       {err ? <Alert variant="destructive">{err}</Alert> : null}
-      {loading ? <div className="h-24 animate-pulse rounded-2xl border bg-card" /> : null}
+      {loading ? <Skeleton className="h-24 rounded-2xl border border-border" /> : null}
       {!loading && items.length === 0 ? (
         <Card><CardContent className="py-10 text-center"><p className="font-semibold text-navy">No businesses yet</p><p className="mt-2 text-sm text-muted-foreground">Create a business profile first — inquiries arrive once it is approved and listed.</p></CardContent></Card>
       ) : null}
