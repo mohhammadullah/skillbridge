@@ -1,23 +1,82 @@
 ﻿@import "tailwindcss";
 
-/* Tailwind CSS v4 theme tokens. Brand values mirror packages/constants. */
+/*
+ * Wave 0 design tokens (owner-approved direction):
+ * - Brand core retained: deep navy ink + electric blue primary.
+ * - Warm neutrals replace cold slate (background/borders) for a warmer,
+ *   Bangladesh-marketplace feel without changing the brand hues.
+ * - Marigold accent reserved for trust/money moments (verified, earnings).
+ * - Dark palette is token architecture only in Wave 0 (data-theme gated);
+ *   pages with hardcoded bg-white/slate classes migrate in later waves.
+ * - Fonts: Manrope (display), Inter (UI/body), Hind Siliguri (Bengali glyphs
+ *   via fallback stack) — wired in app/layout.tsx via next/font variables.
+ */
+:root {
+  color-scheme: light;
+  --sb-background: #f2ecdf;
+  --sb-foreground: #0d1b33;
+  --sb-card: #fffdf8;
+  --sb-muted: #e8dfca;
+  --sb-muted-foreground: #4c5a6e;
+  --sb-border: #d8cbb2;
+  --sb-navy: #0d1b33;
+  --sb-blue: #2563eb;
+  --sb-primary: #1d4ed8;
+  --sb-primary-foreground: #ffffff;
+  --sb-ring: #2563eb;
+  --sb-success: #047857;
+  --sb-warning: #b45309;
+  --sb-accent: #d97706;
+  --sb-accent-soft: #fef3c7;
+}
+
+/*
+ * Dark palette is architecture-only in Wave 0: applied via an explicit
+ * data-theme="dark" attribute (future toggle), NOT the OS media query —
+ * flipping tokens automatically while most surfaces are still hardcoded
+ * bg-white would make text invisible (verified by screenshot). Surfaces
+ * migrate to semantic tokens wave by wave; the toggle lands with them.
+ */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+    --sb-background: #0b1220;
+    --sb-foreground: #e8eefc;
+    --sb-card: #111a2e;
+    --sb-muted: #1a2438;
+    --sb-muted-foreground: #9db0cc;
+    --sb-border: #26334d;
+    --sb-navy: #dbeafe;
+    --sb-blue: #60a5fa;
+    --sb-primary: #3b82f6;
+    --sb-ring: #60a5fa;
+    --sb-success: #34d399;
+    --sb-warning: #fbbf24;
+    --sb-accent: #f59e0b;
+    --sb-accent-soft: #3a2d12;
+}
+
 @theme inline {
-  --color-navy: #0d1b33;
-  --color-electric-blue: #2563eb;
-  --color-background: #f8fafc;
-  --color-foreground: #0f172a;
-  --color-card: #ffffff;
-  --color-muted: #eef2f7;
-  --color-muted-foreground: #5b6b82;
-  --color-border: #e4eaf2;
-  --color-primary: #1d4ed8;
-  --color-primary-foreground: #ffffff;
-  --color-ring: #2563eb;
-  --color-success: #047857;
-  --color-warning: #b45309;
+  --color-navy: var(--sb-navy);
+  --color-electric-blue: var(--sb-blue);
+  --color-background: var(--sb-background);
+  --color-foreground: var(--sb-foreground);
+  --color-card: var(--sb-card);
+  --color-muted: var(--sb-muted);
+  --color-muted-foreground: var(--sb-muted-foreground);
+  --color-border: var(--sb-border);
+  --color-primary: var(--sb-primary);
+  --color-primary-foreground: var(--sb-primary-foreground);
+  --color-ring: var(--sb-ring);
+  --color-success: var(--sb-success);
+  --color-warning: var(--sb-warning);
+  --color-accent: var(--sb-accent);
+  --color-accent-foreground: #ffffff;
+  --color-accent-soft: var(--sb-accent-soft);
   --radius: 0.75rem;
   --shadow-card: 0 1px 2px rgb(15 23 42 / 0.05), 0 10px 28px -14px rgb(15 23 42 / 0.16);
   --shadow-pop: 0 12px 32px -12px rgb(15 23 42 / 0.28);
+  --font-sans: var(--font-inter), var(--font-bengali), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-manrope), var(--font-bengali), ui-sans-serif, system-ui, sans-serif;
 }
 
 @layer base {
@@ -29,11 +88,14 @@
     html { scroll-behavior: auto; }
   }
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-background text-foreground antialiased font-sans;
     font-feature-settings: "ss01" 1, "cv01" 1;
   }
-  ::selection { background: #dbeafe; color: #0f1f3d; }
-  h1,h2,h3,h4 { letter-spacing: -0.02em; }
+  ::selection { background: var(--sb-accent-soft); color: var(--sb-navy); }
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
 }
 
 @layer utilities {
@@ -44,5 +106,11 @@
   .section-desc { @apply mt-3 max-w-2xl text-sm leading-7 text-muted-foreground sm:text-base; }
   .no-scrollbar { scrollbar-width: none; }
   .no-scrollbar::-webkit-scrollbar { display: none; }
-  .card-lift { @apply transition-all duration-200 hover:-translate-y-0.5 hover:shadow-card; }
+  .card-lift {
+    @apply transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-card;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .card-lift { transition: none; }
+    .card-lift:hover { transform: none; }
+  }
 }
