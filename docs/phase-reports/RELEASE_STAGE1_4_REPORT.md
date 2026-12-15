@@ -149,3 +149,51 @@ Owner has no separate staging ADMIN login and authorized unblocking. Investigati
   3. Temporarily upgrade the Render staging instance for Shell/One-Off access (paid; not advised), or
   4. Accept ADMIN coverage as-is (jsdom Wave 5 suite + CI integration) and proceed.
 - Browser currently holds the FREELANCER session (`finalqa-freelancer@skillbridge.test`).
+
+---
+
+## Continuation 3 — Option 4 accepted; verified staging + coordinated Production release (2026-12-15)
+
+Owner accepted Option 4 (ADMIN browser E2E recorded as **NOT RUN**, jsdom+CI coverage retained)
+and authorized completing staging verification + production preparation, then the coordinated
+release. Evidence:
+
+- **Backup verified:** off-site bucket `skillbridge-backups-private` (prod Supabase project)
+  contains both dumps; downloaded `skillbridge-production-20261213T133649.dump` and confirmed
+  SHA-256 `FF04D399…962BD` (303,157 bytes) matches the local copy and the recorded hash.
+  (Owner may still take a fresher dump; the verified dump predates release by 2 days.)
+- **Vercel prod guard applied + tested:** prod project Ignored Build Step →
+  **"Only build previews for pull requests"** (persisted, verified after reload). Empty test
+  commit `55dc647` pushed to main: **no Production deployment was triggered** (verified in
+  Deployments list + live prod HTML unchanged for 2+ minutes), while staging deployed normally.
+  Manual Promote remains available and was used for the release below.
+- **Staging re-verified:** API Live @ `a8fd9f7` (now same tree as main `55dc647`), FE candidate
+  serving; provider test/200 on both environments; AI unauthenticated 401 on both.
+- **FREELANCER live PASS** (fresh synthetic account, candidate UI): workspace, services empty,
+  earnings zeroes, inbox, English AI reply + Dialog delete cleanup, admin forbidden, 390px clean.
+- **CUSTOMER live PASS** (earlier sessions): dashboard, bookings, AI Bengali (pre-merge) +
+  English (candidate), session-restore, forbidden, 390px.
+- **ADMIN: NOT RUN** (documented above; Option 4 accepted by owner).
+
+### Production release (executed after all gates above passed)
+1. **API first:** Render prod (`srv-dcbl09jrjlhs738049hg`) Manual Deploy of main `55dc647`
+   (tree-identical to candidate `8baf534` + empty test commit) → deploy
+   **`dep-dcgclko473hc739rq2j0` succeeded Live (3m 2s)**. Nest logs show Phase 10
+   `/api/ai` routes mapped; the standard pre-deploy pipeline applied migration
+   `20261213150000_phase10_ai_chat` (additive).
+2. **Verified prod API:** Phase 9 security headers now live
+   (`x-content-type-options: nosniff`, `x-frame-options: DENY`,
+   `referrer-policy: strict-origin-when-cross-origin`); provider-status still
+   `stripe / testMode true / 200 BPS`; `/api/ai/status` still auth-gated (401) —
+   **AI remains disabled on prod** (no env change made; Groq activation is a separate approval).
+3. **FE second:** manually **Promoted** the already-Ready candidate deployment
+   (`a8fd9f7`, `skillbridge-j72who449…`) on the prod Vercel project. Verified live:
+   homepage serves the redesign (AI Assistant links ×2, warm hero; browser screenshot),
+   categories skeletons loading against prod API.
+4. **Rollback retained:** FE → re-promote `51b32c4` deployment; API → redeploy `c36c7b0`
+   (Render rollback/redeploy specific commit). Additive migration needs no DB rollback.
+
+**Known limitation carried into release (explicit):** ADMIN browser E2E on staging was
+NOT RUN (no safe provisioning path on free-tier Render; see Continuation 2). Admin UI
+coverage is jsdom axe/forbidden-state suites (Wave 5) + CI integration, all green.
+Production AI is **not** activated by this release.
