@@ -84,3 +84,39 @@ production explicitly **not** authorized yet.
 **STOPPED before Production, per instructions. Production currently runs the pre-release
 Phase 9 FE (`51b32c4`) + Phase 8 API, Stripe test/200, AI disabled — unchanged from before
 this task except the brief auto-deploy, now rolled back and verified.**
+
+---
+
+## Continuation — Stage 3 completion attempt (2026-12-15, later)
+
+- **FREELANCER: PASS (live, candidate UI).** Owner had no credentials available, so a fresh
+  synthetic account was registered via the public UI on staging
+  (`finalqa-freelancer@skillbridge.test`, documented seed password). Verified: overview KPIs
+  (real zeroes; 2% fee / 7-day-hold copy), action-first workspace with icon areas, services
+  empty state, earnings zero-state with labelled payout inputs, inbox unread 0, English AI
+  reply streamed + conversation deleted via Dialog (list verified empty), `/dashboard/admin`
+  correctly Access denied, 390px workspace zero overflow (screenshot).
+- **ADMIN: NOT RUN.** Seeded `e2e-admin` login rejected (one attempt). Provisioning a new
+  synthetic admin via Render Shell is impossible: **Shell is unavailable on the free
+  instance**. No further attempts made, nothing guessed or reset.
+  **Unblock options:** (a) owner logs in as ADMIN in this browser, (b) owner runs
+  `seed-test-users.mjs` against the staging DB with a chosen `E2E_TEST_PASSWORD`, or
+  (c) accept jsdom+CI admin coverage. Browser currently holds the FREELANCER session
+  (the CUSTOMER session was logged out during login attempts).
+- **Staging re-verified:** API service shows main @ `a8fd9f7` Live; FE `a8fd9f7` Ready with
+  AI-Assistant links present. Prod FE (rolled back) has no AI links; both providers
+  testMode/200; unauthenticated AI status 401 on both environments.
+- **Prod Vercel auto-deploy setting identified (read-only):** prod project
+  Settings → Build and Deployment → **Ignored Build Step = Automatic** — every main push
+  builds + promotes Production. Prepared (NOT applied) safest change: set behavior to
+  **"Only build previews for pull requests"** (stops git-triggered Production builds;
+  manual Promote of existing deployments unaffected). Verify after change: setting persisted
+  and a test main push creates no Production deployment. **OWNER APPROVAL REQUIRED.**
+- **Migration:** `20261213150000_phase10_ai_chat` inspected — additive only (enum value +
+  two new tables; header comment: old code ignores them). Prod rollback commit confirmed on
+  Render: latest prod API deploy = `c36c7b0` (Phase 8).
+- **Backup procedure (owner-run, no secrets here):** take prod `DATABASE_URL` from Render
+  prod service env (owner's secret store) → `pg_dump -Fc` to
+  `skillbridge-production-<UTC>.dump` → `sha256sum` → upload copy to private
+  `skillbridge-backups-private` bucket → verify hash matches locally. Do not proceed to
+  Stage 5 until the dump + hash + off-site copy are verified.
