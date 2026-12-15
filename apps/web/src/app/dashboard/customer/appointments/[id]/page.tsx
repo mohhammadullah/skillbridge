@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -32,6 +33,7 @@ export default function CustomerAppointmentDetailPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const [showReschedule, setShowReschedule] = useState(false);
   const [date, setDate] = useState("");
   const [slots, setSlots] = useState<Slot[]>([]);
@@ -68,7 +70,7 @@ export default function CustomerAppointmentDetailPage() {
   useEffect(() => { void load(); }, [params.id]);
 
   const cancel = async () => {
-    if (!appt || !confirm("Cancel this appointment?")) return;
+    if (!appt) return;
     setBusyId("cancel"); setError(null); setNotice(null);
     try {
       const r = await fetch(`/api/appointments/${appt.id}/cancel`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
@@ -163,7 +165,7 @@ export default function CustomerAppointmentDetailPage() {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge status={appt.status} />
-                  {paid ? <><StatusBadge status="PAID" />{paidTest ? <span className="inline-flex rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">TEST</span> : null}</> : null}
+                  {paid ? <><StatusBadge status="PAID" />{paidTest ? <span className="inline-flex rounded-full border border-accent/60 bg-accent-soft px-2.5 py-1 text-xs font-bold text-foreground">TEST</span> : null}</> : null}
                 </div>
               </div>
             </CardHeader>
@@ -173,7 +175,7 @@ export default function CustomerAppointmentDetailPage() {
                 <p><span className="font-medium text-foreground">End:</span> {new Date(appt.endAt).toLocaleString()}</p>
               </div>
               {appt.status === "RESCHEDULE_REQUESTED" && appt.rescheduleRequestedStartAt ? (
-                <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                <div className="rounded-xl border border-accent/40 bg-accent-soft px-4 py-3 text-sm text-foreground">
                   <p className="font-medium">Reschedule requested</p>
                   <p className="mt-1">Requested new time: {new Date(appt.rescheduleRequestedStartAt).toLocaleString()}{appt.rescheduleNote ? ` — ${appt.rescheduleNote}` : ""}</p>
                 </div>
@@ -182,7 +184,7 @@ export default function CustomerAppointmentDetailPage() {
                 {appt.status === "CONFIRMED" && !paid && new Date(appt.startAt).getTime() > Date.now() ? <Button size="sm" disabled={busyId === "pay"} onClick={() => void payNow()}>{busyId === "pay" ? "Starting checkout..." : "Pay now"}</Button> : null}
                 {pendingOtherReschedule ? <Button size="sm" disabled={busyId === "accept-reschedule"} onClick={() => void acceptReschedule()}>{busyId === "accept-reschedule" ? "Accepting..." : "Accept reschedule"}</Button> : null}
                 {canReschedule ? <Button variant="outline" size="sm" onClick={() => setShowReschedule((v) => !v)}>Reschedule</Button> : null}
-                {(appt.status === "PENDING" || appt.status === "CONFIRMED" || appt.status === "RESCHEDULE_REQUESTED") ? <Button variant="outline" size="sm" disabled={busyId === "cancel"} onClick={() => void cancel()}>{busyId === "cancel" ? "Cancelling..." : "Cancel appointment"}</Button> : null}
+                {(appt.status === "PENDING" || appt.status === "CONFIRMED" || appt.status === "RESCHEDULE_REQUESTED") ? <Button variant="outline" size="sm" disabled={busyId === "cancel"} onClick={() => setConfirmCancel(true)}>{busyId === "cancel" ? "Cancelling..." : "Cancel appointment"}</Button> : null}
                 <Button variant="outline" size="sm" disabled={busyId === "message"} onClick={() => void (async () => { setBusyId("message"); setError(null); try { const r = await fetch(`/api/conversations/appointment/${params.id}`, { method: "POST" }); const d = await r.json().catch(() => null) as { id?: string; message?: string } | null; if (!r.ok) throw new Error(d?.message ?? "Failed to open conversation"); if (!d?.id) throw new Error("Failed to open conversation"); router.push(`/dashboard/messages/${d.id}`); } catch (e) { setError(e instanceof Error ? e.message : "Failed to open conversation"); } finally { setBusyId(null); } })()}>{busyId === "message" ? "Opening..." : "Message provider"}</Button>
                 <Button variant="outline" size="sm" asChild><Link href="/dashboard/customer/appointments">Back to appointments</Link></Button>
               </div>
@@ -208,6 +210,7 @@ export default function CustomerAppointmentDetailPage() {
             </CardContent>
           </Card>
         ) : null}
+        <Dialog open={confirmCancel} onClose={() => setConfirmCancel(false)} title="Cancel this appointment?" description="You can book again later if you still need this session." confirmLabel="Cancel appointment" confirmVariant="danger" onConfirm={() => { setConfirmCancel(false); void cancel(); }} />
       </div>
     </RequireAuth>
   );

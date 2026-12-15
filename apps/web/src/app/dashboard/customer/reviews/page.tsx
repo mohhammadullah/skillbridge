@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Alert } from "@/components/ui/alert";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -10,11 +11,6 @@ import { VerifiedTransactionBadge, reviewSourceLabel, type ReviewSourceKind } fr
 
 type Review = { id: string; rating: number; comment: string | null; status: string; createdAt: string; order: { orderNumber: string } | null; bookingId: string | null; productOrder: { orderNumber: string } | null; sourceKind?: ReviewSourceKind | null; verifiedTransaction?: boolean | null; reviewee: { name: string | null } };
 
-function statusTone(status: string) {
-  if (status === "PUBLISHED") return "bg-emerald-50 text-emerald-700 border-emerald-100";
-  if (status === "HIDDEN") return "bg-muted text-muted-foreground border-border";
-  return "bg-amber-50 text-amber-700 border-amber-100";
-}
 
 export default function CustomerReviewsPage() {
   const [items, setItems] = useState<Review[]>([]);
@@ -93,7 +89,7 @@ export default function CustomerReviewsPage() {
           <Card key={r.id}><CardContent className="p-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>
-                <div className="flex flex-wrap items-center gap-2"><p className="font-semibold text-navy">{r.reviewee.name ?? "Provider"}</p><span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-foreground">{r.rating}/5</span><span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${statusTone(r.status)}`}>{r.status}</span><VerifiedTransactionBadge sourceKind={r.sourceKind} verifiedTransaction={r.verifiedTransaction} /></div>
+                <div className="flex flex-wrap items-center gap-2"><p className="font-semibold text-navy">{r.reviewee.name ?? "Provider"}</p><span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-foreground">{r.rating}/5</span><StatusBadge status={r.status} /><VerifiedTransactionBadge sourceKind={r.sourceKind} verifiedTransaction={r.verifiedTransaction} /></div>
                 <p className="mt-1 text-xs text-muted-foreground">{reviewSourceLabel(r)} · {new Date(r.createdAt).toLocaleString()}</p>
               </div>
             </div>

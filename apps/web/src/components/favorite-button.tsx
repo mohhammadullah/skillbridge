@@ -98,7 +98,7 @@ export function FavoriteButton({ targetType, targetId, label, className, variant
         aria-label={favorited ? `Remove ${label} from saved items` : `Save ${label}`}
         className={cn(
           "inline-flex h-10 items-center gap-2 rounded-lg border px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-60",
-          favorited ? "border-red-200 bg-red-50 text-red-600" : "border-border bg-white text-navy hover:bg-muted",
+          favorited ? "border-red-200 bg-red-50 text-red-600" : "border-border bg-card text-navy hover:bg-muted",
           className,
         )}
       >
@@ -117,7 +117,7 @@ export function FavoriteButton({ targetType, targetId, label, className, variant
       aria-label={favorited ? `Remove ${label} from saved items` : `Save ${label}`}
       className={cn(
         "inline-flex h-10 w-10 items-center justify-center rounded-full border shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-60",
-        favorited ? "border-red-200 bg-red-50 text-red-600" : "border-border bg-white/95 text-navy hover:bg-muted",
+        favorited ? "border-red-200 bg-red-50 text-red-600" : "border-border bg-card/95 text-navy hover:bg-muted",
         className,
       )}
     >

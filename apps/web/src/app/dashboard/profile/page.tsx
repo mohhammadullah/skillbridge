@@ -54,7 +54,7 @@ export default function DashboardProfilePage(): React.JSX.Element {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
         <Card>
           <CardHeader>
-            <CardTitle>Account information</CardTitle>
+            <CardTitle as="h2">Account information</CardTitle>
             <CardDescription>Your display name is shown across bookings, orders and messages.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
@@ -82,7 +82,7 @@ export default function DashboardProfilePage(): React.JSX.Element {
 
         <Card>
           <CardHeader>
-            <CardTitle>Quick links</CardTitle>
+            <CardTitle as="h2">Quick links</CardTitle>
             <CardDescription>Common account-related areas.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">

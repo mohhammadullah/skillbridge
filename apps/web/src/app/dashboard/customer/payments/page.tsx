@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { Alert } from "@/components/ui/alert";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Dialog } from "@/components/ui/dialog";
 
 type Payment = {
   id: string; status: string; amountCents: number; currency: string; provider: string; isTestMode?: boolean; createdAt: string; paidAt: string | null;
@@ -20,12 +22,6 @@ type Refund = { id: string; amountCents: number; currency: string; status: strin
 function money(cents: number, currency: string) { return `${currency} ${(cents / 100).toFixed(2)}`; }
 function title(p: Payment) { return p.order?.contract.title ?? p.productOrder?.orderNumber ?? p.appointmentBooking?.service?.title ?? (p.booking ? "Service booking" : "Payment"); }
 function ref(p: Payment) { return p.order?.orderNumber ?? p.productOrder?.orderNumber ?? p.appointmentBooking?.bookingNumber ?? (p.booking ? `Booking ${p.booking.id.slice(0, 8)}` : p.id); }
-function statusTone(status: string) {
-  if (status.includes("SUCCEEDED") || status === "COMPLETED") return "bg-emerald-50 text-emerald-700 border-emerald-100";
-  if (status.includes("FAILED") || status === "REJECTED") return "bg-red-50 text-red-700 border-red-100";
-  if (status.includes("REFUND") || status === "PROCESSING" || status === "REQUESTED") return "bg-amber-50 text-amber-700 border-amber-100";
-  return "bg-muted text-muted-foreground border-border";
-}
 
 export default function CustomerPaymentsPage() {
   const [items, setItems] = useState<Payment[]>([]);
@@ -35,6 +31,7 @@ export default function CustomerPaymentsPage() {
   const [amount, setAmount] = useState<Record<string, string>>({});
   const [reason, setReason] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  const [pendingRefund, setPendingRefund] = useState<{ payment: Payment; cents: number } | null>(null);
 
   async function load() {
     setLoading(true); setError(null);
@@ -49,10 +46,13 @@ export default function CustomerPaymentsPage() {
   }
   useEffect(() => { void load(); }, []);
 
-  async function requestRefund(payment: Payment) {
+  function requestRefund(payment: Payment) {
     const cents = Number(amount[payment.id] ?? "");
     if (!Number.isInteger(cents) || cents <= 0) { setError("Enter a valid refund amount in minor units (e.g. 1000 = 10.00)."); return; }
-    if (!confirm(`Request refund of ${cents} minor units for this payment?`)) return;
+    setPendingRefund({ payment, cents });
+  }
+
+  async function doRequestRefund(payment: Payment, cents: number) {
     setBusy(payment.id); setError(null);
     try {
       const res = await fetch(`/api/payments/${encodeURIComponent(payment.id)}/refunds`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ amountCents: cents, reason: reason[payment.id] || undefined }) });
@@ -90,16 +90,16 @@ export default function CustomerPaymentsPage() {
             <CardContent className="p-5 space-y-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2"><p className="font-semibold text-navy">{title(p)}</p><span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${statusTone(p.status)}`}>{p.status.replaceAll("_"," ")}</span>{p.isTestMode ? <span className="inline-flex rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">TEST MODE</span> : null}</div>
+                  <div className="flex flex-wrap items-center gap-2"><p className="font-semibold text-navy">{title(p)}</p><StatusBadge status={p.status} />{p.isTestMode ? <span className="inline-flex rounded-full border border-accent/60 bg-accent-soft px-2.5 py-1 text-xs font-bold text-foreground">TEST MODE</span> : null}</div>
                   <p className="mt-1 text-xs text-muted-foreground">Ref {ref(p)} · {p.provider}</p>
                   <p className="mt-1 text-xs text-muted-foreground">Created {new Date(p.createdAt).toLocaleString()}{p.paidAt ? ` · Paid ${new Date(p.paidAt).toLocaleString()}` : ""}</p>
-                  {p.refunds.length > 0 ? <p className="mt-2 text-xs text-amber-700">Refunds: {p.refunds.map((r) => `${money(r.amountCents, p.currency)} (${r.status})`).join(", ")}</p> : null}
+                  {p.refunds.length > 0 ? <p className="mt-2 text-xs text-warning">Refunds: {p.refunds.map((r) => `${money(r.amountCents, p.currency)} (${r.status})`).join(", ")}</p> : null}
                 </div>
                 <div className="sm:text-right"><p className="text-lg font-semibold text-navy">{money(p.amountCents, p.currency)}</p><p className="mt-1 text-xs text-muted-foreground">Remaining refundable: {money(Math.max(0,remaining), p.currency)}</p></div>
               </div>
               {p.status === "SUCCEEDED" && remaining > 0 ? (
                 <div className="grid gap-3 border-t border-border pt-4 sm:grid-cols-[180px_minmax(0,1fr)_auto] sm:items-end">
-                  <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Refund amount (minor units)</label><Input value={amount[p.id] ?? ""} onChange={(e)=>setAmount(s=>({...s,[p.id]:e.target.value}))} placeholder={String(remaining)} className="h-10" /></div>
+                  <div className="space-y-1"><label htmlFor={`refund-amount-${p.id}`} className="text-xs font-medium text-muted-foreground">Refund amount (minor units)</label><Input id={`refund-amount-${p.id}`} value={amount[p.id] ?? ""} onChange={(e)=>setAmount(s=>({...s,[p.id]:e.target.value}))} placeholder={String(remaining)} className="h-10" /></div>
                   <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Reason (optional)</label><Input value={reason[p.id] ?? ""} onChange={(e)=>setReason(s=>({...s,[p.id]:e.target.value}))} placeholder="Reason" className="h-10" /></div>
                   <Button variant="outline" disabled={busy===p.id} onClick={()=>void requestRefund(p)}>{busy===p.id?"Submitting...":"Request refund"}</Button>
                 </div>
@@ -110,13 +110,13 @@ export default function CustomerPaymentsPage() {
       </div>
 
       <Card>
-        <CardHeader><CardTitle className="text-lg">My refund requests</CardTitle><CardDescription>Track refund request status.</CardDescription></CardHeader>
+        <CardHeader><CardTitle as="h2" className="text-lg">My refund requests</CardTitle><CardDescription>Track refund request status.</CardDescription></CardHeader>
         <CardContent className="space-y-3">
           {!loading && refunds.length === 0 ? <div className="rounded-xl border border-dashed border-border bg-muted/60 p-8 text-center text-sm text-muted-foreground">No refund requests.</div> : null}
           {refunds.map((r) => (
             <div key={r.id} className="flex flex-col gap-2 rounded-xl border border-border p-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <div className="flex flex-wrap items-center gap-2"><p className="text-sm font-medium text-navy">{money(r.amountCents, r.currency)}</p><span className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-semibold ${statusTone(r.status)}`}>{r.status.replaceAll("_"," ")}</span></div>
+                <div className="flex flex-wrap items-center gap-2"><p className="text-sm font-medium text-navy">{money(r.amountCents, r.currency)}</p><StatusBadge status={r.status} /></div>
                 <p className="mt-1 text-xs text-muted-foreground">{r.reason ?? "No reason"} · {new Date(r.createdAt).toLocaleString()}</p>
               </div>
               <span className="text-xs text-muted-foreground font-mono">Payment {r.payment.id.slice(0,8)}</span>
@@ -124,6 +124,7 @@ export default function CustomerPaymentsPage() {
           ))}
         </CardContent>
       </Card>
+      <Dialog open={pendingRefund !== null} onClose={() => setPendingRefund(null)} title="Request this refund?" description={pendingRefund ? `Request refund of ${pendingRefund.cents} minor units for this payment? Refund requests are subject to backend eligibility and admin review.` : undefined} confirmLabel="Request refund" confirmVariant="danger" onConfirm={() => { const p = pendingRefund; setPendingRefund(null); if (p) void doRequestRefund(p.payment, p.cents); }} />
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 export type BadgeVariant = "default" | "muted" | "success" | "warning" | "danger" | "info";
 
 const styles: Record<BadgeVariant, string> = {
-  default: "bg-blue-50 text-electric-blue border-blue-100 dark:bg-blue-950 dark:text-blue-300 dark:border-blue-900",
+  default: "bg-accent-soft text-primary border-accent/30 dark:bg-blue-950 dark:text-blue-300 dark:border-blue-900",
   muted: "bg-muted text-muted-foreground border-border",
   success: "bg-emerald-50 text-emerald-700 border-emerald-100 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-900",
   warning: "bg-amber-50 text-amber-700 border-amber-100 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-900",

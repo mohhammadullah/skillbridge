@@ -176,7 +176,7 @@ export default function BusinessProfilePage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Create business profile</CardTitle>
+          <CardTitle as="h2" className="text-lg">Create business profile</CardTitle>
           <CardDescription>Start with a draft. You can submit for review when ready.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

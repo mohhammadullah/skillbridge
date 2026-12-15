@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 
 type Slot = { startAt: string; endAt: string; label: string };
 
@@ -98,7 +99,7 @@ export function BookingPanel({ serviceId, deliveryMode, hasCoverageAreas = false
 
   if (!user) {
     return (
-      <div className="rounded-xl border border-border bg-slate-50 p-4">
+      <div className="rounded-xl border border-border bg-muted/60 p-4">
         <p className="text-sm font-medium text-navy">Sign in to request a booking</p>
         <p className="mt-1 text-sm text-muted-foreground">Use a customer account to check availability and submit a booking request.</p>
       </div>
@@ -106,7 +107,7 @@ export function BookingPanel({ serviceId, deliveryMode, hasCoverageAreas = false
   }
   if (user.role !== "CUSTOMER") {
     return (
-      <div className="rounded-xl border border-border bg-slate-50 p-4">
+      <div className="rounded-xl border border-border bg-muted/60 p-4">
         <p className="text-sm font-medium text-navy">Customer account required</p>
         <p className="mt-1 text-sm text-muted-foreground">Booking requests are available to customer accounts.</p>
       </div>
@@ -141,9 +142,9 @@ export function BookingPanel({ serviceId, deliveryMode, hasCoverageAreas = false
 
         {loadingSlots ? (
           <div className="space-y-2">
-            <div className="h-4 w-28 animate-pulse rounded bg-slate-100" />
+            <div className="h-4 w-28 animate-pulse motion-reduce:animate-none rounded bg-muted" />
             <div className="flex flex-wrap gap-2">
-              {Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-10 w-24 animate-pulse rounded-lg bg-slate-100" />)}
+              {Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-10 w-24 animate-pulse motion-reduce:animate-none rounded-lg bg-muted" />)}
             </div>
           </div>
         ) : null}
@@ -157,7 +158,7 @@ export function BookingPanel({ serviceId, deliveryMode, hasCoverageAreas = false
                   key={s.startAt}
                   type="button"
                   onClick={() => setSelected(s.startAt)}
-                  className={`rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${selected === s.startAt ? "border-primary bg-primary text-primary-foreground" : "border-border bg-white text-navy hover:bg-muted"}`}
+                  className={`rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${selected === s.startAt ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-navy hover:bg-muted"}`}
                 >
                   {new Date(s.startAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", timeZone: timezone })}
                 </button>
@@ -168,14 +169,14 @@ export function BookingPanel({ serviceId, deliveryMode, hasCoverageAreas = false
         ) : null}
 
         {!loadingSlots && hasLoaded && date && slots.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border bg-slate-50 p-4">
+          <div className="rounded-xl border border-dashed border-border bg-muted/60 p-4">
             <p className="text-sm font-medium text-navy">No available slots for this date</p>
             <p className="mt-1 text-sm leading-6 text-muted-foreground">The provider may not have availability set for this day, or all slots may already be booked. Try another date.</p>
           </div>
         ) : null}
 
         {isOnsite ? (
-          <div className="space-y-3 rounded-xl border border-border bg-slate-50 p-4">
+          <div className="space-y-3 rounded-xl border border-border bg-muted/60 p-4">
             <div>
               <p className="text-sm font-medium text-navy">Your location</p>
               <p className="mt-1 text-xs leading-5 text-muted-foreground">{needsCustomerLocation ? "This on-site service is only available in its coverage areas. Add your city or district so we can check before sending the request." : "Add your city or district if you know it — it helps the provider confirm on-site coverage."} Coordinates, if used, are matched only and not stored.</p>
@@ -199,7 +200,7 @@ export function BookingPanel({ serviceId, deliveryMode, hasCoverageAreas = false
 
         <div className="space-y-2">
           <Label htmlFor="notes">Notes (optional)</Label>
-          <textarea id="notes" className="w-full rounded-lg border border-border bg-white px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Describe what you need..." />
+          <Textarea id="notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Describe what you need..." />
         </div>
 
         <Button className="w-full" disabled={!selected || submitting} onClick={() => void submit()}>

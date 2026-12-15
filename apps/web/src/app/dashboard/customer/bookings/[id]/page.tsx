@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Dialog } from "@/components/ui/dialog";
 
 type Booking = {
   id: string; status: string; startAt: string; endAt: string; customerNotes: string | null;
@@ -27,6 +28,7 @@ export default function CustomerBookingDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const testMode = process.env.NEXT_PUBLIC_PAYMENT_TEST_MODE === "true";
 
   const load = async () => {
@@ -58,7 +60,7 @@ export default function CustomerBookingDetailPage() {
   useEffect(() => { void load(); }, [params.id]);
 
   const cancel = async () => {
-    if (!booking || !confirm("Cancel this booking?")) return;
+    if (!booking) return;
     setBusyId("cancel");
     const r = await fetch(`/api/booking/bookings/${booking.id}/cancel`, { method: "PATCH" });
     if (!r.ok) { const d = await r.json().catch(() => null); setError((d as { message?: string } | null)?.message ?? "Cancel failed"); }
@@ -117,7 +119,7 @@ export default function CustomerBookingDetailPage() {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge status={booking.status} />
-                  {paid ? <><StatusBadge status="PAID" />{paidTest ? <span className="inline-flex rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">TEST</span> : null}</> : null}
+                  {paid ? <><StatusBadge status="PAID" />{paidTest ? <span className="inline-flex rounded-full border border-accent/60 bg-accent-soft px-2.5 py-1 text-xs font-bold text-foreground">TEST</span> : null}</> : null}
                   {booking.status === "COMPLETED" && reviewed ? <span className="inline-flex rounded-full border border-emerald-100 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">Reviewed</span> : null}
                 </div>
               </div>
@@ -131,7 +133,7 @@ export default function CustomerBookingDetailPage() {
               {booking.customerNotes ? <p className="text-sm leading-6 text-muted-foreground">{booking.customerNotes}</p> : null}
               <div className="flex flex-wrap gap-2 border-t border-border pt-4">
                 <Button variant="outline" size="sm" disabled={busyId === "message"} onClick={() => void message()}>{busyId === "message" ? "Opening..." : "Message"}</Button>
-                {(booking.status === "REQUESTED" || booking.status === "ACCEPTED") ? <Button variant="outline" size="sm" disabled={busyId === "cancel"} onClick={() => void cancel()}>{busyId === "cancel" ? "Cancelling..." : "Cancel booking"}</Button> : null}
+                {(booking.status === "REQUESTED" || booking.status === "ACCEPTED") ? <Button variant="outline" size="sm" disabled={busyId === "cancel"} onClick={() => setConfirmCancel(true)}>{busyId === "cancel" ? "Cancelling..." : "Cancel booking"}</Button> : null}
                 {booking.status === "COMPLETED" && !paid ? <Button size="sm" disabled={busyId === "pay"} onClick={() => void payNow()}>{busyId === "pay" ? "Starting checkout..." : "Pay Now"}</Button> : null}
                 {booking.status === "COMPLETED" && !reviewed ? <Button variant="outline" size="sm" asChild><Link href={`/dashboard/customer/reviews?bookingId=${booking.id}`}>Review</Link></Button> : null}
                 <Button variant="outline" size="sm" asChild><Link href="/dashboard/customer/bookings">Back to bookings</Link></Button>
@@ -139,6 +141,7 @@ export default function CustomerBookingDetailPage() {
             </CardContent>
           </Card>
         ) : null}
+        <Dialog open={confirmCancel} onClose={() => setConfirmCancel(false)} title="Cancel this booking?" description="You can book again later if you still need this service." confirmLabel="Cancel booking" confirmVariant="danger" onConfirm={() => { setConfirmCancel(false); void cancel(); }} />
       </div>
     </RequireAuth>
   );

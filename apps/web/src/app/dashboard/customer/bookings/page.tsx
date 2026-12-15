@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { Dialog } from "@/components/ui/dialog";
 
 type Booking = { id: string; status: string; startAt: string; endAt: string; customerNotes: string | null; service: { title: string; slug: string }; freelancer: { name: string | null } };
 
@@ -24,6 +25,7 @@ export default function CustomerBookingsPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
   const load = async () => { setLoading(true); setError(null); try { const r = await fetch("/api/booking/bookings/me", { cache: "no-store" }); const d = await r.json().catch(()=>null); if (!r.ok) throw new Error((d as {message?:string}|null)?.message ?? "Failed to load bookings"); setItems(((d as {items?:Booking[]}|null)?.items) ?? []); try { const rr = await fetch("/api/reviews/me", { cache: "no-store" }); const rd = await rr.json().catch(()=>null); const revs = ((rd as {items?: Array<{bookingId?: string | null}>}|null)?.items) ?? []; setReviewedBookingIds(new Set(revs.map((x) => x.bookingId).filter((x): x is string => typeof x === "string"))); } catch { /* review state is best-effort; bookings list still renders */ } try { const pr = await fetch("/api/payments/me", { cache: "no-store" }); const pd = await pr.json().catch(()=>null); const pays = (Array.isArray(pd) ? pd : ((pd as {items?: Array<{bookingId?: string | null; status?: string; isTestMode?: boolean}>}|null)?.items) ?? []) as Array<{bookingId?: string | null; status?: string; isTestMode?: boolean}>; const paidSet = new Set(pays.filter((x) => x.status === "SUCCEEDED").map((x) => x.bookingId).filter((x): x is string => typeof x === "string")); paidRef.current = paidSet; setPaidBookingIds(paidSet); setTestPaidBookingIds(new Set(pays.filter((x) => x.status === "SUCCEEDED" && x.isTestMode).map((x) => x.bookingId).filter((x): x is string => typeof x === "string"))); } catch { /* payment state is best-effort */ } } catch (e) { setError(e instanceof Error ? e.message : "Failed to load bookings"); } finally { setLoading(false); } };
   useEffect(() => { void load(); }, []);
   useEffect(() => {
@@ -43,7 +45,7 @@ export default function CustomerBookingsPage() {
     }, 3000);
     return () => clearInterval(timer);
   }, []);
-  const cancel = async (id: string) => { if (!confirm("Cancel this booking?")) return; setBusyId(id); const r = await fetch(`/api/booking/bookings/${id}/cancel`, { method: "PATCH" }); if (!r.ok) { const d = await r.json().catch(()=>null); setError((d as {message?:string}|null)?.message ?? "Cancel failed"); } await load(); setBusyId(null); };
+  const cancel = async (id: string) => { setBusyId(id); const r = await fetch(`/api/booking/bookings/${id}/cancel`, { method: "PATCH" }); if (!r.ok) { const d = await r.json().catch(()=>null); setError((d as {message?:string}|null)?.message ?? "Cancel failed"); } await load(); setBusyId(null); };
   const payNow = async (id: string) => { const key = `pay-${id}`; setBusyId(key); setError(null); try { const r = await fetch(`/api/payments/bookings/${id}/initiate`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }); const d = await r.json().catch(()=>null) as { checkoutUrl?: string | null; message?: string } | null; if (!r.ok) throw new Error(d?.message ?? "Payment initiation failed"); if (!d?.checkoutUrl) throw new Error("Checkout could not be started for this booking"); window.location.href = d.checkoutUrl; } catch (e) { setError(e instanceof Error ? e.message : "Payment initiation failed"); setBusyId(null); } };
   const openConversation = async (id: string) => { setBusyId(`msg-${id}`); setError(null); try { const r = await fetch(`/api/conversations/booking/${id}`, { method: "POST" }); const d = await r.json().catch(()=>null) as {id?:string;message?:string}|null; if (!r.ok) throw new Error(d?.message ?? "Failed to open conversation"); if (!d?.id) throw new Error("Failed to open conversation"); router.push(`/dashboard/messages/${d.id}`); } catch (e) { setError(e instanceof Error ? e.message : "Failed to open conversation"); } setBusyId(null); };
   return (
@@ -76,14 +78,15 @@ export default function CustomerBookingsPage() {
             </div>
             <div className="shrink-0 flex flex-col items-end gap-2">
               <Button variant="outline" size="sm" disabled={busyId===`msg-${b.id}`} onClick={() => void openConversation(b.id)}>{busyId===`msg-${b.id}`?"Opening...":"Message"}</Button>
-              {(b.status === "REQUESTED" || b.status === "ACCEPTED") ? <Button variant="outline" size="sm" disabled={busyId===b.id} onClick={() => void cancel(b.id)}>{busyId===b.id?"Cancelling...":"Cancel booking"}</Button> : null}
+              {(b.status === "REQUESTED" || b.status === "ACCEPTED") ? <Button variant="outline" size="sm" disabled={busyId===b.id} onClick={() => setConfirmCancelId(b.id)}>{busyId===b.id?"Cancelling...":"Cancel booking"}</Button> : null}
               {b.status === "COMPLETED" && reviewedBookingIds.has(b.id) ? <span className="inline-flex rounded-full border border-emerald-100 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">Reviewed</span> : null}
-              {b.status === "COMPLETED" && paidBookingIds.has(b.id) ? <><StatusBadge status="PAID" />{testPaidBookingIds.has(b.id) ? <span className="inline-flex rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">TEST</span> : null}</> : null}
+              {b.status === "COMPLETED" && paidBookingIds.has(b.id) ? <><StatusBadge status="PAID" />{testPaidBookingIds.has(b.id) ? <span className="inline-flex rounded-full border border-accent/60 bg-accent-soft px-2.5 py-1 text-xs font-bold text-foreground">TEST</span> : null}</> : null}
               {b.status === "COMPLETED" && !paidBookingIds.has(b.id) ? <Button size="sm" disabled={busyId===`pay-${b.id}`} onClick={() => void payNow(b.id)}>{busyId===`pay-${b.id}`?"Starting checkout...":"Pay Now"}</Button> : null}
               {b.status === "COMPLETED" && !reviewedBookingIds.has(b.id) ? <Button variant="outline" size="sm" asChild><Link href={`/dashboard/customer/reviews?bookingId=${b.id}`}>Review</Link></Button> : null}
             </div>
           </CardContent></Card>
         ))}</div> : null}
+        <Dialog open={confirmCancelId !== null} onClose={() => setConfirmCancelId(null)} title="Cancel this booking?" description="You can book again later if you still need this service." confirmLabel="Cancel booking" confirmVariant="danger" onConfirm={() => { const id = confirmCancelId; setConfirmCancelId(null); if (id) void cancel(id); }} />
       </div>
     </RequireAuth>
   );

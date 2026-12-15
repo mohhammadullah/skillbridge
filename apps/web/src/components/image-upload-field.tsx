@@ -57,6 +57,7 @@ export function ImageUploadField({ id, label, value, onChange }: Props) {
         <input
           ref={inputRef}
           type="file"
+          aria-label={`Upload image for ${label}`}
           accept="image/png,image/jpeg,image/webp,image/gif"
           className="hidden"
           onChange={(e) => void pick(e.target.files?.[0])}

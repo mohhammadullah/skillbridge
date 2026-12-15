@@ -3,17 +3,12 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { RequireAuth } from "@/components/auth/require-auth";
 import { Alert } from "@/components/ui/alert";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent } from "@/components/ui/card";
 
 type Order = { id:string; orderNumber:string; status:string; createdAt:string; contract:{title:string; contractNumber:string}; freelancer:{name:string|null} };
 
-function statusClass(status: string): string {
-  if (status === "COMPLETED") return "bg-emerald-50 text-emerald-700 border-emerald-100";
-  if (status === "CANCELLED") return "bg-muted text-muted-foreground border-border";
-  if (status === "IN_PROGRESS" || status === "DELIVERED") return "bg-accent-soft text-primary border-blue-100";
-  return "bg-amber-50 text-amber-700 border-amber-100";
-}
 
 export default function CustomerOrdersPage() {
   const [items, setItems] = useState<Order[]>([]);
@@ -38,7 +33,7 @@ export default function CustomerOrdersPage() {
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <p className="font-semibold text-navy group-hover:text-primary">{o.contract.title}</p>
-              <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${statusClass(o.status)}`}>{o.status.replaceAll("_"," ")}</span>
+              <StatusBadge status={o.status} />
             </div>
             <p className="mt-1 text-sm text-muted-foreground">{o.orderNumber} · {o.freelancer.name ?? "Freelancer"}</p>
             <p className="mt-2 text-xs text-muted-foreground">Created {new Date(o.createdAt).toLocaleString()}</p>

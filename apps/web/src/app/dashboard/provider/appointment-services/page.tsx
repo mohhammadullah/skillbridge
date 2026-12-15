@@ -309,7 +309,7 @@ export default function ProviderAppointmentServices() {
       <div className="grid gap-6 xl:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">Provider profile</CardTitle>
+            <CardTitle as="h2" className="text-lg">Provider profile</CardTitle>
             <CardDescription>
               {profileReady
                 ? "Your appointment provider profile is active."
@@ -340,7 +340,7 @@ export default function ProviderAppointmentServices() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">Create appointment service</CardTitle>
+            <CardTitle as="h2" className="text-lg">Create appointment service</CardTitle>
             <CardDescription>
               {profileReady ? "Create a draft service, then activate it." : "Available after your provider profile is created."}
             </CardDescription>

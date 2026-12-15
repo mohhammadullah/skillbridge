@@ -38,7 +38,7 @@ export function ServiceCard({ service }: { service: Service }): React.JSX.Elemen
           <FavoriteButton targetType="SERVICE" targetId={service.id} label={service.title} />
         </div>
         <div className="absolute left-3 top-3 flex max-w-[80%] flex-wrap gap-2">
-          <span className="rounded-full border border-white/70 bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-navy shadow-sm">
+          <span className="rounded-full border border-white/70 bg-card/95 px-2.5 py-1 text-[11px] font-semibold text-navy shadow-sm">
             {typeLabel(service.type)}
           </span>
           <span className="rounded-full border border-white/70 bg-card/95 px-2.5 py-1 text-[11px] font-medium text-muted-foreground shadow-sm">
@@ -47,9 +47,9 @@ export function ServiceCard({ service }: { service: Service }): React.JSX.Elemen
         </div>
       </div>
       <CardHeader className="space-y-2 p-5 pb-2">
-        <p className="text-xs font-semibold text-electric-blue">{service.category.name}</p>
+        <p className="text-xs font-semibold text-primary">{service.category.name}</p>
         <CardTitle className="text-lg leading-snug">
-          <Link href={`/services/${service.slug}`} className="transition-colors hover:text-electric-blue">
+          <Link href={`/services/${service.slug}`} className="transition-colors hover:text-primary">
             {service.title}
           </Link>
         </CardTitle>

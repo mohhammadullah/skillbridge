@@ -182,7 +182,7 @@ export default function ProviderAvailability() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Weekly rules</CardTitle>
+          <CardTitle as="h2" className="text-lg">Weekly rules</CardTitle>
           <CardDescription>Add or adjust the recurring time windows when you accept appointments.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -195,8 +195,8 @@ export default function ProviderAvailability() {
                   {DAY_NAMES.map((name, day) => <option key={day} value={day}>{name} ({day})</option>)}
                 </Select>
               </div>
-              <div className="space-y-1"><Label>Start (HH:MM)</Label><Input value={r.startTime} onChange={(e) => { const n = [...rules]; n[i] = { ...n[i], startTime: e.target.value }; setRules(n); }} /></div>
-              <div className="space-y-1"><Label>End (HH:MM)</Label><Input value={r.endTime} onChange={(e) => { const n = [...rules]; n[i] = { ...n[i], endTime: e.target.value }; setRules(n); }} /></div>
+              <div className="space-y-1"><Label htmlFor={`rule-start-${i}`}>Start (HH:MM)</Label><Input id={`rule-start-${i}`} value={r.startTime} onChange={(e) => { const n = [...rules]; n[i] = { ...n[i], startTime: e.target.value }; setRules(n); }} /></div>
+              <div className="space-y-1"><Label htmlFor={`rule-end-${i}`}>End (HH:MM)</Label><Input id={`rule-end-${i}`} value={r.endTime} onChange={(e) => { const n = [...rules]; n[i] = { ...n[i], endTime: e.target.value }; setRules(n); }} /></div>
               <Button variant="outline" onClick={() => setRules(rules.filter((_, idx) => idx !== i))}>Remove</Button>
             </div>
           ))}
@@ -210,7 +210,7 @@ export default function ProviderAvailability() {
       <div className="grid gap-6 xl:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">Date overrides</CardTitle>
+            <CardTitle as="h2" className="text-lg">Date overrides</CardTitle>
             <CardDescription>One-off exceptions that replace your weekly rules for a single date. Adding a date again replaces its previous override.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -225,7 +225,7 @@ export default function ProviderAvailability() {
               </div>
             ))}
             <div className="grid gap-3 border-t border-border pt-4 sm:grid-cols-2">
-              <div className="space-y-1"><Label>Date</Label><Input type="date" value={overrideForm.date} onChange={(e) => setOverrideForm({ ...overrideForm, date: e.target.value })} /></div>
+              <div className="space-y-1"><Label htmlFor="override-date">Date</Label><Input id="override-date" type="date" value={overrideForm.date} onChange={(e) => setOverrideForm({ ...overrideForm, date: e.target.value })} /></div>
               <div className="space-y-1">
                 <Label htmlFor="override-availability">Availability</Label>
                 <Select id="override-availability" value={overrideForm.isAvailable} onChange={(e) => setOverrideForm({ ...overrideForm, isAvailable: e.target.value })}>
@@ -235,11 +235,11 @@ export default function ProviderAvailability() {
               </div>
               {overrideForm.isAvailable === "true" ? (
                 <>
-                  <div className="space-y-1"><Label>Start (HH:MM)</Label><Input value={overrideForm.startTime} onChange={(e) => setOverrideForm({ ...overrideForm, startTime: e.target.value })} /></div>
-                  <div className="space-y-1"><Label>End (HH:MM)</Label><Input value={overrideForm.endTime} onChange={(e) => setOverrideForm({ ...overrideForm, endTime: e.target.value })} /></div>
+                  <div className="space-y-1"><Label htmlFor="override-start">Start (HH:MM)</Label><Input id="override-start" value={overrideForm.startTime} onChange={(e) => setOverrideForm({ ...overrideForm, startTime: e.target.value })} /></div>
+                  <div className="space-y-1"><Label htmlFor="override-end">End (HH:MM)</Label><Input id="override-end" value={overrideForm.endTime} onChange={(e) => setOverrideForm({ ...overrideForm, endTime: e.target.value })} /></div>
                 </>
               ) : null}
-              <div className="space-y-1 sm:col-span-2"><Label>Reason (optional)</Label><Input value={overrideForm.reason} onChange={(e) => setOverrideForm({ ...overrideForm, reason: e.target.value })} placeholder="Holiday, training…" /></div>
+              <div className="space-y-1 sm:col-span-2"><Label htmlFor="override-reason">Reason (optional)</Label><Input id="override-reason" value={overrideForm.reason} onChange={(e) => setOverrideForm({ ...overrideForm, reason: e.target.value })} placeholder="Holiday, training…" /></div>
             </div>
             <Button onClick={() => void addOverride()} disabled={!overrideForm.date}>Add override</Button>
           </CardContent>
@@ -247,7 +247,7 @@ export default function ProviderAvailability() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">Blocked periods</CardTitle>
+            <CardTitle as="h2" className="text-lg">Blocked periods</CardTitle>
             <CardDescription>Vacations or busy windows. Slots overlapping a blocked period cannot be booked. Times are in {timezone}.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -262,9 +262,9 @@ export default function ProviderAvailability() {
               </div>
             ))}
             <div className="grid gap-3 border-t border-border pt-4 sm:grid-cols-2">
-              <div className="space-y-1"><Label>Starts ({timezone})</Label><Input type="datetime-local" value={blockedForm.startAt} onChange={(e) => setBlockedForm({ ...blockedForm, startAt: e.target.value })} /></div>
-              <div className="space-y-1"><Label>Ends ({timezone})</Label><Input type="datetime-local" value={blockedForm.endAt} onChange={(e) => setBlockedForm({ ...blockedForm, endAt: e.target.value })} /></div>
-              <div className="space-y-1 sm:col-span-2"><Label>Reason (optional)</Label><Input value={blockedForm.reason} onChange={(e) => setBlockedForm({ ...blockedForm, reason: e.target.value })} placeholder="Vacation…" /></div>
+              <div className="space-y-1"><Label htmlFor="blocked-start">Starts ({timezone})</Label><Input id="blocked-start" type="datetime-local" value={blockedForm.startAt} onChange={(e) => setBlockedForm({ ...blockedForm, startAt: e.target.value })} /></div>
+              <div className="space-y-1"><Label htmlFor="blocked-end">Ends ({timezone})</Label><Input id="blocked-end" type="datetime-local" value={blockedForm.endAt} onChange={(e) => setBlockedForm({ ...blockedForm, endAt: e.target.value })} /></div>
+              <div className="space-y-1 sm:col-span-2"><Label htmlFor="blocked-reason">Reason (optional)</Label><Input id="blocked-reason" value={blockedForm.reason} onChange={(e) => setBlockedForm({ ...blockedForm, reason: e.target.value })} placeholder="Vacation…" /></div>
             </div>
             <Button onClick={() => void addBlocked()} disabled={!blockedForm.startAt || !blockedForm.endAt}>Add blocked period</Button>
           </CardContent>

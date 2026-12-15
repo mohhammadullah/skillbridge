@@ -208,7 +208,7 @@ export function ServiceForm({ initial, submitLabel, onSubmit }: Props): React.JS
             <p className="text-muted-foreground mt-1 text-xs">Structured areas used for location search and on-site booking checks. Add a city/district, or coordinates with an optional radius (km). Leave empty to rely on the city above.</p>
           </div>
           {areaFields.map((field, index) => (
-            <div key={field.id} className="space-y-3 rounded-xl border border-border bg-slate-50 p-4">
+            <div key={field.id} className="space-y-3 rounded-xl border border-border bg-muted/60 p-4">
               <div className="flex items-center justify-between">
                 <p className="text-sm font-medium text-navy">Area {index + 1}</p>
                 <Button type="button" variant="outline" size="sm" onClick={() => removeArea(index)}>Remove area</Button>
@@ -237,7 +237,7 @@ export function ServiceForm({ initial, submitLabel, onSubmit }: Props): React.JS
         </div>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" disabled={imageBusy} onClick={() => imageInputRef.current?.click()}>{imageBusy ? "Uploading…" : "Upload image"}</Button>
-          <input ref={imageInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => void uploadServiceImage(e.target.files?.[0])} />
+          <input ref={imageInputRef} type="file" aria-label="Upload service image" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => void uploadServiceImage(e.target.files?.[0])} />
         </div>
         {imageError ? <Alert variant="destructive">{imageError}</Alert> : null}
         <textarea id="imageUrls" rows={4} className="border-input bg-card focus-visible:ring-ring w-full rounded-md border px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2" placeholder={"https://example.com/image-1.jpg\nhttps://example.com/image-2.jpg"} {...register("imageUrls")} />
