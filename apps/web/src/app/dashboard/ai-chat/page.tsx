@@ -7,6 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ChatStreamParser, type ChatStreamEvent } from "@/components/ai/chat-stream";
+import { Dialog } from "@/components/ui/dialog";
 
 type Conversation = {
   id: string;
@@ -90,8 +91,9 @@ export default function AiChatPage() {
     await loadConversations();
   }
 
+  const [confirmDelete, setConfirmDelete] = useState<{ kind: "one"; id: string } | { kind: "all" } | null>(null);
+
   async function deleteConversation(id: string) {
-    if (!window.confirm("Delete this AI conversation? This cannot be undone.")) return;
     const res = await fetch(`/api/ai/chat/conversations/${id}`, { method: "DELETE" });
     if (!res.ok) {
       setError("Could not delete the conversation.");
@@ -105,7 +107,6 @@ export default function AiChatPage() {
   }
 
   async function deleteAllMine() {
-    if (!window.confirm("Delete ALL your AI conversations? This cannot be undone.")) return;
     const res = await fetch("/api/ai/chat/conversations", { method: "DELETE" });
     if (!res.ok) {
       setError("Could not delete conversations.");
@@ -185,7 +186,7 @@ export default function AiChatPage() {
         <aside className="space-y-2" aria-label="Your AI conversations">
           <div className="flex gap-2">
             <Button type="button" className="flex-1" onClick={() => void createConversation()}>New chat</Button>
-            {conversations.length > 0 ? <Button type="button" variant="outline" onClick={() => void deleteAllMine()}>Delete all</Button> : null}
+            {conversations.length > 0 ? <Button type="button" variant="outline" onClick={() => setConfirmDelete({ kind: "all" })}>Delete all</Button> : null}
           </div>
           {conversations.length === 0 ? <p className="text-sm text-muted-foreground">No conversations yet. Start a new chat below.</p> : null}
           <div className="space-y-1">
@@ -205,7 +206,7 @@ export default function AiChatPage() {
                     <button type="button" className="block w-full text-left text-sm font-medium text-navy" onClick={() => void selectConversation(c.id)}>{c.title?.trim() || "New conversation"}</button>
                     <div className="mt-1 flex gap-2">
                       <Button type="button" size="sm" variant="ghost" onClick={() => { setSelectedId(c.id); setRenameDraft(c.title ?? ""); }}>Rename</Button>
-                      <Button type="button" size="sm" variant="ghost" onClick={() => void deleteConversation(c.id)}>Delete</Button>
+                      <Button type="button" size="sm" variant="ghost" onClick={() => setConfirmDelete({ kind: "one", id: c.id })}>Delete</Button>
                     </div>
                   </>
                 )}
@@ -243,6 +244,20 @@ export default function AiChatPage() {
           </CardContent>
         </Card>
       </div>
+      <Dialog
+        open={confirmDelete !== null}
+        onClose={() => setConfirmDelete(null)}
+        title={confirmDelete?.kind === "all" ? "Delete all AI conversations?" : "Delete this AI conversation?"}
+        description="This cannot be undone."
+        confirmLabel="Delete"
+        confirmVariant="danger"
+        onConfirm={() => {
+          const target = confirmDelete;
+          setConfirmDelete(null);
+          if (!target) return;
+          void (target.kind === "all" ? deleteAllMine() : deleteConversation(target.id));
+        }}
+      />
     </div>
   );
 }
