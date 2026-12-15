@@ -25,13 +25,13 @@ function modeLabel(mode: string): string {
 export function ServiceCard({ service }: { service: Service }): React.JSX.Element {
   const image = service.images[0];
   return (
-    <Card className="group overflow-hidden transition-[box-shadow,border-color] hover:shadow-md">
-      <div className="bg-slate-100 relative aspect-[16/10] overflow-hidden">
+    <Card className="group overflow-hidden transition-[box-shadow,border-color] hover:border-accent/40 hover:shadow-pop motion-reduce:transition-none">
+      <div className="relative aspect-[16/10] overflow-hidden bg-muted">
         {image ? (
-          <img src={image.url} alt={image.altText ?? service.title} className="h-full w-full object-cover" loading="lazy" />
+          <img src={image.url} alt={image.altText ?? service.title} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transform-none motion-reduce:transition-none" loading="lazy" />
         ) : (
-          <div className="flex h-full items-center justify-center bg-slate-100 text-sm text-muted-foreground">
-            Service preview
+          <div className="flex h-full items-center justify-center bg-gradient-to-br from-muted via-accent-soft/50 to-muted" aria-hidden="true">
+            <span className="font-display text-5xl font-extrabold text-navy/25">{service.title.trim().charAt(0).toUpperCase() || "S"}</span>
           </div>
         )}
         <div className="absolute right-3 top-3 z-10">
@@ -41,7 +41,7 @@ export function ServiceCard({ service }: { service: Service }): React.JSX.Elemen
           <span className="rounded-full border border-white/70 bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-navy shadow-sm">
             {typeLabel(service.type)}
           </span>
-          <span className="rounded-full border border-white/70 bg-white/95 px-2.5 py-1 text-[11px] font-medium text-slate-600 shadow-sm">
+          <span className="rounded-full border border-white/70 bg-card/95 px-2.5 py-1 text-[11px] font-medium text-muted-foreground shadow-sm">
             {modeLabel(service.deliveryMode)}
           </span>
         </div>

@@ -19,11 +19,11 @@ const groups = [
 
 export function SiteFooter(): React.JSX.Element {
   return (
-    <footer className="border-t border-border bg-white">
+    <footer className="border-t border-border bg-card">
       <div className="container-page grid gap-10 py-12 md:grid-cols-[1.2fr_1fr_1fr]">
         <div>
           <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-navy text-sm font-bold text-white">SB</span>
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-sm font-bold text-white">SB</span>
             <span className="text-navy text-lg font-bold tracking-tight">{APP.name}</span>
           </div>
           <p className="mt-4 max-w-sm text-sm leading-6 text-muted-foreground">

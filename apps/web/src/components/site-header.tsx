@@ -7,6 +7,7 @@ import { APP } from "@skillbridge/constants";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/components/auth/auth-provider";
 import { cn } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const nav = [
   { href: "/services", label: "Services" },
@@ -35,18 +36,18 @@ export function SiteHeader(): React.JSX.Element {
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [open]);
   return (
-    <header className="sticky top-0 z-40 border-b border-border/70 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/85">
+    <header className="sticky top-0 z-40 border-b border-border/70 bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/85">
       <div className="container-page flex h-16 items-center justify-between gap-4">
         <div className="flex items-center gap-8">
           <Link href="/" className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-navy text-sm font-bold text-white shadow-sm">SB</span>
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-sm font-bold text-white shadow-sm">SB</span>
             <span className="text-navy text-lg font-bold tracking-tight">{APP.name}</span>
           </Link>
           <nav aria-label="Main navigation" className="hidden items-center gap-1 lg:flex">
             {nav.map((item) => {
               const active = pathname === item.href || pathname.startsWith(item.href + "/");
               return (
-                <Link key={item.href} href={item.href} className={cn("rounded-lg px-3 py-2 text-sm font-medium transition-colors", active ? "bg-slate-100 text-navy" : "text-muted-foreground hover:bg-muted hover:text-navy")}>
+                <Link key={item.href} href={item.href} className={cn("rounded-lg px-3 py-2 text-sm font-medium transition-colors", active ? "bg-muted text-navy" : "text-muted-foreground hover:bg-muted hover:text-navy")}>
                   {item.label}
                 </Link>
               );
@@ -55,7 +56,7 @@ export function SiteHeader(): React.JSX.Element {
         </div>
         <div className="hidden items-center gap-2 md:flex">
           {isAuthLoading ? (
-            <div className="h-9 w-24 animate-pulse rounded-lg bg-slate-100" aria-hidden="true" />
+            <Skeleton className="h-9 w-24 rounded-lg" />
           ) : user ? (
             <Button size="sm" asChild><Link href="/dashboard">Dashboard</Link></Button>
           ) : (
@@ -70,19 +71,19 @@ export function SiteHeader(): React.JSX.Element {
         </button>
       </div>
       {open ? (
-        <div className="border-t border-border bg-white md:hidden">
+        <div className="border-t border-border bg-card md:hidden">
           <nav className="container-page flex flex-col py-3" aria-label="Mobile navigation">
             {nav.map((item) => {
               const active = pathname === item.href || pathname.startsWith(item.href + "/");
               return (
-                <Link key={item.href} href={item.href} className={cn("rounded-lg px-2 py-2.5 text-sm font-medium", active ? "bg-slate-100 text-navy" : "text-muted-foreground hover:bg-muted hover:text-navy")} onClick={() => setOpen(false)}>
+                <Link key={item.href} href={item.href} className={cn("rounded-lg px-2 py-2.5 text-sm font-medium", active ? "bg-muted text-navy" : "text-muted-foreground hover:bg-muted hover:text-navy")} onClick={() => setOpen(false)}>
                   {item.label}
                 </Link>
               );
             })}
             <div className="mt-3 flex gap-2 border-t border-border pt-3">
               {isAuthLoading ? (
-                <div className="h-9 w-full animate-pulse rounded-lg bg-slate-100" aria-hidden="true" />
+                <Skeleton className="h-9 w-full rounded-lg" />
               ) : user ? (
                 <Button size="sm" asChild className="w-full"><Link href="/dashboard">Dashboard</Link></Button>
               ) : (

@@ -24,10 +24,10 @@ export function statusLabel(status: string): string {
   return status.trim().replaceAll("_", " ");
 }
 
-export function StatusBadge({ status, className }: { status: string; className?: string }) {
+export function StatusBadge({ status, className, children }: { status: string; className?: string; children?: React.ReactNode }) {
   return (
     <Badge variant={statusTone(status)} className={className}>
-      {statusLabel(status)}
+      {children ?? statusLabel(status)}
     </Badge>
   );
 }
