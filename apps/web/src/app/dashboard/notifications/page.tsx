@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Alert } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
@@ -120,12 +121,12 @@ export default function NotificationsPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Updates</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Updates</p>
           <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Notifications</h1>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Booking, order, message, and account updates. Mark items read when you’re done.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <div className="rounded-xl border border-border bg-white px-4 py-2 text-sm"><span className="text-muted-foreground">Unread: </span><span className="font-semibold text-navy">{unread}</span></div>
+          <div className="rounded-xl border border-border bg-card px-4 py-2 text-sm"><span className="text-muted-foreground">Unread: </span><span className="font-semibold text-navy">{unread}</span></div>
           <Button variant="outline" onClick={() => void markAll()} disabled={unread === 0}>Mark all read</Button>
         </div>
       </div>
@@ -155,13 +156,13 @@ export default function NotificationsPage() {
           <Button size="sm" onClick={() => void savePrefs()} disabled={prefsSaving}>{prefsSaving ? "Saving..." : "Save email preferences"}</Button>
         </CardContent>
       </Card>
-      {loading ? <div className="space-y-3">{Array.from({length:4}).map((_,i)=><div key={i} className="h-24 animate-pulse rounded-2xl border bg-card" />)}</div> : null}
+      {loading ? <div className="space-y-3">{Array.from({length:4}).map((_,i)=><Skeleton key={i} className="h-24 rounded-2xl border border-border" />)}</div> : null}
       {!loading && items.length === 0 ? <Card><CardContent className="py-14 text-center"><p className="font-semibold text-navy">No notifications yet</p><p className="mt-2 text-sm text-muted-foreground">You’ll see updates here when there’s activity on your account.</p></CardContent></Card> : null}
       {!loading && items.length > 0 ? <div className="space-y-3">
         {items.map((n) => {
           const href = resourceHref(n, user?.role);
           return (
-            <Card key={n.id} className={n.readAt ? "opacity-90" : "border-electric-blue/25 bg-blue-50/10"}>
+            <Card key={n.id} className={n.readAt ? "opacity-90" : "border-primary/25 bg-accent-soft/10"}>
               <CardContent className="p-5">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0">

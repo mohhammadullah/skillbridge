@@ -61,12 +61,12 @@ export default function InvoicePage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Invoice</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Invoice</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">{invoice ? invoice.invoiceNumber : "Invoice"}</h1>
       </div>
 
       {error ? <Alert variant="destructive">{error}</Alert> : null}
-      {loading ? <div className="h-64 animate-pulse rounded-2xl border bg-card motion-reduce:animate-none" /> : null}
+      {loading ? <div className="h-64 animate-pulse motion-reduce:animate-none rounded-2xl border bg-card motion-reduce:animate-none" /> : null}
 
       {!loading && invoice ? (
         <>

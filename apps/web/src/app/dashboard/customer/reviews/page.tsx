@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Alert } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -11,7 +12,7 @@ type Review = { id: string; rating: number; comment: string | null; status: stri
 
 function statusTone(status: string) {
   if (status === "PUBLISHED") return "bg-emerald-50 text-emerald-700 border-emerald-100";
-  if (status === "HIDDEN") return "bg-slate-100 text-slate-600 border-slate-200";
+  if (status === "HIDDEN") return "bg-muted text-muted-foreground border-border";
   return "bg-amber-50 text-amber-700 border-amber-100";
 }
 
@@ -59,7 +60,7 @@ export default function CustomerReviewsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Customer</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Customer</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">My reviews</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Submit reviews for completed orders, completed service bookings, and delivered product orders. Eligibility and ownership are verified by the server.</p>
       </div>
@@ -67,7 +68,7 @@ export default function CustomerReviewsPage() {
       {success ? <Alert>{success}</Alert> : null}
 
       <Card>
-        <CardHeader><CardTitle className="text-lg">Submit a review</CardTitle><CardDescription>{productMode ? "Reviewing the delivered product order below. Only delivered product orders can be reviewed." : bookingMode ? "Reviewing the completed service booking below. Only completed bookings can be reviewed." : "Use the completed order ID from your order details, or open a completed booking or delivered product order to review it."}</CardDescription></CardHeader>
+        <CardHeader><CardTitle as="h2" className="text-lg">Submit a review</CardTitle><CardDescription>{productMode ? "Reviewing the delivered product order below. Only delivered product orders can be reviewed." : bookingMode ? "Reviewing the completed service booking below. Only completed bookings can be reviewed." : "Use the completed order ID from your order details, or open a completed booking or delivered product order to review it."}</CardDescription></CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             {productMode ? (
@@ -86,13 +87,13 @@ export default function CustomerReviewsPage() {
 
       <div className="space-y-3">
         <h2 className="text-xl font-semibold text-navy">Submitted reviews</h2>
-        {loading ? <div className="space-y-3">{Array.from({length:3}).map((_,i)=><div key={i} className="h-24 animate-pulse rounded-2xl border bg-card" />)}</div> : null}
+        {loading ? <div className="space-y-3">{Array.from({length:3}).map((_,i)=><Skeleton key={i} className="h-24 rounded-2xl border border-border" />)}</div> : null}
         {!loading && items.length === 0 ? <Card><CardContent className="py-14 text-center"><p className="font-semibold text-navy">No reviews submitted yet</p><p className="mt-2 text-sm text-muted-foreground">Your submitted reviews will appear here.</p></CardContent></Card> : null}
         {items.map((r) => (
           <Card key={r.id}><CardContent className="p-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>
-                <div className="flex flex-wrap items-center gap-2"><p className="font-semibold text-navy">{r.reviewee.name ?? "Provider"}</p><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">{r.rating}/5</span><span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${statusTone(r.status)}`}>{r.status}</span><VerifiedTransactionBadge sourceKind={r.sourceKind} verifiedTransaction={r.verifiedTransaction} /></div>
+                <div className="flex flex-wrap items-center gap-2"><p className="font-semibold text-navy">{r.reviewee.name ?? "Provider"}</p><span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-foreground">{r.rating}/5</span><span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${statusTone(r.status)}`}>{r.status}</span><VerifiedTransactionBadge sourceKind={r.sourceKind} verifiedTransaction={r.verifiedTransaction} /></div>
                 <p className="mt-1 text-xs text-muted-foreground">{reviewSourceLabel(r)} · {new Date(r.createdAt).toLocaleString()}</p>
               </div>
             </div>

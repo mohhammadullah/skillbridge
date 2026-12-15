@@ -42,7 +42,7 @@ export default function DashboardProfilePage(): React.JSX.Element {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Account</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Account</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Profile</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
           Your account details for this SkillBridge session. You can update your display name here; email and role changes require the supported account process.

@@ -48,7 +48,7 @@ export default function CustomerDisputesPage() {
 
   return (
     <div className="space-y-6">
-      <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Customer</p><h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Disputes</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Open disputes for eligible orders only. Financial decisions do not auto-refund.</p></div>
+      <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Customer</p><h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Disputes</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Open disputes for eligible orders only. Financial decisions do not auto-refund.</p></div>
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {success ? <Alert>{success}</Alert> : null}
       <Card><CardHeader><CardTitle as="h2" className="text-lg">Open a dispute</CardTitle><CardDescription>Provide the order ID and a clear description (minimum 10 characters).</CardDescription></CardHeader><CardContent className="space-y-4">

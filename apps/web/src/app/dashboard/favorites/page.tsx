@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { FavoriteButton, invalidateFavoritesCache, type FavoriteTargetType } from "@/components/favorite-button";
 
 type FavItem = {
@@ -98,12 +99,12 @@ export default function SavedItemsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Shortlist</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Shortlist</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Saved items</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Services, products, appointment services, providers, and local businesses you saved. Items the owner unpublished disappear from this list.</p>
       </div>
       {error ? <Alert variant="destructive">{error}</Alert> : null}
-      {loading ? <div className="space-y-3">{Array.from({ length: 3 }).map((_, i) => <div key={i} className="h-20 animate-pulse rounded-2xl border bg-card motion-reduce:animate-none" />)}</div> : null}
+      {loading ? <div className="space-y-3">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-20 rounded-2xl border border-border" />)}</div> : null}
       {!loading && items.length === 0 ? (
         <Card><CardContent className="space-y-3 py-12 text-center">
           <p className="font-semibold text-navy">Nothing saved yet</p>
@@ -123,7 +124,7 @@ export default function SavedItemsPage() {
             {group.map((item) => (
               <Card key={item.id}><CardContent className="flex items-center justify-between gap-3 p-4">
                 <div className="min-w-0">
-                  <Link href={targetHref(item)} className="font-semibold text-navy hover:text-electric-blue">{targetTitle(item)}</Link>
+                  <Link href={targetHref(item)} className="font-semibold text-navy hover:text-primary">{targetTitle(item)}</Link>
                   <p className="mt-0.5 text-sm text-muted-foreground">{targetMeta(item)}</p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">

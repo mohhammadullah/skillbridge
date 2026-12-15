@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { RequireAuth } from "@/components/auth/require-auth";
 import { Alert } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -144,14 +145,14 @@ export default function CustomerAppointmentDetailPage() {
     <RequireAuth roles={["CUSTOMER", "ADMIN"]}>
       <div className="space-y-6">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Customer</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Customer</p>
           <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Appointment detail</h1>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">View appointment status, payment state, and scheduling actions.</p>
         </div>
         {testMode ? <Alert><span className="font-bold">STRIPE TEST MODE — NO REAL MONEY.</span> Payments on this website currently run in Stripe test mode with test cards only.</Alert> : null}
         {error ? <Alert variant="destructive">{error}</Alert> : null}
         {notice ? <Alert>{notice}</Alert> : null}
-        {loading ? <div className="h-40 animate-pulse rounded-2xl border bg-card" /> : null}
+        {loading ? <Skeleton className="h-40 rounded-2xl border border-border" /> : null}
         {appt ? (
           <Card>
             <CardHeader>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Alert } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -23,7 +24,7 @@ function statusTone(status: string) {
   if (status.includes("SUCCEEDED") || status === "COMPLETED") return "bg-emerald-50 text-emerald-700 border-emerald-100";
   if (status.includes("FAILED") || status === "REJECTED") return "bg-red-50 text-red-700 border-red-100";
   if (status.includes("REFUND") || status === "PROCESSING" || status === "REQUESTED") return "bg-amber-50 text-amber-700 border-amber-100";
-  return "bg-slate-100 text-slate-600 border-slate-200";
+  return "bg-muted text-muted-foreground border-border";
 }
 
 export default function CustomerPaymentsPage() {
@@ -65,7 +66,7 @@ export default function CustomerPaymentsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Customer finance</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Customer finance</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Payments</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Your payment history across orders, product orders, and appointments. Refund requests are subject to backend eligibility and admin review.</p>
       </div>
@@ -79,7 +80,7 @@ export default function CustomerPaymentsPage() {
 
       <div className="space-y-3">
         <div className="flex items-end justify-between gap-4"><div><h2 className="text-xl font-semibold text-navy">Payment history</h2><p className="mt-1 text-sm text-muted-foreground">Backend records only.</p></div></div>
-        {loading ? <div className="space-y-3">{Array.from({length:3}).map((_,i)=><div key={i} className="h-32 animate-pulse rounded-2xl border bg-card" />)}</div> : null}
+        {loading ? <div className="space-y-3">{Array.from({length:3}).map((_,i)=><Skeleton key={i} className="h-32 rounded-2xl border border-border" />)}</div> : null}
         {!loading && items.length === 0 ? <Card><CardContent className="py-14 text-center"><p className="font-semibold text-navy">No payments yet</p><p className="mt-2 text-sm text-muted-foreground">Payments you make will appear here.</p></CardContent></Card> : null}
         {items.map((p) => {
           const refunded = p.refunds.filter(r => ["SUCCEEDED","REQUESTED","PROCESSING"].includes(r.status)).reduce((s,r)=>s+r.amountCents,0);
@@ -111,7 +112,7 @@ export default function CustomerPaymentsPage() {
       <Card>
         <CardHeader><CardTitle className="text-lg">My refund requests</CardTitle><CardDescription>Track refund request status.</CardDescription></CardHeader>
         <CardContent className="space-y-3">
-          {!loading && refunds.length === 0 ? <div className="rounded-xl border border-dashed border-border bg-slate-50 p-8 text-center text-sm text-muted-foreground">No refund requests.</div> : null}
+          {!loading && refunds.length === 0 ? <div className="rounded-xl border border-dashed border-border bg-muted/60 p-8 text-center text-sm text-muted-foreground">No refund requests.</div> : null}
           {refunds.map((r) => (
             <div key={r.id} className="flex flex-col gap-2 rounded-xl border border-border p-4 sm:flex-row sm:items-center sm:justify-between">
               <div>

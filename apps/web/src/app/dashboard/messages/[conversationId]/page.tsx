@@ -229,10 +229,10 @@ export default function ConversationPage() {
     <div className="space-y-4">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Conversation</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Conversation</p>
           <h1 className="mt-2 text-2xl font-bold tracking-tight text-navy sm:text-3xl">{title}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-medium ${connected ? "border-emerald-100 bg-emerald-50 text-emerald-700" : "border-slate-200 bg-slate-50 text-slate-600"}`}>
+            <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-medium ${connected ? "border-emerald-100 bg-emerald-50 text-emerald-700" : "border-border bg-muted/60 text-muted-foreground"}`}>
               <span className={`h-1.5 w-1.5 rounded-full ${connected ? "bg-emerald-500" : "bg-slate-400"}`} />
               {connected ? "Connected" : "Connecting / offline"}
             </span>
@@ -246,15 +246,15 @@ export default function ConversationPage() {
 
       <Card className="overflow-hidden">
         <CardContent className="p-0">
-          <div className="h-[58vh] overflow-y-auto bg-slate-50/70 p-4 sm:p-5 space-y-3">
+          <div className="h-[58vh] overflow-y-auto bg-muted/50 p-4 sm:p-5 space-y-3">
             {nextCursor ? <div className="flex justify-center pb-1"><Button variant="outline" size="sm" onClick={() => void loadOlder()} disabled={loadingOlder}>{loadingOlder ? "Loading..." : "Load older messages"}</Button></div> : null}
-            {loading ? <div className="space-y-3">{Array.from({length:4}).map((_,i)=><div key={i} className={`h-14 w-2/3 animate-pulse rounded-2xl bg-white border ${i%2===0?"":"ml-auto"}`} />)}</div> : null}
+            {loading ? <div className="space-y-3">{Array.from({length:4}).map((_,i)=><div key={i} className={`h-14 w-2/3 animate-pulse motion-reduce:animate-none rounded-2xl bg-card border ${i%2===0?"":"ml-auto"}`} />)}</div> : null}
             {!loading && messages.length === 0 ? <div className="flex h-full min-h-[180px] items-center justify-center"><div className="text-center"><p className="font-medium text-navy">No messages yet</p><p className="mt-1 text-sm text-muted-foreground">Start the conversation with a clear, respectful message.</p></div></div> : null}
             {messages.map((m) => {
               const mine = m.senderId === user?.id;
               return (
                 <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-                  <div className={`max-w-[88%] sm:max-w-[75%] rounded-2xl px-4 py-3 text-sm shadow-sm ${mine ? "bg-navy text-white" : "bg-white border border-border text-foreground"}`}>
+                  <div className={`max-w-[88%] sm:max-w-[75%] rounded-2xl px-4 py-3 text-sm shadow-sm ${mine ? "bg-navy text-white" : "bg-card border border-border text-foreground"}`}>
                     {!mine ? <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.08em] opacity-70">{m.sender.name ?? m.sender.role}</p> : null}
                     {m.content ? <p className="whitespace-pre-wrap break-words leading-6">{m.content}</p> : null}
                     {m.attachments && m.attachments.length > 0 ? (
@@ -271,7 +271,7 @@ export default function ConversationPage() {
                             );
                           }
                           return (
-                            <a key={a.id} href={downloadUrl} target="_blank" rel="noreferrer" className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium ${mine ? "border-white/30 bg-white/10 hover:bg-white/20" : "border-border bg-slate-50 hover:bg-muted"}`}>
+                            <a key={a.id} href={downloadUrl} target="_blank" rel="noreferrer" className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium ${mine ? "border-white/30 bg-card/10 hover:bg-card/20" : "border-border bg-muted/60 hover:bg-muted"}`}>
                               <span>{a.fileName}</span>
                               <span className="opacity-70">{formatBytes(a.sizeBytes)} · PDF</span>
                             </a>
@@ -287,12 +287,12 @@ export default function ConversationPage() {
             {typingUser ? <p className="text-xs text-muted-foreground">Someone is typing...</p> : null}
             <div ref={bottomRef} />
           </div>
-          <div className="border-t border-border bg-white p-3 sm:p-4">
+          <div className="border-t border-border bg-card p-3 sm:p-4">
             {pendingFile ? (
-              <div className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-slate-50 px-3 py-2 text-sm">
+              <div className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/60 px-3 py-2 text-sm">
                 <span className="font-medium text-navy">{pendingFile.name}</span>
                 <span className="text-xs text-muted-foreground">{formatBytes(pendingFile.size)}</span>
-                <button type="button" className="ml-auto text-xs font-medium text-red-600 underline" disabled={sending} onClick={() => { setPendingFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }}>Remove</button>
+                <button type="button" className="ml-auto text-xs font-medium text-red-700 underline" disabled={sending} onClick={() => { setPendingFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }}>Remove</button>
               </div>
             ) : null}
             <div className="flex gap-2">

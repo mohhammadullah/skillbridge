@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { RequireAuth } from "@/components/auth/require-auth";
 import { Alert } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -99,13 +100,13 @@ export default function CustomerBookingDetailPage() {
     <RequireAuth roles={["CUSTOMER", "ADMIN"]}>
       <div className="space-y-6">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Customer</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Customer</p>
           <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Booking detail</h1>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">View booking status, payment state, and available actions.</p>
         </div>
         {testMode ? <Alert><span className="font-bold">STRIPE TEST MODE — NO REAL MONEY.</span> Payments on this website currently run in Stripe test mode with test cards only.</Alert> : null}
         {error ? <Alert variant="destructive">{error}</Alert> : null}
-        {loading ? <div className="h-40 animate-pulse rounded-2xl border bg-card" /> : null}
+        {loading ? <Skeleton className="h-40 rounded-2xl border border-border" /> : null}
         {booking ? (
           <Card>
             <CardHeader>
@@ -125,7 +126,7 @@ export default function CustomerBookingDetailPage() {
               <div className="grid gap-3 text-sm text-muted-foreground sm:grid-cols-2">
                 <p><span className="font-medium text-foreground">Start:</span> {new Date(booking.startAt).toLocaleString()}</p>
                 <p><span className="font-medium text-foreground">End:</span> {new Date(booking.endAt).toLocaleString()}</p>
-                <p><span className="font-medium text-foreground">Service:</span> <Link className="text-electric-blue hover:underline" href={`/services/${booking.service.slug}`}>{booking.service.title}</Link></p>
+                <p><span className="font-medium text-foreground">Service:</span> <Link className="text-primary hover:underline" href={`/services/${booking.service.slug}`}>{booking.service.title}</Link></p>
               </div>
               {booking.customerNotes ? <p className="text-sm leading-6 text-muted-foreground">{booking.customerNotes}</p> : null}
               <div className="flex flex-wrap gap-2 border-t border-border pt-4">

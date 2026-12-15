@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { RequireAuth } from "@/components/auth/require-auth";
 import { Alert } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -50,23 +51,23 @@ export default function CustomerBookingsPage() {
       <div className="space-y-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Customer</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Customer</p>
             <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">My bookings</h1>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">Track requests, upcoming sessions, and booking history.</p>
           </div>
-          <div className="rounded-xl border border-border bg-white px-4 py-3 text-sm"><span className="text-muted-foreground">Total: </span><span className="font-semibold text-navy">{items.length}</span></div>
+          <div className="rounded-xl border border-border bg-card px-4 py-3 text-sm"><span className="text-muted-foreground">Total: </span><span className="font-semibold text-navy">{items.length}</span></div>
         </div>
         {testMode ? <Alert><span className="font-bold">STRIPE TEST MODE — NO REAL MONEY.</span> Payments on this website currently run in Stripe test mode with test cards only. No real card is charged and test settlements never enter real balances.</Alert> : null}
         {notice ? <Alert>{notice}</Alert> : null}
         {paymentParam === "cancelled" ? <Alert variant="destructive">Checkout was cancelled — no payment was taken and the booking is not PAID.</Alert> : null}
         {error ? <Alert variant="destructive">{error}</Alert> : null}
-        {loading ? <div className="space-y-3">{Array.from({length:3}).map((_,i)=><div key={i} className="h-28 animate-pulse rounded-2xl border bg-card" />)}</div> : null}
+        {loading ? <div className="space-y-3">{Array.from({length:3}).map((_,i)=><Skeleton key={i} className="h-28 rounded-2xl border border-border" />)}</div> : null}
         {!loading && items.length === 0 ? <Card><CardContent className="py-14 text-center"><p className="font-semibold text-navy">No bookings yet</p><p className="mt-2 text-sm text-muted-foreground">When you book a service, it will appear here.</p></CardContent></Card> : null}
         {!loading ? <div className="space-y-3">{items.map((b) => (
           <Card key={b.id}><CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <Link href={`/dashboard/customer/bookings/${b.id}`} className="font-semibold text-navy hover:text-electric-blue hover:underline">{b.service.title}</Link>
+                <Link href={`/dashboard/customer/bookings/${b.id}`} className="font-semibold text-navy hover:text-primary hover:underline">{b.service.title}</Link>
                 <StatusBadge status={b.status} />
               </div>
               <p className="mt-1 text-sm text-muted-foreground">{b.freelancer.name ?? "Freelancer"}</p>
