@@ -175,7 +175,7 @@ export default function AiChatPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">AI Assistant</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">AI Assistant</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">AI Chat</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Ask anything in English or Bengali, or get help with SkillBridge services, bookings, and your account activity. Chats are private to your account.</p>
       </div>
@@ -191,7 +191,7 @@ export default function AiChatPage() {
           {conversations.length === 0 ? <p className="text-sm text-muted-foreground">No conversations yet. Start a new chat below.</p> : null}
           <div className="space-y-1">
             {conversations.map((c) => (
-              <div key={c.id} className={selectedId === c.id ? "rounded-lg border border-electric-blue bg-blue-50 p-2" : "rounded-lg border border-border p-2"}>
+              <div key={c.id} className={selectedId === c.id ? "rounded-lg border border-primary bg-accent-soft p-2" : "rounded-lg border border-border p-2"}>
                 {renameDraft !== null && selectedId === c.id ? (
                   <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); void renameConversation(c.id); }}>
                     <Label htmlFor={`rename-${c.id}`}>Chat title</Label>
@@ -221,14 +221,14 @@ export default function AiChatPage() {
               {messages.length === 0 && !streamingText ? <p className="text-sm text-muted-foreground">Send a message to start. You can ask in English or Bengali — for example, “Find a logo designer in Dhaka” or “আমার বুকিংগুলো দেখাও”.</p> : null}
               {messages.map((m) => (
                 <div key={m.id} className={m.role === "USER" ? "flex justify-end" : "flex justify-start"}>
-                  <p className={m.role === "USER" ? "max-w-[85%] whitespace-pre-wrap rounded-2xl bg-navy px-4 py-2.5 text-sm leading-6 text-white" : "max-w-[85%] whitespace-pre-wrap rounded-2xl bg-slate-100 px-4 py-2.5 text-sm leading-6 text-navy"}>
+                  <p className={m.role === "USER" ? "max-w-[85%] whitespace-pre-wrap rounded-2xl bg-navy px-4 py-2.5 text-sm leading-6 text-white" : "max-w-[85%] whitespace-pre-wrap rounded-2xl bg-muted px-4 py-2.5 text-sm leading-6 text-navy"}>
                     {m.content}
                   </p>
                 </div>
               ))}
               {streamingText ? (
                 <div className="flex justify-start">
-                  <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-slate-100 px-4 py-2.5 text-sm leading-6 text-navy">{streamingText}</p>
+                  <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-muted px-4 py-2.5 text-sm leading-6 text-navy">{streamingText}</p>
                 </div>
               ) : null}
               {busy && !streamingText ? <p className="text-sm text-muted-foreground">Thinking…</p> : null}
