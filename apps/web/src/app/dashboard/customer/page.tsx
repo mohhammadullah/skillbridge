@@ -4,18 +4,20 @@ import { RequireAuth } from "@/components/auth/require-auth";
 import { Button } from "@/components/ui/button";
 import { DashboardPageHeader } from "@/components/ui/dashboard-page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Icon, type IconName } from "@/components/ui/icon";
 
-const links = [
-  { href: "/dashboard/customer/bookings", label: "Bookings", desc: "Service bookings and status" },
-  { href: "/dashboard/customer/orders", label: "Orders", desc: "Service orders and delivery" },
-  { href: "/dashboard/customer/contracts", label: "Contracts", desc: "Contract terms and actions" },
-  { href: "/dashboard/customer/appointments", label: "Appointments", desc: "Scheduled sessions" },
-  { href: "/dashboard/customer/product-orders", label: "Product orders", desc: "Marketplace purchases" },
-  { href: "/dashboard/customer/cart", label: "Cart", desc: "Items ready for checkout" },
-  { href: "/dashboard/customer/payments", label: "Payments & refunds", desc: "Payment history and refund requests" },
-  { href: "/dashboard/customer/disputes", label: "Disputes", desc: "Dispute cases and updates" },
-  { href: "/dashboard/customer/reviews", label: "Reviews", desc: "Your submitted reviews" },
-  { href: "/dashboard/customer/reports", label: "Reports", desc: "Reports you submitted" },
+const links: Array<{ href: string; label: string; desc: string; icon: IconName }> = [
+  { href: "/dashboard/customer/bookings", label: "Bookings", desc: "Service bookings and status", icon: "calendarCheck" },
+  { href: "/dashboard/customer/orders", label: "Orders", desc: "Service orders and delivery", icon: "file" },
+  { href: "/dashboard/customer/contracts", label: "Contracts", desc: "Contract terms and actions", icon: "fileCheck" },
+  { href: "/dashboard/customer/appointments", label: "Appointments", desc: "Scheduled sessions", icon: "calendar" },
+  { href: "/dashboard/customer/product-orders", label: "Product orders", desc: "Marketplace purchases", icon: "box" },
+  { href: "/dashboard/customer/cart", label: "Cart", desc: "Items ready for checkout", icon: "cart" },
+  { href: "/dashboard/customer/payments", label: "Payments & refunds", desc: "Payment history and refund requests", icon: "wallet" },
+  { href: "/dashboard/customer/disputes", label: "Disputes", desc: "Dispute cases and updates", icon: "shield" },
+  { href: "/dashboard/customer/reviews", label: "Reviews", desc: "Your submitted reviews", icon: "star" },
+  { href: "/dashboard/customer/reports", label: "Reports", desc: "Reports you submitted", icon: "flag" },
+  { href: "/dashboard/ai-chat", label: "AI Assistant", desc: "Ask for help navigating SkillBridge", icon: "bot" },
 ];
 
 export default function CustomerDashboardPage(): ReactNode {
@@ -26,7 +28,7 @@ export default function CustomerDashboardPage(): ReactNode {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">Quick actions</CardTitle>
+            <CardTitle as="h2" className="text-lg">Quick actions</CardTitle>
             <CardDescription>Jump to common customer tasks.</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-3">
@@ -41,9 +43,14 @@ export default function CustomerDashboardPage(): ReactNode {
           <h2 className="text-xl font-semibold text-navy">Your areas</h2>
           <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {links.map((item) => (
-              <Link key={item.href} href={item.href} className="group rounded-2xl border border-border bg-card p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
-                <p className="font-semibold text-navy group-hover:text-electric-blue">{item.label}</p>
-                <p className="mt-1.5 text-sm leading-6 text-muted-foreground">{item.desc}</p>
+              <Link key={item.href} href={item.href} className="card-lift group rounded-2xl border border-border bg-card p-5 shadow-sm">
+                <p className="flex items-center gap-2.5 font-semibold text-navy">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-primary">
+                    <Icon name={item.icon} className="h-[18px] w-[18px]" />
+                  </span>
+                  <span className="group-hover:text-primary">{item.label}</span>
+                </p>
+                <p className="mt-2.5 text-sm leading-6 text-muted-foreground">{item.desc}</p>
               </Link>
             ))}
           </div>

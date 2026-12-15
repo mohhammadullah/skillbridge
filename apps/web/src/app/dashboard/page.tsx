@@ -9,6 +9,18 @@ import { DashboardPageHeader } from "@/components/ui/dashboard-page-header";
 import { DashboardStatCard } from "@/components/ui/dashboard-stat-card";
 import { useDashboardCapabilities } from "./capabilities";
 import type { UserRole } from "@/lib/auth/types";
+import { Icon, type IconName } from "@/components/ui/icon";
+
+const GROUP_ICONS: Record<string, IconName> = {
+  Communication: "message",
+  "My Activity": "clock",
+  Work: "briefcase",
+  "Projects & Contracts": "fileCheck",
+  Finance: "wallet",
+  Sell: "box",
+  Appointments: "calendar",
+  Operations: "chart",
+};
 
 type Capability = "seller" | "provider";
 type QuickLink = { href: string; label: string; desc: string; roles: readonly UserRole[]; capability?: Capability; group: string };
@@ -173,13 +185,13 @@ export default function DashboardPage(): React.JSX.Element {
             {attention.length === 0 ? (
               <p className="text-sm text-muted-foreground">You&apos;re all caught up. New bookings, orders and messages will appear here.</p>
             ) : attention.map((a) => (
-              <Link key={a.text} href={a.href} className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 transition-colors hover:bg-amber-100/70">
+              <Link key={a.text} href={a.href} className="flex items-center justify-between gap-3 rounded-xl border border-accent/40 bg-accent-soft px-4 py-3 text-sm font-medium text-foreground transition-colors hover:bg-accent-soft/70">
                 <span>{a.text}</span><span aria-hidden="true">→</span>
               </Link>
             ))}
             <div className="pt-1 text-sm text-muted-foreground">
               <p><span className="font-medium text-foreground">Account:</span> {user?.name ?? "Not set"} · {user ? roleLabel(user.role) : "-"}</p>
-              <Link href="/dashboard/profile" className="font-medium text-electric-blue hover:underline">View profile</Link>
+              <Link href="/dashboard/profile" className="font-medium text-primary hover:underline">View profile</Link>
             </div>
           </CardContent>
         </Card>
@@ -197,7 +209,7 @@ export default function DashboardPage(): React.JSX.Element {
                 {n.createdAt ? <p className="mt-0.5 text-xs text-muted-foreground">{new Date(n.createdAt).toLocaleString()}</p> : null}
               </div>
             ))}
-            <Link href="/dashboard/notifications" className="inline-flex pt-1 text-sm font-medium text-electric-blue hover:underline">View all notifications</Link>
+            <Link href="/dashboard/notifications" className="inline-flex pt-1 text-sm font-medium text-primary hover:underline">View all notifications</Link>
           </CardContent>
         </Card>
       </div>
@@ -208,8 +220,13 @@ export default function DashboardPage(): React.JSX.Element {
           <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {section.items.map((item) => (
               <Link key={`${item.href}-${item.label}`} href={item.href} className="card-lift group rounded-2xl border border-border bg-card p-4 shadow-card">
-                <p className="font-semibold text-navy group-hover:text-electric-blue">{item.label}</p>
-                <p className="mt-1 text-sm leading-6 text-muted-foreground">{item.desc}</p>
+                <p className="flex items-center gap-2.5 font-semibold text-navy">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-primary">
+                    <Icon name={GROUP_ICONS[section.group] ?? "compass"} className="h-4 w-4" />
+                  </span>
+                  <span className="group-hover:text-primary">{item.label}</span>
+                </p>
+                <p className="mt-2 text-sm leading-6 text-muted-foreground">{item.desc}</p>
               </Link>
             ))}
           </div>

@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 export type IconName =
   | "home" | "compass" | "calendar" | "calendarCheck" | "briefcase" | "box" | "cart" | "file" | "fileCheck"
   | "wallet" | "star" | "shield" | "flag" | "message" | "bell" | "user" | "layers" | "clock" | "chart" | "badge" | "sliders" | "scale" | "heart"
-  | "x" | "chevronDown" | "check" | "search" | "plus" | "trash" | "pencil" | "eye" | "eyeOff";
+  | "x" | "chevronDown" | "check" | "search" | "plus" | "trash" | "pencil" | "eye" | "eyeOff" | "menu" | "bot";
 
 const ICON_PATHS: Record<IconName, ReactNode> = {
   home: (<><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V21h14V9.5" /><path d="M9.5 21v-6h5v6" /></>),
@@ -43,6 +43,8 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
   pencil: (<><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /></>),
   eye: (<><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" /><circle cx="12" cy="12" r="3" /></>),
   eyeOff: (<><path d="M9.9 4.2A9.5 9.5 0 0 1 12 4c6.5 0 10 8 10 8a18 18 0 0 1-2.2 3.2M6.6 6.6C3.8 8.4 2 12 2 12s3.5 8 10 8a10 10 0 0 0 4-.8" /><path d="m2 2 20 20" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /></>),
+  menu: (<><path d="M4 7h16M4 12h16M4 17h16" /></>),
+  bot: (<><rect x="4" y="8" width="16" height="12" rx="2" /><path d="M12 8V4" /><circle cx="12" cy="4" r="1" fill="currentColor" stroke="none" /><path d="M9 14h.01M15 14h.01" strokeWidth="2.4" /><path d="M2 13h2M20 13h2M9.5 18h5" /></>),
 };
 
 export function Icon({ name, className = "h-[18px] w-[18px] shrink-0" }: { name: IconName; className?: string }) {

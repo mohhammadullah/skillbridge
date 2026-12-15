@@ -75,7 +75,7 @@ const NAV_ITEMS: ReadonlyArray<NavItem> = [
   { href: "/dashboard/freelancer/earnings", label: "Earnings", roles: FA, group: "finance", icon: "wallet" },
   // Communication (all)
   { href: "/dashboard/messages", label: "Messages", roles: ALL, group: "communication", icon: "message" },
-  { href: "/dashboard/ai-chat", label: "AI Chat", roles: ALL, group: "communication", icon: "message" },
+  { href: "/dashboard/ai-chat", label: "AI Chat", roles: ALL, group: "communication", icon: "bot" },
   { href: "/dashboard/notifications", label: "Notifications", roles: ALL, group: "communication", icon: "bell" },
   // Account (all)
   { href: "/dashboard/profile", label: "Profile & Settings", roles: ALL, group: "account", icon: "user" },
@@ -145,7 +145,7 @@ function NavList({ items, pathname, onNavigate }: { items: NavItem[]; pathname: 
                     aria-current={active ? "page" : undefined}
                     className={cn(
                       "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                      active ? "bg-navy text-white shadow-sm" : "text-slate-600 hover:bg-muted hover:text-navy",
+                      active ? "bg-primary text-white shadow-sm" : "text-muted-foreground hover:bg-muted hover:text-navy",
                     )}
                   >
                     <Icon name={item.icon} />
@@ -222,11 +222,11 @@ function DashboardShellInner({ children }: { children: ReactNode }): React.JSX.E
       <button
         type="button"
         onClick={() => setMenuOpen((v) => !v)}
-        className="flex items-center gap-2 rounded-xl border border-border bg-white px-2 py-1.5 text-left transition-colors hover:bg-muted/50"
+        className="flex items-center gap-2 rounded-xl border border-border bg-card px-2 py-1.5 text-left transition-colors hover:bg-muted/50"
         aria-haspopup="menu"
         aria-expanded={menuOpen}
       >
-        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-xs font-bold text-navy">
+        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-soft text-xs font-bold text-navy">
           {initials(user?.name ?? null, user?.email)}
         </span>
         <span className="hidden sm:block">
@@ -235,7 +235,7 @@ function DashboardShellInner({ children }: { children: ReactNode }): React.JSX.E
         </span>
       </button>
       {menuOpen ? (
-        <div role="menu" className="absolute right-0 z-40 mt-2 w-60 rounded-2xl border border-border bg-white p-1.5 shadow-pop">
+        <div role="menu" className="absolute right-0 z-40 mt-2 w-60 rounded-2xl border border-border bg-card p-1.5 shadow-pop">
           <div className="border-b border-border px-3 py-2.5">
             <p className="truncate text-sm font-medium text-navy">{user?.name ?? user?.email ?? "Account"}</p>
             <p className="truncate text-xs text-muted-foreground">{user?.email ?? ""}</p>
@@ -260,7 +260,7 @@ function DashboardShellInner({ children }: { children: ReactNode }): React.JSX.E
 
   const brand = (
     <Link href="/dashboard" className="flex items-center gap-2.5">
-      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-navy text-sm font-bold text-white shadow-sm">SB</span>
+      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-sm font-bold text-white shadow-sm">SB</span>
       <span className="text-navy text-lg font-bold tracking-tight">{APP.name}</span>
     </Link>
   );
@@ -268,7 +268,7 @@ function DashboardShellInner({ children }: { children: ReactNode }): React.JSX.E
   const sidebarFooter = (
     <div className="border-t border-border p-3">
       <div className="flex items-center gap-2.5 rounded-xl bg-muted/60 px-3 py-2.5">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50 text-xs font-bold text-navy">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-bold text-navy">
           {initials(user?.name ?? null, user?.email)}
         </span>
         <span className="min-w-0 flex-1">
@@ -282,7 +282,7 @@ function DashboardShellInner({ children }: { children: ReactNode }): React.JSX.E
           type="button"
           onClick={() => void handleLogout()}
           disabled={isLoggingOut}
-          className="flex-1 rounded-lg bg-navy px-3 py-2 text-sm font-medium text-white hover:bg-navy/90 disabled:opacity-60"
+          className="flex-1 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-white hover:bg-primary/90 disabled:opacity-60"
         >
           {isLoggingOut ? "Signing out..." : "Logout"}
         </button>
@@ -293,7 +293,7 @@ function DashboardShellInner({ children }: { children: ReactNode }): React.JSX.E
   return (
     <div className="min-h-screen bg-background">
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[272px] flex-col border-r border-border bg-white lg:flex" aria-label="Dashboard sidebar">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[272px] flex-col border-r border-border bg-card lg:flex" aria-label="Dashboard sidebar">
         <div className="flex h-16 items-center border-b border-border px-5">{brand}</div>
         <nav className="flex-1 overflow-y-auto px-3 py-4" aria-label="Dashboard navigation">
           <NavList items={visibleItems} pathname={pathname} />
@@ -302,7 +302,7 @@ function DashboardShellInner({ children }: { children: ReactNode }): React.JSX.E
       </aside>
 
       <div className="lg:pl-[272px]">
-        <header className="sticky top-0 z-20 border-b border-border/70 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/85">
+        <header className="sticky top-0 z-20 border-b border-border/70 bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/85">
           <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-3 px-4 sm:px-6">
             <div className="flex min-w-0 items-center gap-3">
               <button
@@ -312,7 +312,7 @@ function DashboardShellInner({ children }: { children: ReactNode }): React.JSX.E
                 aria-expanded={mobileNavOpen}
                 aria-controls="mobile-dashboard-nav"
               >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className="h-5 w-5" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+                <Icon name="menu" className="h-5 w-5" />
                 <span className="hidden sm:inline">Menu</span>
               </button>
               <div className="flex items-center gap-2 lg:hidden">{brand}</div>
@@ -350,7 +350,7 @@ function DashboardShellInner({ children }: { children: ReactNode }): React.JSX.E
       {mobileNavOpen ? (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Dashboard navigation">
           <button type="button" aria-label="Close navigation" className="absolute inset-0 bg-navy/45" onClick={() => setMobileNavOpen(false)} />
-          <div id="mobile-dashboard-nav" className="absolute inset-y-0 left-0 flex w-[290px] max-w-[85vw] flex-col bg-white shadow-pop">
+          <div id="mobile-dashboard-nav" className="absolute inset-y-0 left-0 flex w-[290px] max-w-[85vw] flex-col bg-card shadow-pop">
             <div className="flex h-16 items-center justify-between border-b border-border px-4">
               {brand}
               <button type="button" onClick={() => setMobileNavOpen(false)} aria-label="Close navigation" className="rounded-lg border border-border px-2.5 py-1.5 text-sm font-medium text-navy hover:bg-muted">Close</button>
