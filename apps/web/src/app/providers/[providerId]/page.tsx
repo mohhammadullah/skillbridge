@@ -10,6 +10,7 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { VerifiedTransactionBadge } from "@/components/reviews/verified-transaction-badge";
 import { FavoriteButton } from "@/components/favorite-button";
+import { StatusBadge } from "@/components/ui/status-badge";
 
 type Verification = {
   id: string;
@@ -121,7 +122,7 @@ export default function PublicProviderProfilePage() {
         {loading ? (
           <div className="space-y-3">
             {Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="animate-pulse rounded-2xl border bg-card p-5">
+              <div key={i} className="animate-pulse motion-reduce:animate-none rounded-2xl border bg-card p-5">
                 <div className="h-4 w-1/3 rounded bg-muted" />
                 <div className="mt-3 h-4 w-full rounded bg-muted" />
                 <div className="mt-2 h-4 w-5/6 rounded bg-muted" />
@@ -136,7 +137,7 @@ export default function PublicProviderProfilePage() {
               <CardContent className="space-y-4 p-6">
                 <div className="flex flex-wrap items-center gap-3">
                   <h1 className="text-3xl font-bold tracking-tight text-navy sm:text-4xl">{data.user.name ?? data.sellerProfile?.displayName ?? "Provider"}</h1>
-                  {data.verified ? <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">Verified provider</span> : null}
+                  {data.verified ? <StatusBadge status="VERIFIED">Verified provider</StatusBadge> : null}
                 </div>
                 {primary?.professionalTitle ? <p className="text-base font-medium text-navy">{primary.professionalTitle}</p> : null}
                 <p className="text-sm text-muted-foreground">
@@ -154,7 +155,7 @@ export default function PublicProviderProfilePage() {
                 {primary && primary.skills.length > 0 ? (
                   <div className="flex flex-wrap gap-1.5">
                     {primary.skills.map((skill) => (
-                      <span key={skill} className="rounded-full border border-border bg-slate-50 px-2.5 py-1 text-xs font-medium text-navy">{skill}</span>
+                      <span key={skill} className="rounded-full border border-border bg-muted/60 px-2.5 py-1 text-xs font-medium text-navy">{skill}</span>
                     ))}
                   </div>
                 ) : null}

@@ -14,16 +14,16 @@ export default function TermsPage(): React.JSX.Element {
     <main className="min-h-screen bg-background">
       <SiteHeader />
       <div className="container-page max-w-4xl py-10 sm:py-14">
-        <p className="text-electric-blue text-sm font-semibold uppercase tracking-[0.18em]">Legal</p>
+        <p className="text-primary text-sm font-semibold uppercase tracking-[0.18em]">Legal</p>
         <h1 className="text-navy mt-2 text-4xl font-bold tracking-tight">Terms of Service</h1>
         <p className="text-muted-foreground mt-3 text-sm">Last updated: {LAST_UPDATED}</p>
 
-        <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <div className="mt-6 rounded-xl border border-accent/40 bg-accent-soft px-4 py-3 text-sm text-foreground">
           <strong>Draft notice:</strong> This is a draft Terms of Service provided for product transparency and platform review.
           It has <strong>not</strong> been reviewed or approved by legal counsel and must be reviewed before being treated as final or legally relied upon.
         </div>
 
-        <div className="mt-10 space-y-8 text-sm leading-7 text-muted-foreground">
+        <div className="mt-10 space-y-8 rounded-2xl border border-border bg-card p-6 text-sm leading-7 text-muted-foreground shadow-sm sm:p-8">
           <section>
             <h2 className="text-navy text-lg font-semibold">1. About SkillBridge</h2>
             <p className="mt-2">SkillBridge is an online marketplace that helps connect customers with independent service providers, sellers, and local businesses. SkillBridge provides the platform and related features; it does not itself provide the third-party services listed by users unless explicitly stated.</p>

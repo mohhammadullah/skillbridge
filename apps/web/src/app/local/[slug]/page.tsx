@@ -30,13 +30,13 @@ export default function LocalBusinessDetail(){
     <div className="container-page py-8 space-y-6">
       <div className="flex items-center gap-2 text-sm"><Link href="/local" className="text-muted-foreground hover:text-navy">Local businesses</Link><span className="text-muted-foreground">/</span><span className="font-medium text-navy">{b?.name ?? "Details"}</span></div>
       {msg?<Alert>{msg}</Alert>:null}
-      {loading ? <div className="animate-pulse rounded-2xl border bg-card p-8"><div className="h-8 w-2/3 rounded bg-muted" /><div className="mt-4 h-4 w-full rounded bg-muted" /><div className="mt-2 h-4 w-5/6 rounded bg-muted" /></div> : null}
+      {loading ? <div className="animate-pulse motion-reduce:animate-none rounded-2xl border bg-card p-8"><div className="h-8 w-2/3 rounded bg-muted" /><div className="mt-4 h-4 w-full rounded bg-muted" /><div className="mt-2 h-4 w-5/6 rounded bg-muted" /></div> : null}
       {!loading && err && !b ? <Card><CardContent className="space-y-4 py-10 text-center"><p className="text-lg font-semibold text-navy">Business unavailable</p><p className="text-sm text-muted-foreground">{err}</p><div><Button variant="outline" asChild><Link href="/local">Back to local businesses</Link></Button></div></CardContent></Card> : null}
       {!loading && b ? <>
         {err ? <Alert variant="destructive">{err}</Alert> : null}
         {b.coverImageUrl ? <Card className="overflow-hidden"><CardContent className="p-0"><img src={b.coverImageUrl} alt="" className="max-h-64 w-full object-cover" /></CardContent></Card> : null}
         <Card><CardContent className="p-6 space-y-3">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Local Business</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Local Business</p>
           <div className="flex flex-wrap items-center gap-3">
             {b.logoUrl ? <img src={b.logoUrl} alt="" className="h-14 w-14 rounded-xl border border-border object-contain" /> : null}
             <h1 className="text-3xl font-bold tracking-tight text-navy sm:text-4xl">{b.name}</h1>
@@ -48,7 +48,7 @@ export default function LocalBusinessDetail(){
             <p><span className="text-muted-foreground">Address:</span> {b.addressLine1}</p>
             {b.phone?<p><span className="text-muted-foreground">Phone:</span> {b.phone}</p>:null}
             {b.publicEmail?<p><span className="text-muted-foreground">Email:</span> {b.publicEmail}</p>:null}
-            {b.websiteUrl?<p><span className="text-muted-foreground">Website:</span> <a className="text-electric-blue hover:underline" href={b.websiteUrl} target="_blank" rel="noreferrer">{b.websiteUrl}</a></p>:null}
+            {b.websiteUrl?<p><span className="text-muted-foreground">Website:</span> <a className="text-primary hover:underline" href={b.websiteUrl} target="_blank" rel="noreferrer">{b.websiteUrl}</a></p>:null}
           </div>
         </CardContent></Card>
 
