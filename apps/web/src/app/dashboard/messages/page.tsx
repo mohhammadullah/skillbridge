@@ -6,6 +6,7 @@ import { Alert } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { StatusBadge } from "@/components/ui/status-badge";
 
 type Participant = { userId: string; user: { id: string; name: string | null; role: string } };
 type Message = { id: string; content: string | null; createdAt: string; sender: { id: string; name: string | null } };
@@ -103,15 +104,15 @@ export default function MessagesPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="font-semibold text-navy group-hover:text-primary">{title}</p>
                         <span className="rounded-full bg-accent-soft px-2.5 py-1 text-[11px] font-medium text-primary">{SOURCE_LABELS[kind]}</span>
-                        {sourceStatus ? <span className="rounded-full bg-muted px-2.5 py-1 text-[11px] font-medium text-muted-foreground">{sourceStatus}</span> : null}
-                        {c.unreadCount > 0 ? <span className="rounded-full bg-electric-blue px-2.5 py-1 text-[11px] font-semibold text-white">{c.unreadCount} new</span> : null}
+                        {sourceStatus ? <StatusBadge status={sourceStatus} /> : null}
+                        {c.unreadCount > 0 ? <span className="rounded-full bg-primary px-2.5 py-1 text-[11px] font-semibold text-white">{c.unreadCount} new</span> : null}
                       </div>
                       <p className="mt-1 text-xs text-muted-foreground">{other || "Participants unavailable"}{c.appointmentBooking?.service?.title ? ` · ${c.appointmentBooking.service.title}` : ""}</p>
                       <p className="mt-3 truncate text-sm text-muted-foreground">{lastText}</p>
                     </div>
                     <div className="shrink-0 text-right">
                       {c.lastMessageAt ? <p className="text-xs text-muted-foreground">{new Date(c.lastMessageAt).toLocaleString()}</p> : <p className="text-xs text-muted-foreground">No activity</p>}
-                      <p className="mt-3 text-xs font-medium text-primary opacity-0 transition-opacity group-hover:opacity-100">Open</p>
+                      <p className="mt-3 text-xs font-medium text-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">Open</p>
                     </div>
                   </div>
                 </CardContent>

@@ -33,6 +33,7 @@ const heroLinks = [
   { label: "Products", href: "/products" },
   { label: "Appointments", href: "/appointments" },
   { label: "Local businesses", href: "/local" },
+  { label: "AI Assistant", href: "/dashboard/ai-chat" },
   { label: "Dashboards", href: "/dashboard" },
 ];
 

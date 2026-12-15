@@ -8,6 +8,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ChatStreamParser, type ChatStreamEvent } from "@/components/ai/chat-stream";
 import { Dialog } from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
+
+const SELECTED_CHAT_KEY = "skillbridge-ai-chat-selected";
 
 type Conversation = {
   id: string;
@@ -29,14 +32,28 @@ export default function AiChatPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState<string | null>(null);
+  const [loadingConvs, setLoadingConvs] = useState(true);
   const threadRef = useRef<HTMLDivElement>(null);
+
+  const rememberSelected = useCallback((id: string | null) => {
+    try {
+      if (id) window.sessionStorage.setItem(SELECTED_CHAT_KEY, id);
+      else window.sessionStorage.removeItem(SELECTED_CHAT_KEY);
+    } catch {
+      // Session storage unavailable (private mode): selection simply won't persist.
+    }
+  }, []);
 
   const chatEnabled = Boolean(status?.chat?.enabled);
 
-  const loadConversations = useCallback(async () => {
+  const loadConversations = useCallback(async (): Promise<Conversation[]> => {
     const res = await fetch("/api/ai/chat/conversations?limit=50", { cache: "no-store" });
     const data = (await res.json().catch(() => null)) as Conversation[] | null;
-    if (res.ok && Array.isArray(data)) setConversations(data);
+    if (res.ok && Array.isArray(data)) {
+      setConversations(data);
+      return data;
+    }
+    return [];
   }, []);
 
   const loadConversation = useCallback(async (id: string) => {
@@ -47,17 +64,29 @@ export default function AiChatPage() {
 
   useEffect(() => {
     void (async () => {
-      const [statusRes] = await Promise.all([
-        fetch("/api/ai/status", { cache: "no-store" }).catch(() => null),
-        loadConversations(),
-      ]);
-      const data = (await statusRes?.json().catch(() => null)) as AiStatus | null;
-      if (data) setStatus(data);
+      try {
+        const [statusRes, list] = await Promise.all([
+          fetch("/api/ai/status", { cache: "no-store" }).catch(() => null),
+          loadConversations(),
+        ]);
+        const data = (await statusRes?.json().catch(() => null)) as AiStatus | null;
+        if (data) setStatus(data);
+        // Restore the conversation open before navigating away (same browser tab session).
+        let stored: string | null = null;
+        try { stored = window.sessionStorage.getItem(SELECTED_CHAT_KEY); } catch { stored = null; }
+        if (stored && list.some((c) => c.id === stored)) {
+          setSelectedId(stored);
+          await loadConversation(stored);
+        }
+      } finally {
+        setLoadingConvs(false);
+      }
     })();
-  }, [loadConversations]);
+  }, [loadConversations, loadConversation]);
 
   useEffect(() => {
-    threadRef.current?.scrollTo?.({ top: threadRef.current.scrollHeight, behavior: "smooth" });
+    const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    threadRef.current?.scrollTo?.({ top: threadRef.current.scrollHeight, behavior: reduce ? "auto" : "smooth" });
   }, [messages, streamingText]);
 
   async function createConversation() {
@@ -69,11 +98,13 @@ export default function AiChatPage() {
     }
     setConversations((prev) => [data, ...prev]);
     setSelectedId(data.id);
+    rememberSelected(data.id);
     setMessages([]);
   }
 
   async function selectConversation(id: string) {
     setSelectedId(id);
+    rememberSelected(id);
     setError(null);
     await loadConversation(id);
   }
@@ -102,6 +133,7 @@ export default function AiChatPage() {
     setConversations((prev) => prev.filter((c) => c.id !== id));
     if (selectedId === id) {
       setSelectedId(null);
+      rememberSelected(null);
       setMessages([]);
     }
   }
@@ -114,6 +146,7 @@ export default function AiChatPage() {
     }
     setConversations([]);
     setSelectedId(null);
+    rememberSelected(null);
     setMessages([]);
   }
 
@@ -131,6 +164,7 @@ export default function AiChatPage() {
       }
       conversationId = data.id;
       setSelectedId(data.id);
+      rememberSelected(data.id);
       setConversations((prev) => [data, ...prev]);
     }
     setBusy(true);
@@ -165,6 +199,8 @@ export default function AiChatPage() {
       await loadConversations();
     } catch (e) {
       setError(e instanceof Error ? e.message : "AI chat is unavailable right now.");
+      // Keep the failed text in the composer so the user can retry without retyping.
+      setDraft((prev) => prev || content);
       await loadConversation(conversationId);
     } finally {
       setBusy(false);
@@ -188,7 +224,8 @@ export default function AiChatPage() {
             <Button type="button" className="flex-1" onClick={() => void createConversation()}>New chat</Button>
             {conversations.length > 0 ? <Button type="button" variant="outline" onClick={() => setConfirmDelete({ kind: "all" })}>Delete all</Button> : null}
           </div>
-          {conversations.length === 0 ? <p className="text-sm text-muted-foreground">No conversations yet. Start a new chat below.</p> : null}
+          {loadingConvs ? <div className="space-y-2" aria-hidden="true">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-14 rounded-lg border border-border" />)}</div> : null}
+          {!loadingConvs && conversations.length === 0 ? <p className="text-sm text-muted-foreground">No conversations yet. Start a new chat below.</p> : null}
           <div className="space-y-1">
             {conversations.map((c) => (
               <div key={c.id} className={selectedId === c.id ? "rounded-lg border border-primary bg-accent-soft p-2" : "rounded-lg border border-border p-2"}>
@@ -203,7 +240,7 @@ export default function AiChatPage() {
                   </form>
                 ) : (
                   <>
-                    <button type="button" className="block w-full text-left text-sm font-medium text-navy" onClick={() => void selectConversation(c.id)}>{c.title?.trim() || "New conversation"}</button>
+                    <button type="button" aria-current={selectedId === c.id ? "true" : undefined} className="block w-full text-left text-sm font-medium text-navy" onClick={() => void selectConversation(c.id)}>{c.title?.trim() || "New conversation"}</button>
                     <div className="mt-1 flex gap-2">
                       <Button type="button" size="sm" variant="ghost" onClick={() => { setSelectedId(c.id); setRenameDraft(c.title ?? ""); }}>Rename</Button>
                       <Button type="button" size="sm" variant="ghost" onClick={() => setConfirmDelete({ kind: "one", id: c.id })}>Delete</Button>
@@ -221,14 +258,14 @@ export default function AiChatPage() {
               {messages.length === 0 && !streamingText ? <p className="text-sm text-muted-foreground">Send a message to start. You can ask in English or Bengali — for example, “Find a logo designer in Dhaka” or “আমার বুকিংগুলো দেখাও”.</p> : null}
               {messages.map((m) => (
                 <div key={m.id} className={m.role === "USER" ? "flex justify-end" : "flex justify-start"}>
-                  <p className={m.role === "USER" ? "max-w-[85%] whitespace-pre-wrap rounded-2xl bg-navy px-4 py-2.5 text-sm leading-6 text-white" : "max-w-[85%] whitespace-pre-wrap rounded-2xl bg-muted px-4 py-2.5 text-sm leading-6 text-navy"}>
+                  <p dir="auto" lang={/[\u0980-\u09FF]/.test(m.content) ? "bn" : undefined} className={m.role === "USER" ? "max-w-[85%] whitespace-pre-wrap rounded-2xl bg-navy px-4 py-2.5 text-sm leading-6 text-white" : "max-w-[85%] whitespace-pre-wrap rounded-2xl bg-muted px-4 py-2.5 text-sm leading-6 text-navy"}>
                     {m.content}
                   </p>
                 </div>
               ))}
               {streamingText ? (
                 <div className="flex justify-start">
-                  <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-muted px-4 py-2.5 text-sm leading-6 text-navy">{streamingText}</p>
+                  <p dir="auto" className="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-muted px-4 py-2.5 text-sm leading-6 text-navy">{streamingText}</p>
                 </div>
               ) : null}
               {busy && !streamingText ? <p className="text-sm text-muted-foreground">Thinking…</p> : null}

@@ -8,6 +8,9 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import Link from "next/link";
 
 type Participant = { userId: string; user: { id: string; name: string | null; role: string } };
 type Attachment = { id: string; fileName: string; mimeType: string; sizeBytes: number; createdAt: string };
@@ -78,7 +81,10 @@ export default function ConversationPage() {
     return `Conversation ${conversation.id.slice(0, 8)}`;
   }, [conversation]);
 
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
+  useEffect(() => {
+    const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    bottomRef.current?.scrollIntoView?.({ behavior: reduce ? "auto" : "smooth" });
+  }, [messages]);
 
   useEffect(() => {
     let mounted = true;
@@ -233,22 +239,22 @@ export default function ConversationPage() {
           <h1 className="mt-2 text-2xl font-bold tracking-tight text-navy sm:text-3xl">{title}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-medium ${connected ? "border-emerald-100 bg-emerald-50 text-emerald-700" : "border-border bg-muted/60 text-muted-foreground"}`}>
-              <span className={`h-1.5 w-1.5 rounded-full ${connected ? "bg-emerald-500" : "bg-slate-400"}`} />
+              <span className={`h-1.5 w-1.5 rounded-full ${connected ? "bg-emerald-500" : "bg-muted-foreground"}`} />
               {connected ? "Connected" : "Connecting / offline"}
             </span>
             {participantLabel ? <span>Participants: {participantLabel}</span> : null}
           </div>
         </div>
-        <Button variant="outline" asChild><a href="/dashboard/messages">Back to inbox</a></Button>
+        <Button variant="outline" asChild><Link href="/dashboard/messages">Back to inbox</Link></Button>
       </div>
 
       {error ? <Alert variant="destructive">{error}</Alert> : null}
 
       <Card className="overflow-hidden">
         <CardContent className="p-0">
-          <div className="h-[58vh] overflow-y-auto bg-muted/50 p-4 sm:p-5 space-y-3">
+          <div role="log" aria-label="Messages" className="h-[58vh] overflow-y-auto bg-muted/50 p-4 sm:p-5 space-y-3">
             {nextCursor ? <div className="flex justify-center pb-1"><Button variant="outline" size="sm" onClick={() => void loadOlder()} disabled={loadingOlder}>{loadingOlder ? "Loading..." : "Load older messages"}</Button></div> : null}
-            {loading ? <div className="space-y-3">{Array.from({length:4}).map((_,i)=><div key={i} className={`h-14 w-2/3 animate-pulse motion-reduce:animate-none rounded-2xl bg-card border ${i%2===0?"":"ml-auto"}`} />)}</div> : null}
+            {loading ? <div className="space-y-3">{Array.from({length:4}).map((_,i)=><Skeleton key={i} className={`h-14 w-2/3 rounded-2xl border border-border ${i%2===0?"":"ml-auto"}`} />)}</div> : null}
             {!loading && messages.length === 0 ? <div className="flex h-full min-h-[180px] items-center justify-center"><div className="text-center"><p className="font-medium text-navy">No messages yet</p><p className="mt-1 text-sm text-muted-foreground">Start the conversation with a clear, respectful message.</p></div></div> : null}
             {messages.map((m) => {
               const mine = m.senderId === user?.id;
@@ -256,7 +262,7 @@ export default function ConversationPage() {
                 <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
                   <div className={`max-w-[88%] sm:max-w-[75%] rounded-2xl px-4 py-3 text-sm shadow-sm ${mine ? "bg-navy text-white" : "bg-card border border-border text-foreground"}`}>
                     {!mine ? <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.08em] opacity-70">{m.sender.name ?? m.sender.role}</p> : null}
-                    {m.content ? <p className="whitespace-pre-wrap break-words leading-6">{m.content}</p> : null}
+                    {m.content ? <p dir="auto" className="whitespace-pre-wrap break-words leading-6">{m.content}</p> : null}
                     {m.attachments && m.attachments.length > 0 ? (
                       <div className="mt-1 space-y-2">
                         {m.attachments.map((a) => {
@@ -279,12 +285,12 @@ export default function ConversationPage() {
                         })}
                       </div>
                     ) : null}
-                    <p className={`mt-2 text-[10px] ${mine ? "text-slate-300" : "text-muted-foreground"}`}>{new Date(m.createdAt).toLocaleString()}</p>
+                    <p className={`mt-2 text-[10px] ${mine ? "text-white/70" : "text-muted-foreground"}`}>{new Date(m.createdAt).toLocaleString()}</p>
                   </div>
                 </div>
               );
             })}
-            {typingUser ? <p className="text-xs text-muted-foreground">Someone is typing...</p> : null}
+            {typingUser ? <p role="status" className="text-xs text-muted-foreground">Someone is typing...</p> : null}
             <div ref={bottomRef} />
           </div>
           <div className="border-t border-border bg-card p-3 sm:p-4">
@@ -296,9 +302,10 @@ export default function ConversationPage() {
               </div>
             ) : null}
             <div className="flex gap-2">
-              <input ref={fileInputRef} type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" className="hidden" onChange={(e) => onPickFile(e.target.files?.[0])} />
+              <input ref={fileInputRef} type="file" aria-label="Attach a file (JPEG, PNG, WebP or PDF, up to 10 MB)" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" className="hidden" onChange={(e) => onPickFile(e.target.files?.[0])} />
               <Button type="button" variant="outline" onClick={() => fileInputRef.current?.click()} disabled={sending} aria-label="Attach a file (JPEG, PNG, WebP or PDF, up to 10 MB)">Attach</Button>
-              <Input value={text} onChange={(e) => onTyping(e.target.value)} placeholder={pendingFile ? "Add a caption (optional)..." : "Write a message..."} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void onSend(); } }} />
+              <Label htmlFor="message-text" className="sr-only">Message</Label>
+              <Input id="message-text" value={text} onChange={(e) => onTyping(e.target.value)} placeholder={pendingFile ? "Add a caption (optional)..." : "Write a message..."} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void onSend(); } }} />
               <Button onClick={() => void onSend()} disabled={sending || (!text.trim() && !pendingFile)}>{sending ? (pendingFile ? "Uploading..." : "Sending...") : pendingFile ? "Send attachment" : "Send"}</Button>
             </div>
             <p className="mt-2 text-[11px] text-muted-foreground">Press Enter to send. Attachments: JPEG, PNG, WebP or PDF up to 10 MB. Messages and attachments are shared only with conversation participants.</p>
