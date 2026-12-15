@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as axe from "axe-core";
 import { describe, expect, it, vi, beforeEach } from "vitest";
@@ -133,7 +133,6 @@ describe("admin pages accessibility (axe, jsdom)", () => {
   });
 
   it("suspend/reactivate notices read 'suspended'/'reactivated' (no 'suspendd')", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     const user = userEvent.setup();
     const { container } = render(<main><AdminUsersPage /></main>);
     const email = await screen.findByText(/phase4-customer@skillbridge\.test/);
@@ -141,10 +140,15 @@ describe("admin pages accessibility (axe, jsdom)", () => {
     const suspendButton = screen.getAllByRole("button", { name: "Suspend" }).find((b) => !(b as HTMLButtonElement).disabled);
     expect(suspendButton).toBeDefined();
     await user.click(suspendButton as HTMLElement);
+    // Wave 5: confirmation happens in the accessible Dialog, not window.confirm.
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Suspend" }));
     expect(await screen.findByText("User suspended: phase4-customer@skillbridge.test")).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/\bsuspendd\b/);
     const reactivateButton = await screen.findByRole("button", { name: "Reactivate" });
     await user.click(reactivateButton);
+    const dialog2 = await screen.findByRole("dialog");
+    await user.click(within(dialog2).getByRole("button", { name: "Reactivate" }));
     expect(await screen.findByText("User reactivated: phase4-customer@skillbridge.test")).toBeInTheDocument();
   });
 });

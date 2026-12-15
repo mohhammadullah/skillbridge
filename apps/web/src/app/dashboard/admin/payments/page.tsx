@@ -2,9 +2,14 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Alert } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Dialog } from "@/components/ui/dialog";
+import { Select } from "@/components/ui/select";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { Table, THead, TBody, Tr, Th, Td } from "@/components/ui/table";
 
 type Summary = { provider: { provider: string; configured: boolean; testMode?: boolean; platformFeeBps: number }; payments: Array<{ status: string; _count: { _all: number }; _sum: { amountCents: number | null } }>; refunds: Array<{ status: string; _count: { _all: number }; _sum: { amountCents: number | null } }>; earnings: { _count: number; _sum: { grossAmountCents: number | null; platformFeeCents: number | null; netAmountCents: number | null } }; sellerEarnings?: { _sum: { netAmountCents: number | null } }; providerEarnings?: { _sum: { netAmountCents: number | null } }; testPayments?: Array<{ status: string; _count: { _all: number }; _sum: { amountCents: number | null } }>; testEarnings?: { _count: number; _sum: { grossAmountCents: number | null; platformFeeCents: number | null; netAmountCents: number | null } }; earningReversals?: { freelancerReversedCents: number; sellerReversedCents: number; appointmentProviderReversedCents: number }; payoutLiabilities?: { outstandingCents: number; requestedCents: number; approvedCents: number; processingCents: number; paidCents: number } };
 type Refund = { id: string; paymentId: string; amountCents: number; currency: string; status: string; reason: string | null; createdAt: string; requestedBy?: { name: string | null; email: string } };
@@ -16,11 +21,7 @@ type Analytics = { days:number; series: AnalyticsDay[]; totals:{ real:{count:num
 const money=(c:number|null|undefined,cur="BDT")=>`${cur} ${(((c ?? 0))/100).toFixed(2)}`;
 
 function StatusPill({status}:{status:string}) {
-  const tone = status.includes("SUCCEEDED") || status==="PAID" || status==="COMPLETED" ? "bg-emerald-50 text-emerald-700 border-emerald-100"
-    : status.includes("FAILED") || status==="REJECTED" || status==="CANCELLED" ? "bg-red-50 text-red-700 border-red-100"
-    : status.includes("REFUND") || status==="PROCESSING" || status==="REQUESTED" ? "bg-amber-50 text-amber-700 border-amber-100"
-    : "bg-slate-100 text-slate-600 border-slate-200";
-  return <span className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-semibold ${tone}`}>{status.replaceAll("_"," ")}</span>;
+  return <StatusBadge status={status} />;
 }
 
 export default function AdminPaymentsPage() {
@@ -47,22 +48,25 @@ export default function AdminPaymentsPage() {
   }catch(e){setError(e instanceof Error?e.message:"Failed to load");}}
   useEffect(()=>{void load();},[payPage]);
 
-  async function act(key:string, url:string, body:unknown, confirmMsg?:string){ if(confirmMsg && !window.confirm(confirmMsg)) return; setBusy(key); setError(null); try{ const r=await fetch(url,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}); const d=await r.json().catch(()=>null) as {message?:string}|null; if(!r.ok) throw new Error(d?.message||"Action failed"); await load(); if(refundDetail?.id) await viewRefund(refundDetail.id); }catch(e){setError(e instanceof Error?e.message:"Action failed");} finally{setBusy(null);} }
+  const [pendingConfirm,setPendingConfirm]=useState<{key:string;url:string;body:unknown;message:string}|null>(null);
+  const [confirmSweep,setConfirmSweep]=useState(false);
+  async function doAct(key:string, url:string, body:unknown){ setBusy(key); setError(null); try{ const r=await fetch(url,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}); const d=await r.json().catch(()=>null) as {message?:string}|null; if(!r.ok) throw new Error(d?.message||"Action failed"); await load(); if(refundDetail?.id) await viewRefund(refundDetail.id); }catch(e){setError(e instanceof Error?e.message:"Action failed");} finally{setBusy(null);} }
+  function act(key:string, url:string, body:unknown, confirmMsg?:string){ if(confirmMsg){ setPendingConfirm({key,url,body,message:confirmMsg}); return; } void doAct(key,url,body); }
   const [analytics,setAnalytics]=useState<Analytics|null>(null); const [analyticsDays,setAnalyticsDays]=useState(30); const [analyticsLoading,setAnalyticsLoading]=useState(false); const [sweepMsg,setSweepMsg]=useState<string|null>(null);
   async function loadAnalytics(days:number){ setAnalyticsLoading(true); try{ const r=await fetch(`/api/payments/admin/analytics?days=${days}`,{cache:"no-store"}); const d=await r.json().catch(()=>null); if(!r.ok) throw new Error((d as {message?:string}|null)?.message||"Failed to load analytics"); setAnalytics(d as Analytics); }catch(e){ setError(e instanceof Error?e.message:"Failed to load analytics"); } finally{ setAnalyticsLoading(false); } }
   useEffect(()=>{ void loadAnalytics(analyticsDays); },[analyticsDays]);
-  async function runSweep(){ if(!window.confirm("Run the expiry sweep now? Stale pending/processing checkouts older than 30 minutes will be expired (idempotent).")) return; setBusy("sweep"); setError(null); setSweepMsg(null); try{ const r=await fetch("/api/payments/admin/expire-stale",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({limit:100})}); const d=await r.json().catch(()=>null) as {expiredCount?:number;stockRestoredOrderCount?:number;scanned?:number;message?:string}|null; if(!r.ok) throw new Error(d?.message||"Expiry sweep failed"); setSweepMsg(`Sweep complete: ${d?.expiredCount ?? 0} payment(s) expired, ${d?.stockRestoredOrderCount ?? 0} order(s) cancelled with stock restored (scanned ${d?.scanned ?? 0}).`); await load(); await loadAnalytics(analyticsDays); }catch(e){ setError(e instanceof Error?e.message:"Expiry sweep failed"); } finally{ setBusy(null); } }
+  async function runSweep(){ setBusy("sweep"); setError(null); setSweepMsg(null); try{ const r=await fetch("/api/payments/admin/expire-stale",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({limit:100})}); const d=await r.json().catch(()=>null) as {expiredCount?:number;stockRestoredOrderCount?:number;scanned?:number;message?:string}|null; if(!r.ok) throw new Error(d?.message||"Expiry sweep failed"); setSweepMsg(`Sweep complete: ${d?.expiredCount ?? 0} payment(s) expired, ${d?.stockRestoredOrderCount ?? 0} order(s) cancelled with stock restored (scanned ${d?.scanned ?? 0}).`); await load(); await loadAnalytics(analyticsDays); }catch(e){ setError(e instanceof Error?e.message:"Expiry sweep failed"); } finally{ setBusy(null); } }
   async function viewRefund(id:string){ setBusy("view-"+id); setError(null); try{ const r=await fetch(`/api/payments/admin/refunds/${encodeURIComponent(id)}`,{cache:"no-store"}); const d=await r.json().catch(()=>null) as (RefundDetail & {message?:string}) | null; if(!r.ok) throw new Error(d?.message||"Failed to load refund"); setRefundDetail(d as RefundDetail); }catch(e){setError(e instanceof Error?e.message:"Failed to load refund");} finally{setBusy(null);} }
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Admin finance</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Admin finance</p>
           <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Payments & finance</h1>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Backend records only. Manual payout/refund actions require evidence/reference. No fake provider/bank success.</p>
         </div>
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 max-w-md">
+        <div className="rounded-xl border border-accent/40 bg-accent-soft px-4 py-3 text-sm text-foreground max-w-md">
           <p className="font-medium">Sensitive actions</p>
           <p className="mt-1 text-xs leading-5">Manual completions are irreversible. Confirm evidence and references before submitting.</p>
         </div>
@@ -74,27 +78,27 @@ export default function AdminPaymentsPage() {
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Card><CardContent className="p-5"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Provider</p><p className="mt-2 font-semibold text-navy">{data.provider.provider}</p><p className="mt-1 text-xs text-muted-foreground">{data.provider.configured ? "Configured" : "Not configured"} · fee {data.provider.platformFeeBps} bps{data.provider.testMode ? " · STRIPE TEST MODE" : ""}</p></CardContent></Card>
           <Card><CardContent className="p-5"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Gross captured</p><p className="mt-2 text-2xl font-bold text-navy">{money(data.earnings._sum.grossAmountCents)}</p></CardContent></Card>
-          <Card className="border-amber-300 bg-amber-50"><CardContent className="p-5"><p className="text-xs font-bold uppercase tracking-[0.14em] text-amber-800">Test-mode earnings (excluded above)</p><p className="mt-2 text-sm font-bold text-amber-900">{money(data.testEarnings?._sum.grossAmountCents)} gross · {money(data.testEarnings?._sum.platformFeeCents)} fees · {money(data.testEarnings?._sum.netAmountCents)} net</p><p className="mt-1 text-xs text-amber-800">Stripe test payments only — never in payout liabilities or real reporting totals.</p></CardContent></Card>
+          <Card className="border-accent/50 bg-accent-soft"><CardContent className="p-5"><p className="text-xs font-bold uppercase tracking-[0.14em] text-foreground">Test-mode earnings (excluded above)</p><p className="mt-2 text-sm font-bold text-foreground">{money(data.testEarnings?._sum.grossAmountCents)} gross · {money(data.testEarnings?._sum.platformFeeCents)} fees · {money(data.testEarnings?._sum.netAmountCents)} net</p><p className="mt-1 text-xs text-foreground">Stripe test payments only — never in payout liabilities or real reporting totals.</p></CardContent></Card>
           <Card><CardContent className="p-5"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Platform fees</p><p className="mt-2 text-2xl font-bold text-navy">{money(data.earnings._sum.platformFeeCents)}</p></CardContent></Card>
           <Card><CardContent className="p-5"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Net earnings (freelancer)</p><p className="mt-2 text-2xl font-bold text-navy">{money(data.earnings._sum.netAmountCents)}</p></CardContent></Card>
           <Card><CardContent className="p-5"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Seller / provider net</p><p className="mt-2 text-lg font-bold text-navy">{money(data.sellerEarnings?._sum.netAmountCents)} / {money(data.providerEarnings?._sum.netAmountCents)}</p></CardContent></Card>
           <Card><CardContent className="p-5"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Earning reversals (F/S/P)</p><p className="mt-2 text-sm font-bold text-navy">{money(data.earningReversals?.freelancerReversedCents)} / {money(data.earningReversals?.sellerReversedCents)} / {money(data.earningReversals?.appointmentProviderReversedCents)}</p></CardContent></Card>
           <Card className="sm:col-span-2"><CardContent className="p-5"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Payout liability (outstanding)</p><p className="mt-2 text-2xl font-bold text-navy">{money(data.payoutLiabilities?.outstandingCents)}</p><p className="mt-1 text-xs text-muted-foreground">Paid: {money(data.payoutLiabilities?.paidCents)} · Requested/Approved/Processing: {money(data.payoutLiabilities?.requestedCents)} / {money(data.payoutLiabilities?.approvedCents)} / {money(data.payoutLiabilities?.processingCents)}</p></CardContent></Card>
         </div>
-      ) : <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{Array.from({length:4}).map((_,i)=><div key={i} className="h-28 animate-pulse rounded-2xl border bg-card" />)}</div>}
+      ) : <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{Array.from({length:4}).map((_,i)=><Skeleton key={i} className="h-28 rounded-2xl border border-border" />)}</div>}
 
       <Card>
         <CardHeader><div className="flex flex-wrap items-start justify-between gap-3"><div><CardTitle as="h2" className="text-lg">Financial analytics</CardTitle><CardDescription>Daily real vs test-mode series, payout aging and stuck-checkout visibility. Test money is always reported separately. Rates: decline = FAILED ÷ (SUCCEEDED + FAILED); expiry = EXPIRED ÷ (SUCCEEDED + EXPIRED).</CardDescription></div>
         <div className="flex flex-wrap items-end gap-2">
-          <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground" htmlFor="analytics-days">Window</label><select id="analytics-days" className="h-10 rounded-lg border border-border bg-white px-3 text-sm" value={analyticsDays} onChange={e=>setAnalyticsDays(Number(e.target.value))}><option value={7}>7 days</option><option value={30}>30 days</option><option value={90}>90 days</option></select></div>
-          <Button size="sm" variant="outline" disabled={busy==="sweep"} onClick={()=>void runSweep()}>{busy==="sweep"?"Sweeping...":"Run expiry sweep"}</Button>
+          <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground" htmlFor="analytics-days">Window</label><Select id="analytics-days" className="sm:w-36" value={analyticsDays} onChange={e=>setAnalyticsDays(Number(e.target.value))}><option value={7}>7 days</option><option value={30}>30 days</option><option value={90}>90 days</option></Select></div>
+          <Button size="sm" variant="outline" disabled={busy==="sweep"} onClick={()=>setConfirmSweep(true)}>{busy==="sweep"?"Sweeping...":"Run expiry sweep"}</Button>
         </div></div></CardHeader>
         <CardContent className="space-y-4">
           {sweepMsg ? <Alert variant="success">{sweepMsg}</Alert> : null}
-          {analyticsLoading ? <div className="h-24 animate-pulse rounded-2xl border bg-card motion-reduce:animate-none" /> : analytics ? <>
+          {analyticsLoading ? <Skeleton className="h-24 rounded-2xl border border-border" /> : analytics ? <>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <div className="rounded-xl border border-border p-4"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Real gross ({analytics.days}d)</p><p className="mt-2 text-lg font-bold text-navy">{money(analytics.totals.real.grossCents)}</p><p className="mt-1 text-xs text-muted-foreground">{analytics.totals.real.count} payments · fees {money(analytics.totals.real.feeCents)}</p></div>
-              <div className="rounded-xl border border-amber-300 bg-amber-50 p-4"><p className="text-xs font-bold uppercase tracking-[0.14em] text-amber-800">Test gross ({analytics.days}d)</p><p className="mt-2 text-lg font-bold text-amber-900">{money(analytics.totals.test.grossCents)}</p><p className="mt-1 text-xs text-amber-800">{analytics.totals.test.count} payments · fees {money(analytics.totals.test.feeCents)} · excluded from real totals</p></div>
+              <div className="rounded-xl border border-accent/50 bg-accent-soft p-4"><p className="text-xs font-bold uppercase tracking-[0.14em] text-foreground">Test gross ({analytics.days}d)</p><p className="mt-2 text-lg font-bold text-foreground">{money(analytics.totals.test.grossCents)}</p><p className="mt-1 text-xs text-foreground">{analytics.totals.test.count} payments · fees {money(analytics.totals.test.feeCents)} · excluded from real totals</p></div>
               <div className="rounded-xl border border-border p-4"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Decline / expiry rates (real)</p><p className="mt-2 text-lg font-bold text-navy">{analytics.totals.real.declineRate===null?"—":`${(analytics.totals.real.declineRate*100).toFixed(1)}%`} / {analytics.totals.real.expiryRate===null?"—":`${(analytics.totals.real.expiryRate*100).toFixed(1)}%`}</p><p className="mt-1 text-xs text-muted-foreground">Test: {analytics.totals.test.declineRate===null?"—":`${(analytics.totals.test.declineRate*100).toFixed(1)}%`} / {analytics.totals.test.expiryRate===null?"—":`${(analytics.totals.test.expiryRate*100).toFixed(1)}%`}</p></div>
               <div className="rounded-xl border border-border p-4"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Stuck PROCESSING (&gt;30m)</p><p className="mt-2 text-lg font-bold text-navy">{analytics.stuckProcessing.real.count} real</p><p className="mt-1 text-xs text-muted-foreground">{money(analytics.stuckProcessing.real.amountCents)} real · {analytics.stuckProcessing.test.count} test — run the sweep to expire</p></div>
             </div>
@@ -102,14 +106,12 @@ export default function AdminPaymentsPage() {
               <p className="text-sm font-semibold text-navy">Outstanding payout aging</p>
               <p className="mt-1 text-xs text-muted-foreground">&lt;1d: {analytics.payoutAging.under1d.count} ({money(analytics.payoutAging.under1d.cents)}) · 1–3d: {analytics.payoutAging.d1to3.count} ({money(analytics.payoutAging.d1to3.cents)}) · 3–7d: {analytics.payoutAging.d3to7.count} ({money(analytics.payoutAging.d3to7.cents)}) · &gt;7d: {analytics.payoutAging.over7d.count} ({money(analytics.payoutAging.over7d.cents)})</p>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] text-sm">
-                <thead><tr className="border-b border-border text-left text-xs uppercase tracking-[0.12em] text-muted-foreground"><th className="py-2 pr-4 font-semibold">Day (UTC)</th><th className="py-2 pr-4 font-semibold">Real gross</th><th className="py-2 pr-4 font-semibold">Real fees</th><th className="py-2 pr-4 font-semibold">Test gross</th><th className="py-2 pr-4 font-semibold">Test fees</th><th className="py-2 font-semibold">Real payments</th></tr></thead>
-                <tbody>{[...analytics.series].reverse().map(d=>(
-                  <tr key={d.date} className="border-b border-border/70 last:border-0"><td className="py-2 pr-4 font-mono text-xs">{d.date}</td><td className="py-2 pr-4">{money(d.realGrossCents)}</td><td className="py-2 pr-4">{money(d.feeCentsReal)}</td><td className="py-2 pr-4">{money(d.testGrossCents)}</td><td className="py-2 pr-4">{money(d.feeCentsTest)}</td><td className="py-2">{d.realCount}</td></tr>
-                ))}</tbody>
-              </table>
-            </div>
+            <Table className="min-w-[640px]">
+              <THead><Tr><Th className="py-2 pr-4">Day (UTC)</Th><Th className="py-2 pr-4">Real gross</Th><Th className="py-2 pr-4">Real fees</Th><Th className="py-2 pr-4">Test gross</Th><Th className="py-2 pr-4">Test fees</Th><Th className="py-2">Real payments</Th></Tr></THead>
+              <TBody>{[...analytics.series].reverse().map(d=>(
+                <Tr key={d.date}><Td className="py-2 pr-4 font-mono text-xs">{d.date}</Td><Td className="py-2 pr-4">{money(d.realGrossCents)}</Td><Td className="py-2 pr-4">{money(d.feeCentsReal)}</Td><Td className="py-2 pr-4">{money(d.testGrossCents)}</Td><Td className="py-2 pr-4">{money(d.feeCentsTest)}</Td><Td className="py-2">{d.realCount}</Td></Tr>
+              ))}</TBody>
+            </Table>
           </> : <p className="text-sm text-muted-foreground">Analytics unavailable.</p>}
         </CardContent>
       </Card>
@@ -117,7 +119,7 @@ export default function AdminPaymentsPage() {
       <Card>
         <CardHeader><CardTitle as="h2" className="text-lg">Refund queue</CardTitle><CardDescription>Manual completion is irreversible and requires reference + evidence.</CardDescription></CardHeader>
         <CardContent className="space-y-3">
-          {refunds.length===0?<div className="rounded-xl border border-dashed border-border bg-slate-50 p-8 text-center text-sm text-muted-foreground">No refunds.</div>:refunds.map(r=>(
+          {refunds.length===0?<div className="rounded-xl border border-dashed border-border bg-muted/60 p-8 text-center text-sm text-muted-foreground">No refunds.</div>:refunds.map(r=>(
             <div key={r.id} className="rounded-xl border border-border p-4 space-y-3">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div><div className="flex flex-wrap items-center gap-2"><p className="text-sm font-semibold text-navy">{money(r.amountCents,r.currency)}</p><StatusPill status={r.status} /></div><p className="mt-1 text-xs text-muted-foreground">Refund {r.id.slice(0,8)} · Payment {r.paymentId.slice(0,8)} · {r.reason ?? "No reason"}</p></div>
@@ -133,7 +135,7 @@ export default function AdminPaymentsPage() {
               </div> : null}
             </div>
           ))}
-          {refundDetail ? <div className="rounded-xl border border-border bg-slate-50 p-4 space-y-2"><div className="flex items-center justify-between gap-3"><h3 className="font-semibold text-navy">Refund detail</h3><Button size="sm" variant="outline" onClick={()=>setRefundDetail(null)}>Close</Button></div>
+          {refundDetail ? <div className="rounded-xl border border-border bg-muted/60 p-4 space-y-2"><div className="flex items-center justify-between gap-3"><h3 className="font-semibold text-navy">Refund detail</h3><Button size="sm" variant="outline" onClick={()=>setRefundDetail(null)}>Close</Button></div>
             <p className="text-sm text-muted-foreground">ID: <span className="font-mono text-xs text-foreground">{refundDetail.id}</span> · Status: <span className="font-medium text-foreground">{refundDetail.status}</span></p>
             <p className="text-sm text-muted-foreground">Payment: <span className="font-mono text-xs text-foreground">{refundDetail.paymentId}</span> · Amount: <span className="font-medium text-foreground">{money(refundDetail.amountCents, refundDetail.currency)}</span></p>
             <p className="text-xs text-muted-foreground">Requested: {new Date(refundDetail.createdAt).toLocaleString()}{refundDetail.reviewedAt ? ` · Reviewed: ${new Date(refundDetail.reviewedAt).toLocaleString()}` : ""}{refundDetail.processedAt ? ` · Processed: ${new Date(refundDetail.processedAt).toLocaleString()}` : ""}</p>
@@ -152,7 +154,7 @@ export default function AdminPaymentsPage() {
             <div className="space-y-1"><label htmlFor="cb-evidence-note" className="text-xs font-medium text-muted-foreground">Evidence note</label><Input id="cb-evidence-note" placeholder="Evidence note" value={cbForm.evidenceNote} onChange={e=>setCbForm({...cbForm,evidenceNote:e.target.value})} /></div>
             <Button size="sm" disabled={busy==="cb-create" || !cbForm.paymentId.trim() || !cbForm.amountCents} onClick={()=>void act("cb-create","/api/payments/admin/chargebacks",{paymentId:cbForm.paymentId.trim(),amountCents:Number(cbForm.amountCents),providerEventId:cbForm.providerEventId.trim()||undefined,evidenceNote:cbForm.evidenceNote||undefined},"Record this chargeback? The affected earning will be frozen while it is unresolved.")}>Record chargeback</Button>
           </div>
-          {chargebacks.length===0?<div className="rounded-xl border border-dashed border-border bg-slate-50 p-8 text-center text-sm text-muted-foreground">No chargebacks.</div>:chargebacks.map(c=>(
+          {chargebacks.length===0?<div className="rounded-xl border border-dashed border-border bg-muted/60 p-8 text-center text-sm text-muted-foreground">No chargebacks.</div>:chargebacks.map(c=>(
             <div key={c.id} className="rounded-xl border border-border p-4 space-y-3">
               <div><div className="flex flex-wrap items-center gap-2"><p className="text-sm font-semibold text-navy">{money(c.amountCents,c.currency)}</p><StatusPill status={c.status} /></div><p className="mt-1 text-xs text-muted-foreground">Chargeback {c.id.slice(0,8)} · Payment {c.paymentId.slice(0,8)} · {c.provider}{c.providerEventId?` · Event ${c.providerEventId}`:""}{c.reason?` · ${c.reason}`:""}</p></div>
               {(c.status==="OPEN"||c.status==="UNDER_REVIEW") ? <div className="flex flex-wrap items-end gap-2 border-t border-border pt-3">
@@ -171,7 +173,7 @@ export default function AdminPaymentsPage() {
       <Card>
         <CardHeader><CardTitle as="h2" className="text-lg">Payout queue</CardTitle><CardDescription>Approve/processing/paid/failed actions are audited. Mark paid is irreversible and requires reference + evidence.</CardDescription></CardHeader>
         <CardContent className="space-y-3">
-          {payouts.length===0?<div className="rounded-xl border border-dashed border-border bg-slate-50 p-8 text-center text-sm text-muted-foreground">No payouts.</div>:payouts.map(p=>(
+          {payouts.length===0?<div className="rounded-xl border border-dashed border-border bg-muted/60 p-8 text-center text-sm text-muted-foreground">No payouts.</div>:payouts.map(p=>(
             <div key={p.id} className="rounded-xl border border-border p-4 space-y-3">
               <div><div className="flex flex-wrap items-center gap-2"><p className="text-sm font-semibold text-navy">{money(p.amountCents,p.currency)}</p><StatusPill status={p.status} /><span className="text-xs text-muted-foreground">{p.recipientType}</span></div><p className="mt-1 text-xs text-muted-foreground">Payout {p.id.slice(0,8)} · Payee {p.freelancer?.name ?? p.freelancerId.slice(0,8)}{p.failureReason?` · ${p.failureReason}`:""}</p></div>
               <div className="grid gap-3 border-t border-border pt-3 lg:grid-cols-3">
@@ -197,30 +199,28 @@ export default function AdminPaymentsPage() {
             <div className="space-y-1"><label htmlFor="payment-provider" className="text-xs font-medium text-muted-foreground">Provider</label><Input id="payment-provider" placeholder="e.g. sslcommerz" value={payProvider} onChange={e=>setPayProvider(e.target.value)} /></div>
             <div className="space-y-1"><label htmlFor="payment-from" className="text-xs font-medium text-muted-foreground">From</label><Input id="payment-from" type="date" value={payFrom} onChange={e=>setPayFrom(e.target.value)} /></div>
             <div className="space-y-1"><label htmlFor="payment-to" className="text-xs font-medium text-muted-foreground">To</label><Input id="payment-to" type="date" value={payTo} onChange={e=>setPayTo(e.target.value)} /></div>
-            <div className="space-y-1"><label htmlFor="payment-status-filter" className="text-xs font-medium text-muted-foreground">Status</label><select id="payment-status-filter" className="h-10 w-full rounded-lg border border-border bg-white px-3 text-sm" value={payStatusFilter} onChange={e=>setPayStatusFilter(e.target.value)}><option value="">All statuses</option>{["INITIATED","PROCESSING","SUCCEEDED","FAILED","CANCELLED","REFUNDED","PARTIALLY_REFUNDED"].map(v=><option key={v} value={v}>{v}</option>)}</select></div>
-            <div className="space-y-1"><label htmlFor="payment-source-filter" className="text-xs font-medium text-muted-foreground">Source</label><select id="payment-source-filter" className="h-10 w-full rounded-lg border border-border bg-white px-3 text-sm" value={paySourceFilter} onChange={e=>setPaySourceFilter(e.target.value)}><option value="">All sources</option><option value="ORDER">ORDER</option><option value="PRODUCT_ORDER">PRODUCT_ORDER</option><option value="APPOINTMENT_BOOKING">APPOINTMENT_BOOKING</option></select></div>
+            <div className="space-y-1"><label htmlFor="payment-status-filter" className="text-xs font-medium text-muted-foreground">Status</label><Select id="payment-status-filter" value={payStatusFilter} onChange={e=>setPayStatusFilter(e.target.value)}><option value="">All statuses</option>{["INITIATED","PROCESSING","SUCCEEDED","FAILED","CANCELLED","REFUNDED","PARTIALLY_REFUNDED"].map(v=><option key={v} value={v}>{v}</option>)}</Select></div>
+            <div className="space-y-1"><label htmlFor="payment-source-filter" className="text-xs font-medium text-muted-foreground">Source</label><Select id="payment-source-filter" value={paySourceFilter} onChange={e=>setPaySourceFilter(e.target.value)}><option value="">All sources</option><option value="ORDER">ORDER</option><option value="PRODUCT_ORDER">PRODUCT_ORDER</option><option value="APPOINTMENT_BOOKING">APPOINTMENT_BOOKING</option></Select></div>
             <div className="sm:col-span-2 xl:col-span-2"><Button variant="outline" onClick={()=>{setPayPage(1); void load();}}>Apply filters</Button></div>
           </div>
 
-          {paymentDetail ? <div className="rounded-xl border border-border bg-slate-50 p-4 space-y-2"><div className="flex items-center justify-between gap-3"><h3 className="font-semibold text-navy">Payment detail</h3><Button size="sm" variant="outline" onClick={()=>setPaymentDetail(null)}>Close</Button></div><div className="flex flex-wrap items-center gap-2"><p className="text-sm font-medium text-navy">{money(paymentDetail.amountCents,paymentDetail.currency)}</p><StatusPill status={paymentDetail.status} /></div><p className="text-xs text-muted-foreground">ID: <span className="font-mono text-foreground">{paymentDetail.id}</span></p><p className="text-xs text-muted-foreground">Source: {paymentDetail.order?.orderNumber ?? paymentDetail.productOrder?.orderNumber ?? paymentDetail.appointmentBooking?.bookingNumber ?? "Unknown"} · Provider: {paymentDetail.provider}</p><p className="text-xs text-muted-foreground">Created: {new Date(paymentDetail.createdAt).toLocaleString()}</p><p className="text-xs text-muted-foreground">Refunds: {paymentDetail.refunds?.length ? paymentDetail.refunds.map(r=>`${money(r.amountCents,paymentDetail.currency)} (${r.status})`).join(", ") : "None"}</p>{["SUCCEEDED","PARTIALLY_REFUNDED","REFUNDED"].includes(paymentDetail.status) ? <div><Button size="sm" variant="outline" asChild><Link href={`/dashboard/invoices/${paymentDetail.id}`}>View invoice</Link></Button></div> : null}</div> : null}
+          {paymentDetail ? <div className="rounded-xl border border-border bg-muted/60 p-4 space-y-2"><div className="flex items-center justify-between gap-3"><h3 className="font-semibold text-navy">Payment detail</h3><Button size="sm" variant="outline" onClick={()=>setPaymentDetail(null)}>Close</Button></div><div className="flex flex-wrap items-center gap-2"><p className="text-sm font-medium text-navy">{money(paymentDetail.amountCents,paymentDetail.currency)}</p><StatusPill status={paymentDetail.status} /></div><p className="text-xs text-muted-foreground">ID: <span className="font-mono text-foreground">{paymentDetail.id}</span></p><p className="text-xs text-muted-foreground">Source: {paymentDetail.order?.orderNumber ?? paymentDetail.productOrder?.orderNumber ?? paymentDetail.appointmentBooking?.bookingNumber ?? "Unknown"} · Provider: {paymentDetail.provider}</p><p className="text-xs text-muted-foreground">Created: {new Date(paymentDetail.createdAt).toLocaleString()}</p><p className="text-xs text-muted-foreground">Refunds: {paymentDetail.refunds?.length ? paymentDetail.refunds.map(r=>`${money(r.amountCents,paymentDetail.currency)} (${r.status})`).join(", ") : "None"}</p>{["SUCCEEDED","PARTIALLY_REFUNDED","REFUNDED"].includes(paymentDetail.status) ? <div><Button size="sm" variant="outline" asChild><Link href={`/dashboard/invoices/${paymentDetail.id}`}>View invoice</Link></Button></div> : null}</div> : null}
 
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-sm">
-              <thead><tr className="border-b border-border text-left text-xs uppercase tracking-[0.12em] text-muted-foreground"><th className="py-3 pr-4 font-semibold">Payment</th><th className="py-3 pr-4 font-semibold">Source</th><th className="py-3 pr-4 font-semibold">Provider</th><th className="py-3 pr-4 font-semibold">Created</th><th className="py-3 pr-4 font-semibold">Status</th><th className="py-3 text-right font-semibold">Action</th></tr></thead>
-              <tbody>
-                {payments.length===0 ? <tr><td colSpan={6} className="py-10 text-center text-sm text-muted-foreground">No payments found.</td></tr> : payments.map(p=>(
-                  <tr key={p.id} className="border-b border-border/70 align-top last:border-0">
-                    <td className="py-4 pr-4"><p className="font-medium text-navy">{money(p.amountCents,p.currency)}</p><p className="mt-1 text-xs text-muted-foreground font-mono">{p.id.slice(0,8)}</p>{p.refunds?.length ? <p className="mt-1 text-xs text-amber-700">Refunds: {p.refunds.map(r=>r.status).join(", ")}</p> : null}</td>
-                    <td className="py-4 pr-4 text-muted-foreground">{p.order?.orderNumber ?? p.productOrder?.orderNumber ?? p.appointmentBooking?.bookingNumber ?? "Unknown"}</td>
-                    <td className="py-4 pr-4 text-muted-foreground">{p.provider}</td>
-                    <td className="py-4 pr-4 text-muted-foreground">{new Date(p.createdAt).toLocaleString()}</td>
-                    <td className="py-4 pr-4"><StatusPill status={p.status} /></td>
-                    <td className="py-4 text-right"><div className="flex justify-end gap-2"><Button size="sm" variant="outline" onClick={()=>setPaymentDetail(p)}>View</Button>{["SUCCEEDED","PARTIALLY_REFUNDED","REFUNDED"].includes(p.status) ? <Button size="sm" variant="outline" asChild><Link href={`/dashboard/invoices/${p.id}`}>Invoice</Link></Button> : null}</div></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Table className="min-w-[760px]">
+            <THead><Tr><Th className="py-3 pr-4">Payment</Th><Th className="py-3 pr-4">Source</Th><Th className="py-3 pr-4">Provider</Th><Th className="py-3 pr-4">Created</Th><Th className="py-3 pr-4">Status</Th><Th className="py-3 text-right">Action</Th></Tr></THead>
+            <TBody>
+              {payments.length===0 ? <Tr><Td colSpan={6} className="py-10 text-center text-sm text-muted-foreground">No payments found.</Td></Tr> : payments.map(p=>(
+                <Tr key={p.id} className="align-top">
+                  <Td className="py-4 pr-4"><p className="font-medium text-navy">{money(p.amountCents,p.currency)}</p><p className="mt-1 text-xs text-muted-foreground font-mono">{p.id.slice(0,8)}</p>{p.refunds?.length ? <p className="mt-1 text-xs text-warning">Refunds: {p.refunds.map(r=>r.status).join(", ")}</p> : null}</Td>
+                  <Td className="py-4 pr-4 text-muted-foreground">{p.order?.orderNumber ?? p.productOrder?.orderNumber ?? p.appointmentBooking?.bookingNumber ?? "Unknown"}</Td>
+                  <Td className="py-4 pr-4 text-muted-foreground">{p.provider}</Td>
+                  <Td className="py-4 pr-4 text-muted-foreground">{new Date(p.createdAt).toLocaleString()}</Td>
+                  <Td className="py-4 pr-4"><StatusPill status={p.status} /></Td>
+                  <Td className="py-4 text-right"><div className="flex justify-end gap-2"><Button size="sm" variant="outline" onClick={()=>setPaymentDetail(p)}>View</Button>{["SUCCEEDED","PARTIALLY_REFUNDED","REFUNDED"].includes(p.status) ? <Button size="sm" variant="outline" asChild><Link href={`/dashboard/invoices/${p.id}`}>Invoice</Link></Button> : null}</div></Td>
+                </Tr>
+              ))}
+            </TBody>
+          </Table>
 
           <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
             <Button size="sm" variant="outline" disabled={payPage<=1} onClick={()=>setPayPage(p=>Math.max(1,p-1))}>Previous</Button>
@@ -229,6 +229,8 @@ export default function AdminPaymentsPage() {
           </div>
         </CardContent>
       </Card>
+      <Dialog open={pendingConfirm!==null} onClose={()=>setPendingConfirm(null)} title="Confirm this action?" description={pendingConfirm?.message} confirmLabel="Confirm" confirmVariant="danger" onConfirm={()=>{ const p=pendingConfirm; setPendingConfirm(null); if(p) void doAct(p.key,p.url,p.body); }} />
+      <Dialog open={confirmSweep} onClose={()=>setConfirmSweep(false)} title="Run the expiry sweep now?" description="Stale pending/processing checkouts older than 30 minutes will be expired (idempotent)." confirmLabel="Run sweep" confirmVariant="danger" onConfirm={()=>{ setConfirmSweep(false); void runSweep(); }} />
     </div>
   );
 }

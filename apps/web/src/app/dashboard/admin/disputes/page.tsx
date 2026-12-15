@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Alert } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -28,12 +30,6 @@ const ACTION_LABELS: Record<string, string> = {
   CLOSED: "Close",
 };
 
-function statusClass(status: string): string {
-  if (status === "RESOLVED") return "bg-emerald-50 text-emerald-700 border-emerald-100";
-  if (status === "REJECTED" || status === "CLOSED") return "bg-slate-100 text-slate-600 border-slate-200";
-  if (status === "UNDER_REVIEW") return "bg-amber-50 text-amber-700 border-amber-100";
-  return "bg-blue-50 text-electric-blue border-blue-100";
-}
 
 export default function AdminDisputesPage() {
   const [items, setItems] = useState<Dispute[]>([]);
@@ -66,12 +62,12 @@ export default function AdminDisputesPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Admin</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Admin</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Dispute queue</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Review disputes. Status decisions do not auto-refund or mutate payment ledger; use the verified refund workflow separately.</p>
       </div>
       {error ? <Alert variant="destructive">{error}</Alert> : null}
-      {loading ? <div className="space-y-3">{Array.from({length:3}).map((_,i)=><div key={i} className="h-36 animate-pulse rounded-2xl border bg-card" />)}</div> : null}
+      {loading ? <div className="space-y-3">{Array.from({length:3}).map((_,i)=><Skeleton key={i} className="h-36 rounded-2xl border border-border" />)}</div> : null}
       {!loading ? <div className="space-y-4">{items.map((d) => (
         <Card key={d.id}><CardContent className="p-5 space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -79,9 +75,9 @@ export default function AdminDisputesPage() {
               <p className="font-semibold text-navy">Order {d.order.orderNumber}</p>
               <p className="mt-1 text-xs text-muted-foreground">{d.reason} · {new Date(d.createdAt).toLocaleString()}</p>
             </div>
-            <span className={`inline-flex w-fit rounded-full border px-2.5 py-1 text-xs font-semibold ${statusClass(d.status)}`}>{d.status.replaceAll("_"," ")}</span>
+            <StatusBadge status={d.status} />
           </div>
-          <div className="rounded-xl bg-slate-50 p-4 text-sm leading-6 text-muted-foreground whitespace-pre-line">{d.description}</div>
+          <div className="rounded-xl bg-muted/60 p-4 text-sm leading-6 text-muted-foreground whitespace-pre-line">{d.description}</div>
           {d.resolutionNote ? <p className="text-sm text-foreground"><span className="font-medium text-navy">Resolution note:</span> {d.resolutionNote}</p> : null}
           <div className="space-y-2 border-t border-border pt-4">
             <label className="text-xs font-medium text-muted-foreground">Resolution/admin note</label>

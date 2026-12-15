@@ -3,9 +3,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Alert } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Dialog } from "@/components/ui/dialog";
+import { Select } from "@/components/ui/select";
+import { StatusBadge } from "@/components/ui/status-badge";
 
 type AdminUser = {
   id: string;
@@ -16,8 +20,6 @@ type AdminUser = {
   createdAt: string;
   _count?: { services: number; customerBookings: number; freelancerBookings: number; paymentsMade: number; paymentsReceived: number };
 };
-
-const selectClass = "flex h-10 w-full rounded-lg border border-border bg-white px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 export default function AdminUsersPage() {
   const { user } = useAuth();
@@ -31,6 +33,7 @@ export default function AdminUsersPage() {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [pendingStatus, setPendingStatus] = useState<{ target: AdminUser; status: string } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -56,7 +59,6 @@ export default function AdminUsersPage() {
 
   const setStatus = async (target: AdminUser, status: string) => {
     const verb = status === "SUSPENDED" ? "suspended" : "reactivated";
-    if (!window.confirm(`${status === "SUSPENDED" ? "Suspend" : "Reactivate"} ${target.email}? ${status === "SUSPENDED" ? "They will be signed out everywhere immediately." : "They will be able to sign in again."}`)) return;
     setBusyId(target.id);
     setError(null);
     setNotice(null);
@@ -78,7 +80,7 @@ export default function AdminUsersPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Administration</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Administration</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Users</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Inspect accounts and suspend/reactivate access. Suspensions are audited and take effect immediately; you cannot suspend your own account or the last active admin.</p>
       </div>
@@ -93,21 +95,21 @@ export default function AdminUsersPage() {
         </div>
         <div className="space-y-1">
           <label className="text-xs font-medium text-muted-foreground" htmlFor="user-role">Role</label>
-          <select id="user-role" className={selectClass} value={roleFilter} onChange={(e) => { setRoleFilter(e.target.value); setPage(1); }}>
+          <Select id="user-role" value={roleFilter} onChange={(e) => { setRoleFilter(e.target.value); setPage(1); }}>
             <option value="">All roles</option><option value="CUSTOMER">Customer</option><option value="FREELANCER">Freelancer</option><option value="ADMIN">Admin</option>
-          </select>
+          </Select>
         </div>
         <div className="space-y-1">
           <label className="text-xs font-medium text-muted-foreground" htmlFor="user-status">Status</label>
-          <select id="user-status" className={selectClass} value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}>
+          <Select id="user-status" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}>
             <option value="">All statuses</option><option value="ACTIVE">Active</option><option value="SUSPENDED">Suspended</option>
-          </select>
+          </Select>
         </div>
         <div className="flex items-end"><Button variant="outline" onClick={() => void load()} disabled={loading}>{loading ? "Loading..." : "Retry"}</Button></div>
       </div>
 
       {loading ? (
-        <div className="space-y-3">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-20 animate-pulse rounded-2xl border bg-card motion-reduce:animate-none" />)}</div>
+        <div className="space-y-3">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-20 rounded-2xl border border-border" />)}</div>
       ) : items.length === 0 ? (
         <Card><CardContent className="py-14 text-center"><p className="font-semibold text-navy">No users found</p><p className="mt-1 text-sm text-muted-foreground">Try a different search or filter.</p></CardContent></Card>
       ) : (
@@ -120,7 +122,7 @@ export default function AdminUsersPage() {
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-semibold text-navy">{u.name ?? "—"}</p>
-                    <span className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-semibold ${suspended ? "border-red-200 bg-red-50 text-red-700" : "border-emerald-100 bg-emerald-50 text-emerald-700"}`}>{suspended ? "Suspended" : "Active"}</span>
+                    <StatusBadge status={u.status}>{suspended ? "Suspended" : "Active"}</StatusBadge>
                     <span className="rounded-full bg-muted px-2.5 py-1 text-[11px] font-medium text-muted-foreground">{u.role}</span>
                     {isSelf ? <span className="text-xs text-muted-foreground">(you)</span> : null}
                   </div>
@@ -129,9 +131,9 @@ export default function AdminUsersPage() {
                 </div>
                 <div className="shrink-0">
                   {suspended ? (
-                    <Button size="sm" variant="outline" disabled={busyId === u.id} onClick={() => void setStatus(u, "ACTIVE")}>{busyId === u.id ? "Working..." : "Reactivate"}</Button>
+                    <Button size="sm" variant="outline" disabled={busyId === u.id} onClick={() => setPendingStatus({ target: u, status: "ACTIVE" })}>{busyId === u.id ? "Working..." : "Reactivate"}</Button>
                   ) : (
-                    <Button size="sm" variant="outline" disabled={busyId === u.id || isSelf} title={isSelf ? "You cannot suspend your own account" : undefined} onClick={() => void setStatus(u, "SUSPENDED")}>{busyId === u.id ? "Working..." : "Suspend"}</Button>
+                    <Button size="sm" variant="outline" disabled={busyId === u.id || isSelf} title={isSelf ? "You cannot suspend your own account" : undefined} onClick={() => setPendingStatus({ target: u, status: "SUSPENDED" })}>{busyId === u.id ? "Working..." : "Suspend"}</Button>
                   )}
                 </div>
               </CardContent></Card>
@@ -146,6 +148,15 @@ export default function AdminUsersPage() {
           </div>
         </div>
       )}
+      <Dialog
+        open={pendingStatus !== null}
+        onClose={() => setPendingStatus(null)}
+        title={pendingStatus && pendingStatus.status === "SUSPENDED" ? `Suspend ${pendingStatus.target.email}?` : pendingStatus ? `Reactivate ${pendingStatus.target.email}?` : "Confirm"}
+        description={pendingStatus?.status === "SUSPENDED" ? "They will be signed out everywhere immediately." : "They will be able to sign in again."}
+        confirmLabel={pendingStatus?.status === "SUSPENDED" ? "Suspend" : "Reactivate"}
+        confirmVariant={pendingStatus?.status === "SUSPENDED" ? "danger" : "primary"}
+        onConfirm={() => { const p = pendingStatus; setPendingStatus(null); if (p) void setStatus(p.target, p.status); }}
+      />
     </div>
   );
 }

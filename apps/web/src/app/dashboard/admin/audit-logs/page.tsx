@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Alert } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -39,7 +40,7 @@ export default function AdminAuditLogsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Admin</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Admin</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Audit logs</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Immutable admin action history. Sensitive fields are sanitized server-side.</p>
       </div>
@@ -49,13 +50,13 @@ export default function AdminAuditLogsPage() {
         <div className="space-y-1 min-w-[220px]"><label className="text-xs font-medium text-muted-foreground">Entity type</label><Input value={entityType} onChange={(e) => setEntityType(e.target.value)} placeholder="e.g. DISPUTE" /></div>
         <Button onClick={() => void load(1)} disabled={loading}>{loading ? "Loading..." : "Apply filters"}</Button>
       </CardContent></Card>
-      {loading ? <div className="space-y-3">{Array.from({length:4}).map((_,i)=><div key={i} className="h-20 animate-pulse rounded-2xl border bg-card" />)}</div> : null}
+      {loading ? <div className="space-y-3">{Array.from({length:4}).map((_,i)=><Skeleton key={i} className="h-20 rounded-2xl border border-border" />)}</div> : null}
       {!loading ? <div className="space-y-3">{items.map((l) => (
         <Card key={l.id}><CardContent className="p-4 space-y-2">
           <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex flex-wrap items-center gap-2">
               <p className="font-semibold text-navy">{l.action}</p>
-              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">{l.entityType}</span>
+              <span className="rounded-full bg-muted px-2.5 py-1 text-[11px] font-medium text-muted-foreground">{l.entityType}</span>
             </div>
             <span className="text-xs text-muted-foreground">{new Date(l.createdAt).toLocaleString()}</span>
           </div>

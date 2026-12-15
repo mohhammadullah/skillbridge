@@ -34,7 +34,11 @@ export function Dialog({ open, onClose, title, description, children, confirmLab
         el.setAttribute("open", "");
       }
     } else if (!open && el.open) {
-      el.close();
+      try {
+        el.close();
+      } catch {
+        el.removeAttribute("open");
+      }
     }
   }, [open]);
 

@@ -4,15 +4,16 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 
 type Run = { id: string; status: string; startedAt: string; completedAt: string | null; summary: { findingsCount?: number; bySeverity?: Record<string, number> } | null; _count?: { findings: number } };
 type Finding = { id: string; code: string; severity: string; category: string; entityType: string; entityId: string | null; paymentId: string | null; amountCents: number | null; currency: string | null; message: string; manualReviewRequired: boolean; reviewedAt: string | null; reviewNote: string | null };
 
 function sevClass(sev: string): string {
   if (sev === "CRITICAL") return "bg-red-50 text-red-700 border-red-100";
-  if (sev === "HIGH") return "bg-amber-50 text-amber-700 border-amber-100";
-  if (sev === "MEDIUM") return "bg-blue-50 text-electric-blue border-blue-100";
-  return "bg-slate-100 text-slate-600 border-slate-200";
+  if (sev === "HIGH") return "bg-accent-soft text-warning border-accent/40";
+  if (sev === "MEDIUM") return "bg-accent-soft text-primary border-border";
+  return "bg-muted text-muted-foreground border-border";
 }
 
 export default function AdminReconciliationPage() {
@@ -47,7 +48,7 @@ export default function AdminReconciliationPage() {
   return <div className="space-y-6">
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-electric-blue">Admin finance</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Admin finance</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy sm:text-4xl">Reconciliation</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">Read-only financial integrity checks. Marking reviewed does not repair data or move money.</p>
       </div>
@@ -67,13 +68,13 @@ export default function AdminReconciliationPage() {
 
     <div className="grid gap-6 xl:grid-cols-[340px_minmax(0,1fr)]">
       <Card className="h-fit">
-        <CardHeader><CardTitle className="text-lg">Runs</CardTitle><CardDescription>Select a run to inspect findings.</CardDescription></CardHeader>
+        <CardHeader><CardTitle as="h2" className="text-lg">Runs</CardTitle><CardDescription>Select a run to inspect findings.</CardDescription></CardHeader>
         <CardContent className="space-y-3">
-          {loadingRuns ? <div className="space-y-3">{Array.from({length:3}).map((_,i)=><div key={i} className="h-20 animate-pulse rounded-xl bg-muted" />)}</div> : null}
-          {!loadingRuns && runs.length===0 ? <div className="rounded-xl border border-dashed border-border bg-slate-50 p-6 text-center text-sm text-muted-foreground">No reconciliation runs yet.</div> : null}
+          {loadingRuns ? <div className="space-y-3">{Array.from({length:3}).map((_,i)=><div key={i} className="h-20 animate-pulse motion-reduce:animate-none rounded-xl bg-muted" />)}</div> : null}
+          {!loadingRuns && runs.length===0 ? <div className="rounded-xl border border-dashed border-border bg-muted/60 p-6 text-center text-sm text-muted-foreground">No reconciliation runs yet.</div> : null}
           {runs.map(r=>{
             const active = selected?.run.id === r.id;
-            return <button key={r.id} className={`w-full rounded-xl border p-4 text-left transition-colors ${active ? "border-electric-blue/30 bg-blue-50/40" : "border-border hover:bg-muted/40"}`} onClick={()=>{setFindPage(1); void loadRun(r.id,1).catch(e=>setError(e instanceof Error?e.message:"Failed"));}}>
+            return <button key={r.id} className={`w-full rounded-xl border p-4 text-left transition-colors ${active ? "border-primary/30 bg-accent-soft/40" : "border-border hover:bg-muted/40"}`} onClick={()=>{setFindPage(1); void loadRun(r.id,1).catch(e=>setError(e instanceof Error?e.message:"Failed"));}}>
               <div className="flex items-center justify-between gap-2"><span className="text-sm font-medium text-navy">{new Date(r.startedAt).toLocaleString()}</span><span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{r.status}</span></div>
               <p className="mt-2 text-xs text-muted-foreground">Findings: {r.summary?.findingsCount ?? r._count?.findings ?? 0}</p>
               <p className="mt-1 text-xs text-muted-foreground">Critical {r.summary?.bySeverity?.CRITICAL ?? 0} · High {r.summary?.bySeverity?.HIGH ?? 0}</p>
@@ -84,18 +85,18 @@ export default function AdminReconciliationPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Findings</CardTitle>
+          <CardTitle as="h2" className="text-lg">Findings</CardTitle>
           <CardDescription>Review evidence before taking any manual finance action elsewhere.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-3 md:grid-cols-3">
-            <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Severity</label><select className="h-10 w-full rounded-lg border border-border bg-white px-3 text-sm" value={severity} onChange={e=>setSeverity(e.target.value)}><option value="">All severities</option>{["CRITICAL","HIGH","MEDIUM","LOW"].map(v=><option key={v} value={v}>{v}</option>)}</select></div>
-            <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Review state</label><select className="h-10 w-full rounded-lg border border-border bg-white px-3 text-sm" value={reviewed} onChange={e=>setReviewed(e.target.value)}><option value="">All review states</option><option value="false">Unreviewed</option><option value="true">Reviewed</option></select></div>
-            <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground">Category</label><Input placeholder="Category" value={category} onChange={e=>setCategory(e.target.value)} /></div>
+            <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground" htmlFor="recon-severity">Severity</label><Select id="recon-severity" value={severity} onChange={e=>setSeverity(e.target.value)}><option value="">All severities</option>{["CRITICAL","HIGH","MEDIUM","LOW"].map(v=><option key={v} value={v}>{v}</option>)}</Select></div>
+            <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground" htmlFor="recon-reviewed">Review state</label><Select id="recon-reviewed" value={reviewed} onChange={e=>setReviewed(e.target.value)}><option value="">All review states</option><option value="false">Unreviewed</option><option value="true">Reviewed</option></Select></div>
+            <div className="space-y-1"><label className="text-xs font-medium text-muted-foreground" htmlFor="recon-category">Category</label><Input id="recon-category" placeholder="Category" value={category} onChange={e=>setCategory(e.target.value)} /></div>
           </div>
 
-          {!selected ? <div className="rounded-xl border border-dashed border-border bg-slate-50 p-8 text-center text-sm text-muted-foreground">Select a run to view findings.</div> : null}
-          {selected && selected.findings.length===0 ? <div className="rounded-xl border border-dashed border-border bg-slate-50 p-8 text-center text-sm text-muted-foreground">No findings for the selected filters.</div> : null}
+          {!selected ? <div className="rounded-xl border border-dashed border-border bg-muted/60 p-8 text-center text-sm text-muted-foreground">Select a run to view findings.</div> : null}
+          {selected && selected.findings.length===0 ? <div className="rounded-xl border border-dashed border-border bg-muted/60 p-8 text-center text-sm text-muted-foreground">No findings for the selected filters.</div> : null}
           {selected && selected.findings.length>0 ? <div className="space-y-3">{selected.findings.map(f=>
             <div key={f.id} className="rounded-xl border border-border p-4 space-y-3">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -110,7 +111,7 @@ export default function AdminReconciliationPage() {
               </div>
               <p className="text-sm leading-6 text-muted-foreground">{f.message}</p>
               {f.reviewNote?<p className="text-xs text-muted-foreground"><span className="font-medium text-foreground">Review note:</span> {f.reviewNote}</p>:null}
-              {f.manualReviewRequired ? <p className="text-xs font-medium text-amber-700">Manual review required</p> : null}
+              {f.manualReviewRequired ? <p className="text-xs font-medium text-warning">Manual review required</p> : null}
             </div>
           )}</div> : null}
 
